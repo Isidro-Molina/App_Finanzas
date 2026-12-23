@@ -6,13 +6,13 @@ import {
   TouchableOpacity,
   Modal,
   TextInput,
-  Alert,
   RefreshControl,
   Pressable,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import { Users, Plus, X } from 'lucide-react-native';
 import { Spinner } from '../../components/Spinner';
 
@@ -82,6 +82,7 @@ const AvatarStack = ({ members, borderColor }: { members: Array<any>; borderColo
 export const GroupsScreen = () => {
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
+  const { showAlert } = useDialog();
 
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,7 +112,7 @@ export const GroupsScreen = () => {
 
   const handleCreateGroup = async () => {
     if (!newGroupName.trim()) {
-      Alert.alert('Nombre requerido', 'Por favor ingresá un nombre para el grupo');
+      await showAlert({ title: 'Nombre requerido', message: 'Por favor ingresá un nombre para el grupo.' });
       return;
     }
 
@@ -124,7 +125,7 @@ export const GroupsScreen = () => {
       navigation.navigate('GroupDetail', { groupId: res.data.id });
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al crear el grupo';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setCreating(false);
     }

@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, Linking } from 'react-native'
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { useNotificationPrefs } from '../../context/NotificationPrefsContext';
 import {
   User,
   Lock,
@@ -58,9 +59,9 @@ const Toggle = ({ on, onToggle }: { on: boolean; onToggle: () => void }) => (
 export const SettingsScreen = () => {
   const { user, logout, biometricEnabled, enableBiometric, disableBiometric, isBiometricAvailable } = useAuth();
   const { colors, isDark, toggleTheme } = useTheme();
-  const { showAlert } = useDialog();
+  const { showAlert, toast } = useDialog();
+  const { notificationsEnabled, toggleNotifications } = useNotificationPrefs();
   const navigation = useNavigation<any>();
-  const [notifications, setNotifications] = useState(true);
   const [helpVisible, setHelpVisible] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
   const [exportVisible, setExportVisible] = useState(false);
@@ -93,6 +94,16 @@ export const SettingsScreen = () => {
         });
       }
     }
+  };
+
+  const handleToggleNotifications = async () => {
+    const next = await toggleNotifications();
+    toast(
+      next
+        ? 'Avisos de notificaciones activados'
+        : 'Avisos de notificaciones pausados',
+      { icon: <Bell size={16} color={colors.brand} /> },
+    );
   };
 
   const handleDeleteAccount = () => {
@@ -221,7 +232,7 @@ export const SettingsScreen = () => {
         <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
           <SectionTitle label="Preferencias" />
           <View style={cardStyle}>
-            <Row icon={Bell} label="Notificaciones" right={<Toggle on={notifications} onToggle={() => setNotifications(!notifications)} />} />
+            <Row icon={Bell} label="Notificaciones" right={<Toggle on={notificationsEnabled} onToggle={handleToggleNotifications} />} />
             <Row icon={Fingerprint} label="Face ID / Huella" right={<Toggle on={biometricEnabled} onToggle={handleToggleBiometric} />} />
             <Row icon={Moon} label="Modo oscuro" border={false} right={<Toggle on={isDark} onToggle={toggleTheme} />} />
           </View>

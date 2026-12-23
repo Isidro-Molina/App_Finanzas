@@ -12,6 +12,7 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
   beforeEach(() => {
     mockPrisma = {
       group: {
+        findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn(),
       },
       groupMember: {
@@ -85,6 +86,16 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
         userId: 'admin-1',
         type: 'MEMBER_SUGGESTION',
         relatedId: 'group-1',
+      }),
+    );
+  });
+
+  it('debe omitir icon Base64 al listar grupos en findAll', async () => {
+    await service.findAll('user-1');
+
+    expect(mockPrisma.group.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.not.objectContaining({ icon: true }),
       }),
     );
   });

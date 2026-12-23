@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, RefreshControl, Alert } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, RefreshControl, Modal, Pressable } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Users, Receipt, BellOff, CheckCheck, Trash2 } from 'lucide-react-native';
 import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import { Spinner } from '../../components/Spinner';
 
 interface AppNotification {
@@ -37,12 +38,15 @@ const timeAgo = (iso: string) => {
 
 export const NotificationsScreen = ({ onUnreadChange }: Props) => {
   const navigation = useNavigation<any>();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const { showAlert, showConfirm, toast } = useDialog();
 
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [clearModalVisible, setClearModalVisible] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -75,62 +79,53 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
     }
   };
 
-  const deleteOne = (id: string) => {
-    Alert.alert('Eliminar notificación', '¿Querés eliminar esta notificación?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            const target = items.find((n) => n.id === id);
-            await apiClient.delete(`/notifications/${id}`);
-            const updated = items.filter((n) => n.id !== id);
-            setItems(updated);
-            if (target && !target.isRead) {
-              onUnreadChange?.(Math.max(0, unreadCount - 1));
-            }
-          } catch (e) {
-            console.error('Error eliminando notificación', e);
-          }
-        },
-      },
-    ]);
+  const deleteOne = async (id: string) => {
+    const confirmed = await showConfirm({
+      title: 'Eliminar notificación',
+      message: '¿Querés eliminar esta notificación?',
+      confirmText: 'Eliminar',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      const target = items.find((n) => n.id === id);
+      await apiClient.delete(`/notifications/${id}`);
+      const updated = items.filter((n) => n.id !== id);
+      setItems(updated);
+      if (target && !target.isRead) {
+        onUnreadChange?.(Math.max(0, unreadCount - 1));
+      }
+    } catch (e) {
+      console.error('Error eliminando notificación', e);
+      await showAlert({ title: 'Error', message: 'No se pudo eliminar la notificación.' });
+    }
   };
 
   const clearAll = () => {
-    Alert.alert(
-      'Vaciar notificaciones',
-      '¿Qué querés eliminar?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Solo las leídas',
-          onPress: async () => {
-            try {
-              await apiClient.delete('/notifications?onlyRead=true');
-              const remaining = items.filter((n) => !n.isRead);
-              setItems(remaining);
-            } catch (e) {
-              console.error('Error limpiando leídas', e);
-            }
-          },
-        },
-        {
-          text: 'Todas',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiClient.delete('/notifications');
-              setItems([]);
-              onUnreadChange?.(0);
-            } catch (e) {
-              console.error('Error vaciando notificaciones', e);
-            }
-          },
-        },
-      ]
-    );
+    setClearModalVisible(true);
+  };
+
+  const handleClearNotifications = async (onlyRead: boolean) => {
+    setClearing(true);
+    try {
+      if (onlyRead) {
+        await apiClient.delete('/notifications?onlyRead=true');
+        setItems((prev) => prev.filter((n) => !n.isRead));
+        toast('Notificaciones leídas eliminadas');
+      } else {
+        await apiClient.delete('/notifications');
+        setItems([]);
+        onUnreadChange?.(0);
+        toast('Todas las notificaciones eliminadas');
+      }
+      setClearModalVisible(false);
+    } catch (e) {
+      console.error('Error vaciando notificaciones', e);
+      await showAlert({ title: 'Error', message: 'No se pudieron eliminar las notificaciones.' });
+    } finally {
+      setClearing(false);
+    }
   };
 
   const respondInvite = async (n: AppNotification, action: 'accept' | 'reject') => {
@@ -147,7 +142,7 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
       }
     } catch (e: any) {
       const msg = e.response?.data?.message || 'No se pudo responder la invitación';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
       load();
     } finally {
       setRespondingId(null);
@@ -289,6 +284,91 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
           }
         />
       )}
+
+      <Modal
+        visible={clearModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !clearing && setClearModalVisible(false)}
+      >
+        <Pressable
+          onPress={() => !clearing && setClearModalVisible(false)}
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: 24,
+          }}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              backgroundColor: colors.bgCard,
+              borderRadius: 22,
+              padding: 22,
+              borderWidth: isDark ? 1 : 0,
+              borderColor: colors.border,
+              gap: 10,
+            }}
+          >
+            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 18, color: colors.textPrimary, textAlign: 'center' }}>
+              Vaciar notificaciones
+            </Text>
+            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: colors.textSecondary, textAlign: 'center', marginBottom: 6 }}>
+              ¿Qué querés eliminar?
+            </Text>
+
+            <TouchableOpacity
+              disabled={clearing}
+              onPress={() => handleClearNotifications(true)}
+              style={{
+                backgroundColor: colors.bgSubtle,
+                borderRadius: 12,
+                paddingVertical: 13,
+                alignItems: 'center',
+                opacity: clearing ? 0.6 : 1,
+              }}
+            >
+              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.textPrimary }}>
+                Solo las leídas
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              disabled={clearing}
+              onPress={() => handleClearNotifications(false)}
+              style={{
+                backgroundColor: '#EF4444',
+                borderRadius: 12,
+                paddingVertical: 13,
+                alignItems: 'center',
+                opacity: clearing ? 0.6 : 1,
+              }}
+            >
+              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: '#FFFFFF' }}>
+                Eliminar todas
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              disabled={clearing}
+              onPress={() => setClearModalVisible(false)}
+              style={{
+                paddingVertical: 10,
+                alignItems: 'center',
+                opacity: clearing ? 0.6 : 1,
+              }}
+            >
+              <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 14, color: colors.textMuted }}>
+                Cancelar
+              </Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 };

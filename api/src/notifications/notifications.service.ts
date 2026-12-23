@@ -16,6 +16,7 @@ export class NotificationsService {
     const notifications = await this.prisma.notification.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
 
     const groupIds = notifications
