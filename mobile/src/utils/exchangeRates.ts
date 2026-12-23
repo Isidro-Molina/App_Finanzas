@@ -1,11 +1,11 @@
 import apiClient from '../api/client';
 
-export type RateOptionCode = 'ARS' | 'TARJETA' | 'BLUE' | 'MEP' | 'OFICIAL' | 'EUR';
+export type RateOptionCode = 'ARS' | 'TARJETA' | 'BLUE' | 'MEP' | 'OFICIAL' | 'EUR' | 'BRL';
 
 export interface ExchangeRateItem {
   rateType: Exclude<RateOptionCode, 'ARS'>;
   label: string;
-  currency: 'USD' | 'EUR';
+  currency: 'USD' | 'EUR' | 'BRL';
   buy: number;
   sell: number;
   updatedAt: string;
@@ -16,7 +16,7 @@ export interface RateOptionMeta {
   label: string;
   shortLabel: string;
   badge: string;
-  currency: 'ARS' | 'USD' | 'EUR';
+  currency: 'ARS' | 'USD' | 'EUR' | 'BRL';
   symbol: string;
 }
 
@@ -69,6 +69,14 @@ export const RATE_OPTIONS: RateOptionMeta[] = [
     currency: 'EUR',
     symbol: 'EUR',
   },
+  {
+    code: 'BRL',
+    label: 'Real Brasileño',
+    shortLabel: 'Real',
+    badge: 'Real',
+    currency: 'BRL',
+    symbol: 'BRL',
+  },
 ];
 
 export function getRateMeta(rateType?: string | null, currency?: string | null): RateOptionMeta {
@@ -78,6 +86,9 @@ export function getRateMeta(rateType?: string | null, currency?: string | null):
   }
   if (currency === 'EUR') {
     return RATE_OPTIONS.find((r) => r.code === 'EUR')!;
+  }
+  if (currency === 'BRL') {
+    return RATE_OPTIONS.find((r) => r.code === 'BRL')!;
   }
   if (currency === 'USD') {
     return RATE_OPTIONS.find((r) => r.code === 'TARJETA')!;
@@ -112,12 +123,14 @@ export async function fetchExchangeRates(): Promise<Record<string, ExchangeRateI
   }
 
   try {
-    const [dolaresRes, euroRes] = await Promise.all([
+    const [dolaresRes, euroRes, brlRes] = await Promise.all([
       fetch('https://dolarapi.com/v1/dolares'),
       fetch('https://dolarapi.com/v1/cotizaciones/eur').catch(() => null),
+      fetch('https://dolarapi.com/v1/cotizaciones/brl').catch(() => null),
     ]);
     const dolares = dolaresRes.ok ? await dolaresRes.json() : [];
     const euro = euroRes && euroRes.ok ? await euroRes.json() : null;
+    const brl = brlRes && brlRes.ok ? await brlRes.json() : null;
 
     const map: Record<string, ExchangeRateItem> = {};
     const findCasa = (casa: string) =>
@@ -179,6 +192,16 @@ export async function fetchExchangeRates(): Promise<Record<string, ExchangeRateI
         buy: Number(euro.compra || euro.venta),
         sell: Number(euro.venta),
         updatedAt: euro.fechaActualizacion || nowIso,
+      };
+    }
+    if (brl?.venta) {
+      map.BRL = {
+        rateType: 'BRL',
+        label: 'Real Brasileño',
+        currency: 'BRL',
+        buy: Number(brl.compra || brl.venta),
+        sell: Number(brl.venta),
+        updatedAt: brl.fechaActualizacion || nowIso,
       };
     }
     return map;

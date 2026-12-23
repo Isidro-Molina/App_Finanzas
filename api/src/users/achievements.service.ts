@@ -60,7 +60,8 @@ const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
   {
     code: 'MULTI_CURRENCY',
     title: 'Global',
-    description: 'Registrá al menos 1 gasto en moneda extranjera (USD o EUR).',
+    description:
+      'Registrá al menos 1 gasto en moneda extranjera (USD, EUR o BRL).',
     category: 'HABIT',
     icon: 'Globe',
     color: '#0EA5E9',
@@ -80,7 +81,8 @@ const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
   {
     code: 'MONTHLY_SAVER',
     title: 'Ahorrador Mensual',
-    description: 'Cerrá al menos 1 mes calendario finalizado con balance positivo.',
+    description:
+      'Cerrá al menos 1 mes calendario finalizado con balance positivo.',
     category: 'SAVINGS',
     icon: 'Trophy',
     color: '#F59E0B',
@@ -107,7 +109,8 @@ const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
   {
     code: 'SUPER_SAVER',
     title: 'Meta 20%',
-    description: 'Cerrá un mes finalizado ahorrando al menos el 20% de tus ingresos.',
+    description:
+      'Cerrá un mes finalizado ahorrando al menos el 20% de tus ingresos.',
     category: 'SAVINGS',
     icon: 'TrendingUp',
     color: '#10B981',
@@ -116,7 +119,8 @@ const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
   {
     code: 'MEGA_SAVER',
     title: 'Ahorro Extremo',
-    description: 'Cerrá un mes finalizado ahorrando al menos el 40% de tus ingresos.',
+    description:
+      'Cerrá un mes finalizado ahorrando al menos el 40% de tus ingresos.',
     category: 'SAVINGS',
     icon: 'Crown',
     color: '#059669',
@@ -145,7 +149,8 @@ const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
   {
     code: 'DISCIPLINED',
     title: 'Disciplinado',
-    description: 'Finalizá un mes completo con al menos 1 límite activo sin superar ninguno.',
+    description:
+      'Finalizá un mes completo con al menos 1 límite activo sin superar ninguno.',
     category: 'BUDGET',
     icon: 'ShieldCheck',
     color: '#6366F1',
@@ -298,7 +303,9 @@ export class AchievementsService {
 
       if (hasPositiveSavings) {
         positiveClosedMonths += 1;
-        const pct = Math.round(((item.income - item.expense) / item.income) * 100);
+        const pct = Math.round(
+          ((item.income - item.expense) / item.income) * 100,
+        );
         if (pct > maxSavingsPct) maxSavingsPct = pct;
 
         if (prevYm !== null && ym === prevYm + 1) {
@@ -317,7 +324,8 @@ export class AchievementsService {
     const budgetsByClosedMonth = new Map<string, typeof budgets>();
     for (const b of budgets) {
       const isClosed =
-        b.year < currentYear || (b.year === currentYear && b.month < currentMonth);
+        b.year < currentYear ||
+        (b.year === currentYear && b.month < currentMonth);
       if (!isClosed) continue;
       const key = `${b.year}-${String(b.month).padStart(2, '0')}`;
       const list = budgetsByClosedMonth.get(key) ?? [];
@@ -329,7 +337,8 @@ export class AchievementsService {
     for (const [monthKey, monthBudgets] of budgetsByClosedMonth.entries()) {
       if (monthBudgets.length === 0) continue;
       const allRespected = monthBudgets.every((b) => {
-        const spent = closedSpentByCatMonth.get(`${monthKey}:${b.categoryId}`) ?? 0;
+        const spent =
+          closedSpentByCatMonth.get(`${monthKey}:${b.categoryId}`) ?? 0;
         return spent <= Number(b.amount);
       });
       if (allRespected) {

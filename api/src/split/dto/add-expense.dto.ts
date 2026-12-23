@@ -33,7 +33,7 @@ export class AddExpenseDto {
   amount: string; // Monto total del gasto en ARS
 
   @IsOptional()
-  @IsIn(['ARS', 'USD', 'EUR'])
+  @IsIn(['ARS', 'USD', 'EUR', 'BRL'])
   currency?: string;
 
   @IsOptional()
@@ -48,7 +48,7 @@ export class AddExpenseDto {
 
   @IsOptional()
   @ValidateIf((_, val) => val !== null && val !== undefined)
-  @IsIn(['TARJETA', 'BLUE', 'MEP', 'OFICIAL', 'EUR', 'CUSTOM'])
+  @IsIn(['TARJETA', 'BLUE', 'MEP', 'OFICIAL', 'EUR', 'BRL', 'CUSTOM'])
   rateType?: string | null;
 
   @IsOptional()

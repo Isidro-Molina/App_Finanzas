@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 export interface ExchangeRateItem {
-  rateType: 'TARJETA' | 'BLUE' | 'MEP' | 'OFICIAL' | 'EUR';
+  rateType: 'TARJETA' | 'BLUE' | 'MEP' | 'OFICIAL' | 'EUR' | 'BRL';
   label: string;
-  currency: 'USD' | 'EUR';
+  currency: 'USD' | 'EUR' | 'BRL';
   buy: number;
   sell: number;
   updatedAt: string;
@@ -39,11 +39,14 @@ export class ExchangeRatesService {
     const timeout = setTimeout(() => controller.abort(), 6000);
 
     try {
-      const [dolaresRes, euroRes] = await Promise.all([
+      const [dolaresRes, euroRes, brlRes] = await Promise.all([
         fetch('https://dolarapi.com/v1/dolares', {
           signal: controller.signal,
         }),
         fetch('https://dolarapi.com/v1/cotizaciones/eur', {
+          signal: controller.signal,
+        }).catch(() => null),
+        fetch('https://dolarapi.com/v1/cotizaciones/brl', {
           signal: controller.signal,
         }).catch(() => null),
       ]);
@@ -57,6 +60,8 @@ export class ExchangeRatesService {
         euroRes && euroRes.ok
           ? ((await euroRes.json()) as DolarApiQuote)
           : null;
+      const brl =
+        brlRes && brlRes.ok ? ((await brlRes.json()) as DolarApiQuote) : null;
 
       const findCasa = (casa: string) =>
         dolares.find((d) => d.casa?.toLowerCase() === casa.toLowerCase());
@@ -124,6 +129,17 @@ export class ExchangeRatesService {
         });
       }
 
+      if (brl?.venta) {
+        rates.push({
+          rateType: 'BRL',
+          label: 'Real Brasileño',
+          currency: 'BRL',
+          buy: Number(brl.compra || brl.venta),
+          sell: Number(brl.venta),
+          updatedAt: brl.fechaActualizacion || nowIso,
+        });
+      }
+
       if (rates.length > 0) {
         this.cachedRates = rates;
         this.cacheTimestamp = now;
@@ -188,6 +204,14 @@ export class ExchangeRatesService {
         currency: 'EUR',
         buy: 1150,
         sell: 1210,
+        updatedAt: nowIso,
+      },
+      {
+        rateType: 'BRL',
+        label: 'Real Brasileño',
+        currency: 'BRL',
+        buy: 205,
+        sell: 215,
         updatedAt: nowIso,
       },
     ];

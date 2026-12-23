@@ -286,7 +286,7 @@ export class ExpensesService {
     groupId: string,
     expenseId: string,
     splitId: string,
-    paidCurrency?: 'ARS' | 'USD' | 'EUR',
+    paidCurrency?: 'ARS' | 'USD' | 'EUR' | 'BRL',
   ) {
     await this.assertMember(userId, groupId);
 

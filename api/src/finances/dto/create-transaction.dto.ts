@@ -18,8 +18,8 @@ export class CreateTransactionDto {
   amount: string; // Monto final en ARS (Prisma lo convierte a Decimal)
 
   @IsOptional()
-  @IsIn(['ARS', 'USD', 'EUR'], {
-    message: 'currency debe ser ARS, USD o EUR',
+  @IsIn(['ARS', 'USD', 'EUR', 'BRL'], {
+    message: 'currency debe ser ARS, USD, EUR o BRL',
   })
   currency?: string;
 
@@ -35,7 +35,7 @@ export class CreateTransactionDto {
 
   @IsOptional()
   @ValidateIf((_, val) => val !== null && val !== undefined)
-  @IsIn(['TARJETA', 'BLUE', 'MEP', 'OFICIAL', 'EUR', 'CUSTOM'])
+  @IsIn(['TARJETA', 'BLUE', 'MEP', 'OFICIAL', 'EUR', 'BRL', 'CUSTOM'])
   rateType?: string | null;
 
   @IsEnum(TransactionType, { message: 'type debe ser INCOME o EXPENSE' })
