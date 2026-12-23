@@ -4,6 +4,7 @@ import { TransactionsService } from './transactions.service';
 describe('TransactionsService - Operaciones y seguridad financiera', () => {
   let service: TransactionsService;
   let mockPrisma: any;
+  let mockBudgets: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -23,7 +24,10 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
       },
       $transaction: jest.fn((cb: (tx: any) => unknown) => cb(mockPrisma)),
     };
-    service = new TransactionsService(mockPrisma);
+    mockBudgets = {
+      checkAndNotifyBudgetAlert: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new TransactionsService(mockPrisma, mockBudgets);
   });
 
   describe('create - Validaciones de integridad', () => {
@@ -78,6 +82,11 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
 
       expect(res.id).toBe('tx-1');
       expect(mockPrisma.transaction.create).toHaveBeenCalled();
+      expect(mockBudgets.checkAndNotifyBudgetAlert).toHaveBeenCalledWith(
+        'user-1',
+        'cat-1',
+        expect.any(Date),
+      );
     });
 
     it('debe guardar metadatos de moneda extranjera y tipo de cotización (Dólar Tarjeta)', async () => {

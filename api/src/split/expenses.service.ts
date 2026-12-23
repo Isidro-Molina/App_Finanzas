@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
+import { BudgetsService } from 'src/finances/budgets.service';
 import { AddExpenseDto } from './dto/add-expense.dto';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class ExpensesService {
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
+    private budgetsService: BudgetsService,
   ) {}
 
   // ── Listar gastos del grupo ─────────────────────────────────────────────────
@@ -143,8 +145,11 @@ export class ExpensesService {
         ? parseFloat(dto.exchangeRate)
         : null;
 
+    const expenseDate = dto.date ? new Date(dto.date) : new Date();
+    let createdPayerPersonalTx = false;
+
     // Crear el gasto y todos los splits en una transacción atómica
-    return this.prisma.$transaction(async (tx) => {
+    const createdExpense = await this.prisma.$transaction(async (tx) => {
       const expense = await tx.groupExpense.create({
         data: {
           groupId,
@@ -201,9 +206,10 @@ export class ExpensesService {
             type: 'EXPENSE',
             categoryId,
             description: `${dto.description} (${group.name})`,
-            date: dto.date ? new Date(dto.date) : new Date(),
+            date: expenseDate,
           },
         });
+        createdPayerPersonalTx = true;
 
         await tx.expenseSplit.update({
           where: { id: payerSplit.id },
@@ -230,6 +236,16 @@ export class ExpensesService {
 
       return expense;
     });
+
+    if (createdPayerPersonalTx && categoryId) {
+      await this.budgetsService.checkAndNotifyBudgetAlert(
+        userId,
+        categoryId,
+        expenseDate,
+      );
+    }
+
+    return createdExpense;
   }
 
   // ── Eliminar gasto ──────────────────────────────────────────────────────────
@@ -297,6 +313,7 @@ export class ExpensesService {
           include: {
             group: { select: { name: true, strictPayments: true } },
             category: true,
+            paidBy: { select: { id: true, name: true } },
           },
         },
         user: { select: { id: true, name: true, email: true } },
@@ -346,7 +363,10 @@ export class ExpensesService {
         : 'ARS'
       : null;
 
-    return this.prisma.$transaction(async (tx) => {
+    let debtorBudgetCategoryId: string | null = null;
+    const paidAt = new Date();
+
+    const updatedSplit = await this.prisma.$transaction(async (tx) => {
       let transactionId = split.transactionId;
 
       if (willBePaid) {
@@ -385,14 +405,14 @@ export class ExpensesService {
         }
 
         const debtorAmountOwed = parseFloat(String(split.amountOwed));
-        if (targetCategoryId && debtorAmountOwed > 0) {
-          const expRate = split.groupExpense.exchangeRate
-            ? parseFloat(String(split.groupExpense.exchangeRate))
-            : null;
-          const isForeign = expCurrency !== 'ARS' && expRate && expRate > 0;
-          const paidInForeign =
-            isForeign && resolvedPaidCurrency && resolvedPaidCurrency !== 'ARS';
+        const expRate = split.groupExpense.exchangeRate
+          ? parseFloat(String(split.groupExpense.exchangeRate))
+          : null;
+        const isForeign = expCurrency !== 'ARS' && expRate && expRate > 0;
+        const paidInForeign =
+          isForeign && resolvedPaidCurrency && resolvedPaidCurrency !== 'ARS';
 
+        if (targetCategoryId && debtorAmountOwed > 0) {
           const personalTx = await tx.transaction.create({
             data: {
               userId: split.userId,
@@ -408,11 +428,40 @@ export class ExpensesService {
               description: isForeign
                 ? `${split.groupExpense.description} (${split.groupExpense.group.name} · Pagado en ${resolvedPaidCurrency})`
                 : `${split.groupExpense.description} (${split.groupExpense.group.name})`,
-              date: new Date(),
+              date: paidAt,
             },
           });
           transactionId = personalTx.id;
+          debtorBudgetCategoryId = targetCategoryId;
         }
+
+        const amountLabel = paidInForeign
+          ? `${resolvedPaidCurrency} ${(debtorAmountOwed / expRate).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : `$${debtorAmountOwed.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+        const groupName = split.groupExpense.group.name;
+        const expDesc = split.groupExpense.description;
+        const debtorName = split.user?.name ?? 'Un miembro';
+        const payerName = split.groupExpense.paidBy?.name ?? 'El pagador';
+
+        await this.notificationsService.create(
+          isDebtor
+            ? {
+                userId: split.groupExpense.paidById,
+                title: `Pago registrado en ${groupName}`,
+                message: `${debtorName} marcó como pagada su parte (${amountLabel}) de "${expDesc}".`,
+                type: 'GROUP_EXPENSE',
+                relatedId: groupId,
+              }
+            : {
+                userId: split.userId,
+                title: `Pago confirmado en ${groupName}`,
+                message: `${payerName} confirmó el pago de tu parte (${amountLabel}) de "${expDesc}".`,
+                type: 'GROUP_EXPENSE',
+                relatedId: groupId,
+              },
+          tx,
+        );
       } else {
         // Si se desmarca como pagado, eliminar la transacción personal si existía
         if (transactionId) {
@@ -435,6 +484,16 @@ export class ExpensesService {
 
       return updated;
     });
+
+    if (willBePaid && debtorBudgetCategoryId) {
+      await this.budgetsService.checkAndNotifyBudgetAlert(
+        split.userId,
+        debtorBudgetCategoryId,
+        paidAt,
+      );
+    }
+
+    return updatedSplit;
   }
 
   // ── Helper ──────────────────────────────────────────────────────────────────

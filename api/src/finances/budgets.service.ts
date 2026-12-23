@@ -3,13 +3,20 @@ import {
   ForbiddenException,
   NotFoundException,
   BadRequestException,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { NotificationsService } from 'src/notifications/notifications.service';
 import { CreateBudgetDto } from './dto/create-budget.dto';
 
 @Injectable()
 export class BudgetsService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(BudgetsService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   /**
    * Lista los presupuestos del usuario para un mes/año dado.
@@ -114,5 +121,96 @@ export class BudgetsService {
 
     await this.prisma.budget.delete({ where: { id } });
     return { message: 'Presupuesto eliminado' };
+  }
+
+  /**
+   * Evalúa si el gasto acumulado del usuario en una categoría alcanzó el 80% o el 100%
+   * de su límite mensual y crea una notificación BUDGET_ALERT (sin duplicar por umbral).
+   */
+  async checkAndNotifyBudgetAlert(
+    userId: string,
+    categoryId: string,
+    txDate: Date,
+  ): Promise<void> {
+    try {
+      const month = txDate.getMonth() + 1;
+      const year = txDate.getFullYear();
+
+      const budget = await this.prisma.budget.findUnique({
+        where: {
+          userId_categoryId_month_year: {
+            userId,
+            categoryId,
+            month,
+            year,
+          },
+        },
+        include: {
+          category: { select: { name: true } },
+        },
+      });
+
+      if (!budget) return;
+      const budgetAmount = Number(budget.amount);
+      if (budgetAmount <= 0) return;
+
+      const start = new Date(year, month - 1, 1);
+      const end = new Date(year, month, 1);
+
+      const agg = await this.prisma.transaction.aggregate({
+        where: {
+          userId,
+          categoryId,
+          type: 'EXPENSE',
+          date: { gte: start, lt: end },
+        },
+        _sum: { amount: true },
+      });
+
+      const spent = Number(agg._sum.amount ?? 0);
+      const pct = (spent / budgetAmount) * 100;
+
+      const level: '100' | '80' | null =
+        pct >= 100 ? '100' : pct >= 80 ? '80' : null;
+      if (!level) return;
+
+      const alertKey = `${budget.id}:${level}`;
+      const existing = await this.prisma.notification.findFirst({
+        where: {
+          userId,
+          type: 'BUDGET_ALERT',
+          relatedId: alertKey,
+        },
+        select: { id: true },
+      });
+      if (existing) return;
+
+      const categoryName = budget.category?.name ?? 'esta categoría';
+      const fmt = (n: number) =>
+        n.toLocaleString('es-AR', {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2,
+        });
+
+      const title =
+        level === '100'
+          ? `Límite superado en ${categoryName}`
+          : `Cerca del límite en ${categoryName}`;
+      const message =
+        level === '100'
+          ? `Alcanzaste el ${Math.round(pct)}% ($${fmt(spent)} de $${fmt(budgetAmount)}) de tu límite mensual en ${categoryName}.`
+          : `Ya consumiste el ${Math.round(pct)}% ($${fmt(spent)} de $${fmt(budgetAmount)}) de tu límite mensual en ${categoryName}.`;
+
+      await this.notificationsService.create({
+        userId,
+        title,
+        message,
+        type: 'BUDGET_ALERT',
+        relatedId: alertKey,
+      });
+    } catch (error: unknown) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`No se pudo evaluar alerta de límite: ${errMsg}`);
+    }
   }
 }

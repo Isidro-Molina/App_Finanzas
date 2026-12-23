@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, RefreshControl, Modal, Pressable } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { Users, Receipt, BellOff, CheckCheck, Trash2 } from 'lucide-react-native';
+import { Users, Receipt, BellOff, CheckCheck, Trash2, AlertTriangle, Trophy } from 'lucide-react-native';
 import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
@@ -155,6 +155,14 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
       onUnreadChange?.(Math.max(0, unreadCount - 1));
       apiClient.patch(`/notifications/${n.id}/read`).catch((e) => console.error(e));
     }
+    if (n.type === 'BUDGET_ALERT') {
+      navigation.navigate('Finanzas');
+      return;
+    }
+    if (n.type === 'SYSTEM') {
+      navigation.navigate('Perfil');
+      return;
+    }
     // Invitación pendiente o rechazada propia: no hay grupo al que entrar todavía (a menos que sea sugerencia de miembro)
     const isSuggestion = n.title.toLowerCase().includes('sugerencia');
     if (n.type === 'GROUP_INVITE' && n.inviteStatus === 'PENDING' && !isSuggestion) return;
@@ -167,7 +175,23 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
   };
 
   const renderItem = ({ item }: { item: AppNotification }) => {
-    const Icon = item.type === 'GROUP_INVITE' || item.type === 'MEMBER_SUGGESTION' ? Users : Receipt;
+    const isBudgetExceeded = item.type === 'BUDGET_ALERT' && item.title.toLowerCase().includes('superado');
+    const Icon =
+      item.type === 'GROUP_INVITE' || item.type === 'MEMBER_SUGGESTION'
+        ? Users
+        : item.type === 'BUDGET_ALERT'
+          ? AlertTriangle
+          : item.type === 'SYSTEM'
+            ? Trophy
+            : Receipt;
+    const iconColor =
+      item.type === 'BUDGET_ALERT'
+        ? isBudgetExceeded
+          ? '#EF4444'
+          : '#F59E0B'
+        : item.type === 'SYSTEM'
+          ? '#F59E0B'
+          : colors.brand;
     const isSuggestion = item.type === 'MEMBER_SUGGESTION' || item.title.toLowerCase().includes('sugerencia');
     return (
       <TouchableOpacity
@@ -185,7 +209,7 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
         }}
       >
         <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors.bgCard, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon size={20} color={colors.brand} />
+          <Icon size={20} color={iconColor} />
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

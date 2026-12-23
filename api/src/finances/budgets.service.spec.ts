@@ -4,6 +4,7 @@ import { BudgetsService } from './budgets.service';
 describe('BudgetsService - Presupuestos y agregaciones', () => {
   let service: BudgetsService;
   let mockPrisma: any;
+  let mockNotifications: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -18,9 +19,16 @@ describe('BudgetsService - Presupuestos y agregaciones', () => {
       },
       transaction: {
         groupBy: jest.fn(),
+        aggregate: jest.fn(),
+      },
+      notification: {
+        findFirst: jest.fn(),
       },
     };
-    service = new BudgetsService(mockPrisma);
+    mockNotifications = {
+      create: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new BudgetsService(mockPrisma, mockNotifications);
   });
 
   describe('upsert - Validaciones', () => {
@@ -105,6 +113,69 @@ describe('BudgetsService - Presupuestos y agregaciones', () => {
 
       expect(result).toEqual([]);
       expect(mockPrisma.transaction.groupBy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('checkAndNotifyBudgetAlert - Alertas 80% y 100%', () => {
+    it('debe crear BUDGET_ALERT al alcanzar el 80% del límite mensual', async () => {
+      mockPrisma.budget.findUnique.mockResolvedValue({
+        id: 'b-1',
+        amount: '100000.00',
+        category: { name: 'Salidas' },
+      });
+      mockPrisma.transaction.aggregate.mockResolvedValue({
+        _sum: { amount: '85000.00' },
+      });
+      mockPrisma.notification.findFirst.mockResolvedValue(null);
+
+      await service.checkAndNotifyBudgetAlert(
+        'user-1',
+        'cat-1',
+        new Date(2026, 11, 10),
+      );
+
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          type: 'BUDGET_ALERT',
+          relatedId: 'b-1:80',
+          title: 'Cerca del límite en Salidas',
+        }),
+      );
+    });
+
+    it('debe crear BUDGET_ALERT de límite superado al alcanzar 100% y no duplicar si ya existe', async () => {
+      mockPrisma.budget.findUnique.mockResolvedValue({
+        id: 'b-1',
+        amount: '100000.00',
+        category: { name: 'Comida' },
+      });
+      mockPrisma.transaction.aggregate.mockResolvedValue({
+        _sum: { amount: '110000.00' },
+      });
+      mockPrisma.notification.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'notif-existing' });
+
+      await service.checkAndNotifyBudgetAlert(
+        'user-1',
+        'cat-1',
+        new Date(2026, 11, 10),
+      );
+      await service.checkAndNotifyBudgetAlert(
+        'user-1',
+        'cat-1',
+        new Date(2026, 11, 12),
+      );
+
+      expect(mockNotifications.create).toHaveBeenCalledTimes(1);
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'BUDGET_ALERT',
+          relatedId: 'b-1:100',
+          title: 'Límite superado en Comida',
+        }),
+      );
     });
   });
 });

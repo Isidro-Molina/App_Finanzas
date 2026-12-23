@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { BudgetsService } from './budgets.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { TransactionQueryDto } from './dto/transaction-query.dto';
@@ -13,7 +14,10 @@ import { ExportCsvQueryDto } from './dto/export-csv-query.dto';
 
 @Injectable()
 export class TransactionsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private budgetsService: BudgetsService,
+  ) {}
 
   // ─── Listar ──────────────────────────────────────────────────────────────
 
@@ -115,7 +119,8 @@ export class TransactionsService {
       );
     }
 
-    return this.prisma.transaction.create({
+    const txDate = dto.date ? new Date(dto.date) : new Date();
+    const created = await this.prisma.transaction.create({
       data: {
         userId,
         amount: dto.amount,
@@ -135,12 +140,22 @@ export class TransactionsService {
         type: dto.type,
         categoryId: dto.categoryId,
         description: dto.description,
-        date: dto.date ? new Date(dto.date) : new Date(),
+        date: txDate,
       },
       include: {
         category: { select: { id: true, name: true, icon: true, type: true } },
       },
     });
+
+    if (created.type === 'EXPENSE') {
+      await this.budgetsService.checkAndNotifyBudgetAlert(
+        userId,
+        created.categoryId,
+        created.date ?? txDate,
+      );
+    }
+
+    return created;
   }
 
   // ─── Actualizar ──────────────────────────────────────────────────────────
@@ -171,7 +186,7 @@ export class TransactionsService {
       }
     }
 
-    return this.prisma.transaction.update({
+    const updated = await this.prisma.transaction.update({
       where: { id },
       data: {
         ...(dto.amount && { amount: dto.amount }),
@@ -192,6 +207,16 @@ export class TransactionsService {
         category: { select: { id: true, name: true, icon: true, type: true } },
       },
     });
+
+    if (updated.type === 'EXPENSE') {
+      await this.budgetsService.checkAndNotifyBudgetAlert(
+        userId,
+        updated.categoryId,
+        updated.date ?? existing.date,
+      );
+    }
+
+    return updated;
   }
 
   // ─── Eliminar ────────────────────────────────────────────────────────────
