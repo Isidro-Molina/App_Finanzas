@@ -38,6 +38,34 @@ export class TransactionsService {
     if (query.type) where.type = query.type;
     if (query.categoryId) where.categoryId = query.categoryId;
 
+    const searchTerm = query.search?.trim();
+    if (searchTerm) {
+      const orConditions: Prisma.TransactionWhereInput[] = [
+        { description: { contains: searchTerm, mode: 'insensitive' } },
+        { category: { name: { contains: searchTerm, mode: 'insensitive' } } },
+        { currency: { contains: searchTerm, mode: 'insensitive' } },
+      ];
+
+      // Soporte para buscar por monto (ej: "15000", "15.000", "$15.000,50")
+      const cleanedNumeric = searchTerm.replace(/[$\s]/g, '');
+      const normalizedNumber = cleanedNumeric.includes(',')
+        ? cleanedNumeric.replace(/\./g, '').replace(',', '.')
+        : /^\d{1,3}(\.\d{3})+$/.test(cleanedNumeric)
+          ? cleanedNumeric.replace(/\./g, '')
+          : cleanedNumeric;
+      const numericValue = Number(normalizedNumber);
+      if (
+        normalizedNumber.length > 0 &&
+        Number.isFinite(numericValue) &&
+        numericValue > 0
+      ) {
+        orConditions.push({ amount: numericValue });
+        orConditions.push({ originalAmount: numericValue });
+      }
+
+      where.OR = orConditions;
+    }
+
     return this.prisma.transaction.findMany({
       where,
       include: {

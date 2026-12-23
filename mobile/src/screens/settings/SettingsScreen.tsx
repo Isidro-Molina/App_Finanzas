@@ -19,6 +19,8 @@ import {
   LogOut,
   ChevronRight,
   Trash2,
+  Landmark,
+  Coins,
 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import * as StoreReview from 'expo-store-review';
@@ -232,6 +234,39 @@ export const SettingsScreen = () => {
         <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
           <SectionTitle label="Preferencias" />
           <View style={cardStyle}>
+            <Row
+              icon={Landmark}
+              label="Datos de cobro y región"
+              right={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }} numberOfLines={1}>
+                    {user?.paymentMethods && user.paymentMethods.length > 1
+                      ? `${user.paymentMethods.length} cuentas`
+                      : user?.paymentBank || user?.paymentAlias
+                        ? (user?.paymentBank || 'Alias cargado')
+                        : (user?.regionCode ?? 'AR')}
+                  </Text>
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </View>
+              }
+              onPress={() => navigation.navigate('PaymentSettings')}
+            />
+            <Row
+              icon={Coins}
+              label="Monedas visibles"
+              right={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>
+                    {(user?.visibleCurrencies && user.visibleCurrencies.length > 0
+                      ? user.visibleCurrencies
+                      : ['ARS', 'USD', 'EUR']
+                    ).join(' · ')}
+                  </Text>
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </View>
+              }
+              onPress={() => navigation.navigate('VisibleCurrencies')}
+            />
             <Row icon={Bell} label="Notificaciones" right={<Toggle on={notificationsEnabled} onToggle={handleToggleNotifications} />} />
             <Row icon={Fingerprint} label="Face ID / Huella" right={<Toggle on={biometricEnabled} onToggle={handleToggleBiometric} />} />
             <Row icon={Moon} label="Modo oscuro" border={false} right={<Toggle on={isDark} onToggle={toggleTheme} />} />

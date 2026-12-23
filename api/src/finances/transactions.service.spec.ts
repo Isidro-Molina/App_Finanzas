@@ -309,4 +309,55 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
       });
     });
   });
+
+  describe('findAll - Búsqueda por descripción, categoría o monto', () => {
+    it('debe filtrar por descripción, categoría y moneda cuando recibe search de texto', async () => {
+      mockPrisma.transaction.findMany.mockResolvedValue([]);
+
+      await service.findAll('user-1', {
+        month: 12,
+        year: 2026,
+        search: 'Supermercado',
+      });
+
+      expect(mockPrisma.transaction.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            userId: 'user-1',
+            OR: [
+              {
+                description: {
+                  contains: 'Supermercado',
+                  mode: 'insensitive',
+                },
+              },
+              {
+                category: {
+                  name: { contains: 'Supermercado', mode: 'insensitive' },
+                },
+              },
+              { currency: { contains: 'Supermercado', mode: 'insensitive' } },
+            ],
+          }),
+        }),
+      );
+    });
+
+    it('debe incluir coincidencia por monto numérico cuando search es un importe formateado', async () => {
+      mockPrisma.transaction.findMany.mockResolvedValue([]);
+
+      await service.findAll('user-1', { search: '$15.000' });
+
+      expect(mockPrisma.transaction.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: expect.arrayContaining([
+              { amount: 15000 },
+              { originalAmount: 15000 },
+            ]),
+          }),
+        }),
+      );
+    });
+  });
 });

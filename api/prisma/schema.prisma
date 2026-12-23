@@ -32,13 +32,19 @@ enum GroupMemberStatus {
 // USUARIOS
 // ==========================================
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  name         String
-  passwordHash String   // Hash bcrypt — NUNCA exponer al cliente
-  isDeleted    Boolean  @default(false) // true = cuenta eliminada preservando historial grupal
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                  String   @id @default(uuid())
+  email               String   @unique
+  name                String
+  passwordHash        String   // Hash bcrypt — NUNCA exponer al cliente
+  isDeleted           Boolean  @default(false) // true = cuenta eliminada preservando historial grupal
+  regionCode          String   @default("AR") // "AR" | "LATAM" | "GLOBAL"
+  onboardingCompleted Boolean  @default(false)
+  paymentAlias        String?  // Alias / CBU / CVU principal para recibir transferencias
+  paymentBank         String?  // Entidad principal (Ej: "Mercado Pago", "Galicia", "Brubank")
+  paymentMethods      Json     @default("[]") // Lista de cuentas de cobro [{ id, bank, alias, currency, isDefault }]
+  visibleCurrencies   String[] @default(["ARS", "USD", "EUR"]) // Max. 3 en Gratis; todas en Pro / Plan Viaje
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   // Relaciones
   personalTransactions Transaction[]

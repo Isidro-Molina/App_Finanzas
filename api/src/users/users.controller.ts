@@ -11,6 +11,7 @@ import {
 import { UsersService } from './users.service';
 import { AchievementsService } from './achievements.service';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
@@ -63,6 +64,18 @@ export class UsersController {
     @Body() dto: UpdateUserDto,
   ) {
     return this.usersService.update(req.user.userId, dto);
+  }
+
+  /**
+   * PATCH /api/v1/users/me/onboarding
+   * Guarda la configuración inicial de región, cobro y monedas visibles.
+   */
+  @Patch('me/onboarding')
+  completeOnboarding(
+    @Request() req: { user: { userId: string } },
+    @Body() dto: CompleteOnboardingDto,
+  ) {
+    return this.usersService.completeOnboarding(req.user.userId, dto);
   }
 
   /**

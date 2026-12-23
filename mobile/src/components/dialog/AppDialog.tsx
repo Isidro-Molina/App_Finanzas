@@ -69,6 +69,7 @@ export const AppDialog: React.FC<AppDialogProps> = ({
       animationType="fade"
       onRequestClose={handleBackdropPress}
     >
+      {visible ? (
       <Pressable
         onPress={handleBackdropPress}
         style={{
@@ -210,6 +211,7 @@ export const AppDialog: React.FC<AppDialogProps> = ({
           </View>
         </Pressable>
       </Pressable>
+      ) : null}
     </Modal>
   );
 };

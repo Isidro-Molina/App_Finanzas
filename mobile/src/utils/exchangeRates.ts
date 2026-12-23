@@ -1,6 +1,48 @@
 import apiClient from '../api/client';
 
 export type RateOptionCode = 'ARS' | 'TARJETA' | 'BLUE' | 'MEP' | 'OFICIAL' | 'EUR' | 'BRL';
+export type CurrencyCode = 'ARS' | 'USD' | 'EUR' | 'BRL';
+
+export const FREE_MAX_VISIBLE_CURRENCIES = 3;
+
+export interface CurrencyOptionMeta {
+  code: CurrencyCode;
+  name: string;
+  shortLabel: string;
+  symbol: string;
+  description: string;
+}
+
+export const SUPPORTED_CURRENCIES: CurrencyOptionMeta[] = [
+  {
+    code: 'ARS',
+    name: 'Peso Argentino',
+    shortLabel: 'Pesos (ARS)',
+    symbol: '$',
+    description: 'Moneda base para balances y totales mensuales',
+  },
+  {
+    code: 'USD',
+    name: 'Dólar Estadounidense',
+    shortLabel: 'Dólar (USD)',
+    symbol: 'USD',
+    description: 'En Argentina incluye Tarjeta, Blue, MEP y Oficial',
+  },
+  {
+    code: 'EUR',
+    name: 'Euro',
+    shortLabel: 'Euro (EUR)',
+    symbol: 'EUR',
+    description: 'Gastos en Europa y compras internacionales',
+  },
+  {
+    code: 'BRL',
+    name: 'Real Brasileño',
+    shortLabel: 'Real (BRL)',
+    symbol: 'BRL',
+    description: 'Ideal para viajes y consumos en Brasil',
+  },
+];
 
 export interface ExchangeRateItem {
   rateType: Exclude<RateOptionCode, 'ARS'>;
@@ -78,6 +120,45 @@ export const RATE_OPTIONS: RateOptionMeta[] = [
     symbol: 'BRL',
   },
 ];
+
+export function getVisibleRateOptions(
+  visibleCurrencies?: string[] | null,
+  regionCode?: string | null,
+  includeCode?: RateOptionCode,
+): RateOptionMeta[] {
+  const activeSet = new Set<string>(
+    Array.isArray(visibleCurrencies) && visibleCurrencies.length > 0
+      ? visibleCurrencies
+      : ['ARS', 'USD', 'EUR'],
+  );
+  const isArgentina = !regionCode || regionCode === 'AR';
+
+  const filtered: RateOptionMeta[] = [];
+  for (const opt of RATE_OPTIONS) {
+    const isForced = includeCode !== undefined && opt.code === includeCode;
+    if (!activeSet.has(opt.currency) && !isForced) {
+      continue;
+    }
+
+    if (!isArgentina && opt.currency === 'USD') {
+      if (isForced) {
+        filtered.push(opt);
+      } else if (opt.code === 'OFICIAL') {
+        filtered.push({
+          ...opt,
+          label: 'Dólar (USD)',
+          shortLabel: 'Dólar',
+          badge: 'USD',
+        });
+      }
+      continue;
+    }
+
+    filtered.push(opt);
+  }
+
+  return filtered.length > 0 ? filtered : [RATE_OPTIONS[0]];
+}
 
 export function getRateMeta(rateType?: string | null, currency?: string | null): RateOptionMeta {
   if (rateType) {

@@ -16,14 +16,33 @@ import { BalanceService } from './balance.service';
 
 // ─── Helpers de inclusión Prisma ─────────────────────────────────────────────
 
-const MEMBER_INCLUDE = {
-  user: { select: { id: true, name: true, email: true } },
+const PUBLIC_USER_SELECT = { id: true, name: true, email: true } as const;
+
+// Alias y banco solo se exponen a miembros ACTIVOS del mismo grupo
+const ACTIVE_MEMBER_INCLUDE = {
+  user: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      paymentAlias: true,
+      paymentBank: true,
+      paymentMethods: true,
+    },
+  },
+} as const;
+
+const PENDING_MEMBER_INCLUDE = {
+  user: { select: PUBLIC_USER_SELECT },
 } as const;
 
 // Solo miembros ACTIVOS cuentan como parte del grupo (los PENDING aún no aceptaron)
 const GROUP_INCLUDE = {
-  members: { where: { status: 'ACTIVE' as const }, include: MEMBER_INCLUDE },
-  createdBy: { select: { id: true, name: true, email: true } },
+  members: {
+    where: { status: 'ACTIVE' as const },
+    include: ACTIVE_MEMBER_INCLUDE,
+  },
+  createdBy: { select: PUBLIC_USER_SELECT },
 } as const;
 
 // ─── Servicio ─────────────────────────────────────────────────────────────────
@@ -177,7 +196,7 @@ export class GroupsService {
       );
     }
 
-    // 4. Crear la invitación (PENDING)
+    // 4. Crear la invitación (PENDING) — sin exponer alias/banco de usuarios aún no activos
     const member = await this.prisma.groupMember.create({
       data: {
         userId: newUser.id,
@@ -186,7 +205,7 @@ export class GroupsService {
         status: 'PENDING',
         invitedById: userId,
       },
-      include: MEMBER_INCLUDE,
+      include: PENDING_MEMBER_INCLUDE,
     });
 
     // 5. Avisar al invitado por email (sin bloquear la respuesta)
@@ -220,7 +239,7 @@ export class GroupsService {
     const member = await this.prisma.groupMember.update({
       where: { userId_groupId: { userId: invite.userId, groupId } },
       data: { status: 'ACTIVE', joinedAt: new Date() },
-      include: MEMBER_INCLUDE,
+      include: ACTIVE_MEMBER_INCLUDE,
     });
     await this.notificationsService.markInviteRead(userId, groupId);
     return member;
@@ -401,7 +420,7 @@ export class GroupsService {
     return this.prisma.groupMember.update({
       where: { userId_groupId: { userId: targetUserId, groupId } },
       data: { role },
-      include: MEMBER_INCLUDE,
+      include: ACTIVE_MEMBER_INCLUDE,
     });
   }
 
@@ -410,7 +429,7 @@ export class GroupsService {
     await this.assertAdmin(userId, groupId);
     return this.prisma.groupMember.findMany({
       where: { groupId, status: 'PENDING' },
-      include: MEMBER_INCLUDE,
+      include: PENDING_MEMBER_INCLUDE,
     });
   }
 

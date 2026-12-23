@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import apiClient from '../../api/client';
 import { ArrowLeft, Calendar, Clock, Users, Check, RefreshCw } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -24,11 +25,11 @@ import {
   formatNumberToAmountInput,
 } from '../../utils/amountInput';
 import {
-  RATE_OPTIONS,
   RateOptionCode,
   ExchangeRateItem,
   fetchExchangeRates,
   getRateMeta,
+  getVisibleRateOptions,
   formatForeignAmount,
 } from '../../utils/exchangeRates';
 
@@ -57,11 +58,21 @@ export const AddGroupExpenseScreen: React.FC = () => {
   const route = useRoute<any>();
   const { groupId } = route.params || {};
   const { colors, isDark } = useTheme();
+  const { user } = useAuth();
   const { showAlert } = useDialog();
+
+  const visibleRateOptions = useMemo(
+    () => getVisibleRateOptions(user?.visibleCurrencies, user?.regionCode),
+    [user?.visibleCurrencies, user?.regionCode],
+  );
 
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [rateOption, setRateOption] = useState<RateOptionCode>('ARS');
+  const [rateOption, setRateOption] = useState<RateOptionCode>(
+    visibleRateOptions.some((opt) => opt.code === 'ARS')
+      ? 'ARS'
+      : visibleRateOptions[0].code,
+  );
   const [inputInArs, setInputInArs] = useState<boolean>(false);
   const [ratesMap, setRatesMap] = useState<Record<string, ExchangeRateItem>>({});
   const [loadingRates, setLoadingRates] = useState(false);
@@ -141,7 +152,8 @@ export const AddGroupExpenseScreen: React.FC = () => {
     }
   };
 
-  const activeRateMeta = getRateMeta(rateOption);
+  const activeRateMeta =
+    visibleRateOptions.find((o) => o.code === rateOption) ?? getRateMeta(rateOption);
   const includedParticipants = participants.filter((p) => p.included);
   const includedCount = includedParticipants.length;
   const parsedInputAmount = parseAmountInput(amount);
@@ -403,7 +415,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
             Cotización
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {RATE_OPTIONS.map((opt) => {
+            {visibleRateOptions.map((opt) => {
               const isSelected = rateOption === opt.code;
               const liveQuote = opt.code !== 'ARS' ? ratesMap[opt.code]?.sell : null;
               return (

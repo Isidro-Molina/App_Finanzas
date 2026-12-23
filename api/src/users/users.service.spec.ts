@@ -256,6 +256,9 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
         data: {
           email: 'deleted_user-1@deleted.finova.local',
           passwordHash: '',
+          paymentAlias: null,
+          paymentBank: null,
+          paymentMethods: [],
           isDeleted: true,
         },
       });
@@ -288,6 +291,205 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
       expect(mockPrisma.user.delete).toHaveBeenCalledWith({
         where: { id: 'user-1' },
       });
+    });
+  });
+
+  describe('onboarding, monedas visibles y datos de cobro', () => {
+    it('debe completar onboarding guardando region, banco, alias y monedas por defecto', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        regionCode: 'AR',
+        onboardingCompleted: false,
+        paymentAlias: null,
+        paymentBank: null,
+        visibleCurrencies: ['ARS', 'USD', 'EUR'],
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      mockPrisma.user.update.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        regionCode: 'AR',
+        onboardingCompleted: true,
+        paymentBank: 'Mercado Pago',
+        paymentAlias: 'isidro.mp',
+        visibleCurrencies: ['ARS', 'USD', 'EUR'],
+      });
+
+      const res = await service.completeOnboarding('user-1', {
+        regionCode: 'AR',
+        paymentBank: 'Mercado Pago',
+        paymentAlias: 'isidro.mp',
+      });
+
+      expect(res.onboardingCompleted).toBe(true);
+      expect(mockPrisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'user-1' },
+          data: expect.objectContaining({
+            regionCode: 'AR',
+            onboardingCompleted: true,
+            paymentBank: 'Mercado Pago',
+            paymentAlias: 'isidro.mp',
+            visibleCurrencies: ['ARS', 'USD', 'EUR'],
+            paymentMethods: [
+              expect.objectContaining({
+                bank: 'Mercado Pago',
+                alias: 'isidro.mp',
+                isDefault: true,
+              }),
+            ],
+          }),
+        }),
+      );
+    });
+
+    it('debe usar monedas por defecto para LATAM cuando no se especifican en onboarding', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      mockPrisma.user.update.mockResolvedValue({
+        id: 'user-1',
+        regionCode: 'LATAM',
+        onboardingCompleted: true,
+        visibleCurrencies: ['ARS', 'USD', 'BRL'],
+      });
+
+      await service.completeOnboarding('user-1', { regionCode: 'LATAM' });
+
+      expect(mockPrisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            regionCode: 'LATAM',
+            onboardingCompleted: true,
+            visibleCurrencies: ['ARS', 'USD', 'BRL'],
+          }),
+        }),
+      );
+    });
+
+    it('debe permitir actualizar hasta 3 monedas visibles en plan Gratis', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      mockPrisma.user.update.mockResolvedValue({
+        id: 'user-1',
+        visibleCurrencies: ['ARS', 'USD', 'BRL'],
+      });
+
+      const res = await service.update('user-1', {
+        visibleCurrencies: ['ARS', 'USD', 'BRL'],
+      });
+
+      expect(res.visibleCurrencies).toEqual(['ARS', 'USD', 'BRL']);
+    });
+
+    it('debe rechazar con ForbiddenException (PLAN_LIMIT_CURRENCIES) al intentar activar 4 monedas en plan Gratis', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      await expect(
+        service.update('user-1', {
+          visibleCurrencies: ['ARS', 'USD', 'EUR', 'BRL'],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('debe guardar multiples cuentas de cobro y sincronizar paymentBank/paymentAlias con la principal', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      mockPrisma.user.update.mockResolvedValue({
+        id: 'user-1',
+        paymentBank: 'Brubank',
+        paymentAlias: 'isidro.bru',
+        paymentMethods: [
+          {
+            id: 'pm-1',
+            bank: 'Mercado Pago',
+            alias: 'isidro.mp',
+            currency: 'ARS',
+            isDefault: false,
+          },
+          {
+            id: 'pm-2',
+            bank: 'Brubank',
+            alias: 'isidro.bru',
+            currency: 'USD',
+            isDefault: true,
+          },
+        ],
+      });
+
+      await service.update('user-1', {
+        paymentMethods: [
+          {
+            id: 'pm-1',
+            bank: 'Mercado Pago',
+            alias: 'isidro.mp',
+            currency: 'ARS',
+            isDefault: false,
+          },
+          {
+            id: 'pm-2',
+            bank: 'Brubank',
+            alias: 'isidro.bru',
+            currency: 'USD',
+            isDefault: true,
+          },
+        ],
+      });
+
+      expect(mockPrisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            paymentBank: 'Brubank',
+            paymentAlias: 'isidro.bru',
+            paymentMethods: [
+              {
+                id: 'pm-1',
+                bank: 'Mercado Pago',
+                alias: 'isidro.mp',
+                currency: 'ARS',
+                isDefault: false,
+              },
+              {
+                id: 'pm-2',
+                bank: 'Brubank',
+                alias: 'isidro.bru',
+                currency: 'USD',
+                isDefault: true,
+              },
+            ],
+          }),
+        }),
+      );
     });
   });
 });

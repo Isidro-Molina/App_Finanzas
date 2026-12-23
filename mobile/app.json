@@ -12,7 +12,15 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "LSApplicationQueriesSchemes": [
-          "mercadopago"
+          "mercadopago",
+          "brubank",
+          "uala",
+          "modo",
+          "bancogalicia",
+          "santander",
+          "bbva",
+          "naranjax",
+          "personalpay"
         ]
       }
     },

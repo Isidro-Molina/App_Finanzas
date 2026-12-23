@@ -1,4 +1,9 @@
-import { RATE_OPTIONS, getRateMeta, formatForeignAmount } from '../exchangeRates';
+import {
+  RATE_OPTIONS,
+  getRateMeta,
+  formatForeignAmount,
+  getVisibleRateOptions,
+} from '../exchangeRates';
 
 describe('exchangeRates utils', () => {
   it('incluye Real Brasileño (BRL) en RATE_OPTIONS', () => {
@@ -15,5 +20,21 @@ describe('exchangeRates utils', () => {
 
   it('formatea montos en BRL correctamente', () => {
     expect(formatForeignAmount(150.5, 'BRL')).toMatch(/^BRL 150[,.]50$/);
+  });
+
+  it('filtra opciones segun visibleCurrencies en Argentina', () => {
+    const opts = getVisibleRateOptions(['ARS', 'BRL'], 'AR');
+    expect(opts.map((o) => o.code)).toEqual(['ARS', 'BRL']);
+  });
+
+  it('simplifica variantes argentinas de dolar fuera de AR', () => {
+    const opts = getVisibleRateOptions(['USD', 'EUR'], 'GLOBAL');
+    expect(opts.map((o) => o.code)).toEqual(['OFICIAL', 'EUR']);
+    expect(opts[0].shortLabel).toBe('Dólar');
+  });
+
+  it('mantiene la moneda original al editar una transaccion aunque este oculta', () => {
+    const opts = getVisibleRateOptions(['ARS', 'USD'], 'AR', 'BRL');
+    expect(opts.some((o) => o.code === 'BRL')).toBe(true);
   });
 });

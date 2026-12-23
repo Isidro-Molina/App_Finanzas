@@ -35,17 +35,26 @@ import {
   Check,
   Clock,
   Eye,
+  Wallet,
 } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { formatCurrency } from '../../utils/currency';
 import { getRateMeta, formatForeignAmount } from '../../utils/exchangeRates';
+import type { PaymentMethod } from '../../utils/paymentApps';
 
 interface Member {
   userId: string;
   role: 'ADMIN' | 'MEMBER';
-  user: { id: string; name: string; email: string };
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    paymentAlias?: string | null;
+    paymentBank?: string | null;
+    paymentMethods?: PaymentMethod[];
+  };
 }
 
 interface GroupDetail {
@@ -78,13 +87,25 @@ interface Expense {
   rateType?: string | null;
   date: string;
   paidById?: string;
-  paidBy: { id: string; name: string };
+  paidBy: {
+    id: string;
+    name: string;
+    paymentAlias?: string | null;
+    paymentBank?: string | null;
+    paymentMethods?: PaymentMethod[];
+  };
   splits?: SplitItem[];
 }
 
 interface DebtTransaction {
   from: { id: string; name: string };
-  to: { id: string; name: string };
+  to: {
+    id: string;
+    name: string;
+    paymentAlias?: string | null;
+    paymentBank?: string | null;
+    paymentMethods?: PaymentMethod[];
+  };
   amount: number;
 }
 
@@ -314,6 +335,97 @@ export const GroupDetailScreen = () => {
     } finally {
       setLeavingGroup(false);
     }
+  };
+
+  const getCreditorPaymentInfo = (
+    creditorId: string,
+    fallbackAlias?: string | null,
+    fallbackBank?: string | null,
+    fallbackMethods?: PaymentMethod[],
+  ) => {
+    const memberUser = group?.members.find((m) => m.userId === creditorId)?.user;
+    const methods =
+      fallbackMethods && fallbackMethods.length > 0
+        ? fallbackMethods
+        : memberUser?.paymentMethods ?? [];
+    return {
+      paymentAlias: fallbackAlias ?? memberUser?.paymentAlias ?? null,
+      paymentBank: fallbackBank ?? memberUser?.paymentBank ?? null,
+      paymentMethods: methods,
+    };
+  };
+
+  const openSettleForSplit = (expense: Expense, split: SplitItem) => {
+    const paymentInfo = getCreditorPaymentInfo(
+      expense.paidBy.id,
+      expense.paidBy.paymentAlias,
+      expense.paidBy.paymentBank,
+      expense.paidBy.paymentMethods,
+    );
+    setSelectedExpense(null);
+    navigation.navigate('SettleDebt', {
+      groupId,
+      groupName: group?.name,
+      strictPayments: group?.strictPayments ?? false,
+      creditor: {
+        id: expense.paidBy.id,
+        name: expense.paidBy.name,
+        paymentAlias: paymentInfo.paymentAlias,
+        paymentBank: paymentInfo.paymentBank,
+        paymentMethods: paymentInfo.paymentMethods,
+      },
+      amountArs: Number(split.amountOwed),
+      splits: [
+        {
+          expenseId: expense.id,
+          splitId: split.id,
+          description: expense.description,
+          amountOwed: Number(split.amountOwed),
+          currency: (expense.currency || 'ARS') as 'ARS' | 'USD' | 'EUR' | 'BRL',
+          exchangeRate: expense.exchangeRate ? Number(expense.exchangeRate) : null,
+          rateType: expense.rateType ?? null,
+        },
+      ],
+    });
+  };
+
+  const openSettleForTransfer = (tx: DebtTransaction) => {
+    const paymentInfo = getCreditorPaymentInfo(
+      tx.to.id,
+      tx.to.paymentAlias,
+      tx.to.paymentBank,
+      tx.to.paymentMethods,
+    );
+    const matchingSplits = expenses
+      .filter((exp) => exp.paidBy.id === tx.to.id)
+      .flatMap((exp) =>
+        (exp.splits ?? [])
+          .filter((s) => s.userId === user?.id && !s.isPaid)
+          .map((s) => ({
+            expenseId: exp.id,
+            splitId: s.id,
+            description: exp.description,
+            amountOwed: Number(s.amountOwed),
+            currency: (exp.currency || 'ARS') as 'ARS' | 'USD' | 'EUR' | 'BRL',
+            exchangeRate: exp.exchangeRate ? Number(exp.exchangeRate) : null,
+            rateType: exp.rateType ?? null,
+          })),
+      );
+
+    navigation.navigate('SettleDebt', {
+      groupId,
+      groupName: group?.name,
+      strictPayments: group?.strictPayments ?? false,
+      creditor: {
+        id: tx.to.id,
+        name: tx.to.name,
+        paymentAlias: paymentInfo.paymentAlias,
+        paymentBank: paymentInfo.paymentBank,
+        paymentMethods: paymentInfo.paymentMethods,
+      },
+      amountArs: tx.amount,
+      splits: matchingSplits,
+    });
   };
 
   const handleToggleSplit = async (splitId: string, paidCurrency?: 'ARS' | 'USD' | 'EUR' | 'BRL') => {
@@ -646,24 +758,42 @@ export const GroupDetailScreen = () => {
                 <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8 }}>
                   Transferencias sugeridas
                 </Text>
-                {balance?.transactions.map((tx, idx) => (
-                  <View
-                    key={idx}
-                    style={{ backgroundColor: colors.bgCard, borderRadius: 14, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: isDark ? 0.2 : 0.05, shadowRadius: 3, elevation: 1 }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                        <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.expense }}>{tx.from.name}</Text>
-                        <ArrowRight size={14} color={colors.textMuted} />
-                        <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.income }}>{tx.to.name}</Text>
+                {balance?.transactions.map((tx, idx) => {
+                  const isMyDebt = tx.from.id === user?.id;
+                  const RowWrapper: any = isMyDebt ? TouchableOpacity : View;
+                  return (
+                    <RowWrapper
+                      key={idx}
+                      activeOpacity={0.75}
+                      onPress={isMyDebt ? () => openSettleForTransfer(tx) : undefined}
+                      style={{ backgroundColor: colors.bgCard, borderRadius: 14, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: isDark ? 0.2 : 0.05, shadowRadius: 3, elevation: 1 }}
+                    >
+                      <View style={{ flex: 1, marginRight: 10 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.expense }}>{tx.from.name}</Text>
+                          <ArrowRight size={14} color={colors.textMuted} />
+                          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.income }}>{tx.to.name}</Text>
+                        </View>
+                        <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>
+                          {isMyDebt ? 'Tocá para ver Alias y pagar' : 'Le debe transferir'}
+                        </Text>
                       </View>
-                      <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>Le debe transferir</Text>
-                    </View>
-                    <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 18, color: colors.textPrimary }}>
-                      {formatCurrency(tx.amount)}
-                    </Text>
-                  </View>
-                ))}
+                      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 18, color: colors.textPrimary }}>
+                          {formatCurrency(tx.amount)}
+                        </Text>
+                        {isMyDebt && (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.brandLight, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                            <Wallet size={11} color={colors.brand} />
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.brand }}>
+                              Pagar
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    </RowWrapper>
+                  );
+                })}
               </>
             )}
 
@@ -1027,6 +1157,28 @@ export const GroupDetailScreen = () => {
                             )}
                           </View>
                         </View>
+
+                        {/* Botón directo a SettleDebtScreen para el deudor */}
+                        {isSplitMe && !split.isPaid && !isSplitPayer && (
+                          <TouchableOpacity
+                            onPress={() => openSettleForSplit(selectedExpense, split)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 6,
+                              backgroundColor: colors.brand,
+                              borderRadius: 10,
+                              paddingVertical: 9,
+                            }}
+                          >
+                            <Wallet size={14} color="#fff" />
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: '#fff' }}>
+                              Saldar
+                            </Text>
+                          </TouchableOpacity>
+                        )}
 
                         {/* Si es gasto en USD/EUR y está pendiente, mostrar las dos opciones de pago */}
                         {canToggle && isForeignExpense && !split.isPaid && (

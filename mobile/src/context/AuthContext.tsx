@@ -2,12 +2,22 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import apiClient, { setOnUnauthorizedCallback } from '../api/client';
+import type { PaymentMethod } from '../utils/paymentApps';
+
+export type RegionCode = 'AR' | 'LATAM' | 'GLOBAL';
+export type CurrencyCode = 'ARS' | 'USD' | 'EUR' | 'BRL';
 
 export interface User {
   id: string;
   name: string;
   email: string;
   createdAt: string;
+  regionCode?: RegionCode;
+  onboardingCompleted?: boolean;
+  paymentAlias?: string | null;
+  paymentBank?: string | null;
+  paymentMethods?: PaymentMethod[];
+  visibleCurrencies?: CurrencyCode[];
 }
 
 interface AuthContextData {
@@ -20,6 +30,7 @@ interface AuthContextData {
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  setUserData: (userData: User) => Promise<void>;
   enableBiometric: () => Promise<boolean>;
   disableBiometric: () => Promise<void>;
   loginWithBiometric: () => Promise<boolean>;
@@ -57,6 +68,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (storedToken && storedUser) {
         setToken(storedToken);
         setUser(JSON.parse(storedUser));
+        // Sincronizar campos nuevos del perfil (region, onboarding, monedas, alias) en segundo plano
+        apiClient
+          .get('/auth/me')
+          .then(async (response) => {
+            setUser(response.data);
+            await SecureStore.setItemAsync(USER_KEY, JSON.stringify(response.data));
+          })
+          .catch(() => {
+            // Mantener sesion cacheada si no hay conexion al iniciar
+          });
       }
       setBiometricEnabled(bioEnabled === 'true');
     } catch (error) {
@@ -117,11 +138,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // User stays enrolled for biometric quick-login if enabled
   }
 
+  async function setUserData(userData: User) {
+    setUser(userData);
+    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(userData));
+    const bioEnabled = await SecureStore.getItemAsync(BIOMETRIC_ENABLED_KEY);
+    if (bioEnabled === 'true') {
+      await SecureStore.setItemAsync(BIOMETRIC_USER_KEY, JSON.stringify(userData));
+    }
+  }
+
   async function refreshProfile() {
     try {
       const response = await apiClient.get('/auth/me');
-      setUser(response.data);
-      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(response.data));
+      await setUserData(response.data);
     } catch (e) {
       console.error('Error al refrescar perfil:', e);
     }
@@ -213,6 +242,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         refreshProfile,
+        setUserData,
         enableBiometric,
         disableBiometric,
         loginWithBiometric,

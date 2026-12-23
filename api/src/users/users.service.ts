@@ -6,11 +6,83 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
+import {
+  PaymentMethodDto,
+  StoredPaymentMethod,
+} from './dto/payment-method.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
+import {
+  CurrencyCode,
+  FREE_MAX_VISIBLE_CURRENCIES,
+  getDefaultCurrenciesForRegion,
+  SUPPORTED_CURRENCIES,
+} from './user-preferences.constants';
 import * as bcrypt from 'bcrypt';
+
+export const SAFE_USER_SELECT = {
+  id: true,
+  email: true,
+  name: true,
+  regionCode: true,
+  onboardingCompleted: true,
+  paymentAlias: true,
+  paymentBank: true,
+  paymentMethods: true,
+  visibleCurrencies: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+export function parseStoredPaymentMethods(
+  raw: unknown,
+  fallbackAlias?: string | null,
+  fallbackBank?: string | null,
+): StoredPaymentMethod[] {
+  if (Array.isArray(raw) && raw.length > 0) {
+    return raw
+      .filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item) && typeof item === 'object',
+      )
+      .map((item, idx): StoredPaymentMethod => ({
+        id:
+          typeof item.id === 'string' && item.id.trim()
+            ? item.id.trim()
+            : `pm-${idx + 1}`,
+        bank: typeof item.bank === 'string' ? item.bank.trim() : '',
+        alias: typeof item.alias === 'string' ? item.alias.trim() : '',
+        currency:
+          item.currency === 'ARS' ||
+          item.currency === 'USD' ||
+          item.currency === 'EUR' ||
+          item.currency === 'BRL'
+            ? item.currency
+            : 'ALL',
+        isDefault: Boolean(item.isDefault),
+      }))
+      .filter((item) => item.alias.length > 0 || item.bank.length > 0);
+  }
+
+  if (fallbackAlias || fallbackBank) {
+    return [
+      {
+        id: 'default',
+        bank: fallbackBank?.trim() || '',
+        alias: fallbackAlias?.trim() || '',
+        currency: 'ALL',
+        isDefault: true,
+      },
+    ];
+  }
+
+  return [];
+}
 
 @Injectable()
 export class UsersService {
@@ -52,6 +124,9 @@ export class UsersService {
         id: true,
         name: true,
         email: true,
+        paymentAlias: true,
+        paymentBank: true,
+        paymentMethods: true,
         isDeleted: true,
       },
     });
@@ -64,6 +139,13 @@ export class UsersService {
       id: targetUser.id,
       name: targetUser.name,
       email: targetUser.email,
+      paymentAlias: targetUser.paymentAlias ?? null,
+      paymentBank: targetUser.paymentBank ?? null,
+      paymentMethods: parseStoredPaymentMethods(
+        targetUser.paymentMethods,
+        targetUser.paymentAlias,
+        targetUser.paymentBank,
+      ),
     };
   }
 
@@ -77,12 +159,8 @@ export class UsersService {
       where: { id },
       // Nunca devolvemos el passwordHash al cliente
       select: {
-        id: true,
-        email: true,
-        name: true,
+        ...SAFE_USER_SELECT,
         isDeleted: true,
-        createdAt: true,
-        updatedAt: true,
       },
     });
 
@@ -94,6 +172,20 @@ export class UsersService {
       id: user.id,
       email: user.email,
       name: user.name,
+      regionCode: user.regionCode ?? 'AR',
+      onboardingCompleted: user.onboardingCompleted ?? false,
+      paymentAlias: user.paymentAlias ?? null,
+      paymentBank: user.paymentBank ?? null,
+      paymentMethods: parseStoredPaymentMethods(
+        user.paymentMethods,
+        user.paymentAlias,
+        user.paymentBank,
+      ),
+      visibleCurrencies:
+        Array.isArray(user.visibleCurrencies) &&
+        user.visibleCurrencies.length > 0
+          ? user.visibleCurrencies
+          : ['ARS', 'USD', 'EUR'],
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
@@ -115,13 +207,60 @@ export class UsersService {
     return user;
   }
 
+  private normalizeVisibleCurrencies(
+    currencies: CurrencyCode[],
+    isPro = false,
+  ): CurrencyCode[] {
+    const allowed = new Set<string>(SUPPORTED_CURRENCIES);
+    const unique = Array.from(new Set(currencies)).filter(
+      (c): c is CurrencyCode => allowed.has(c),
+    );
+    if (unique.length === 0) {
+      throw new BadRequestException(
+        'Debés seleccionar al menos una moneda visible',
+      );
+    }
+    if (!isPro && unique.length > FREE_MAX_VISIBLE_CURRENCIES) {
+      throw new ForbiddenException({
+        code: 'PLAN_LIMIT_CURRENCIES',
+        message: `El plan Gratis permite hasta ${FREE_MAX_VISIBLE_CURRENCIES} monedas visibles. Pasate a Pro o Plan Viaje para habilitar todas.`,
+      });
+    }
+    return unique;
+  }
+
+  private normalizePaymentMethodsInput(
+    methods: PaymentMethodDto[],
+  ): StoredPaymentMethod[] {
+    const cleaned: StoredPaymentMethod[] = methods
+      .slice(0, 5)
+      .map((m) => ({
+        id: m.id?.trim() || randomUUID(),
+        bank: m.bank.trim(),
+        alias: m.alias.trim(),
+        currency: m.currency ?? 'ALL',
+        isDefault: Boolean(m.isDefault),
+      }))
+      .filter((m) => m.bank.length > 0 && m.alias.length > 0);
+
+    if (cleaned.length === 0) return [];
+
+    let defaultIdx = cleaned.findIndex((m) => m.isDefault);
+    if (defaultIdx === -1) defaultIdx = 0;
+
+    return cleaned.map((m, idx) => ({
+      ...m,
+      isDefault: idx === defaultIdx,
+    }));
+  }
+
   /**
-   * Actualiza el perfil del usuario autenticado.
+   * Actualiza el perfil y preferencias del usuario autenticado.
    * Si el nuevo email ya existe en otro usuario, lanza 409 Conflict.
    */
   async update(id: string, dto: UpdateUserDto) {
     // Verificar que el usuario existe
-    await this.findById(id);
+    const currentUser = await this.findById(id);
 
     // Si intenta cambiar el email, verificar que no esté ocupado
     if (dto.email) {
@@ -131,16 +270,106 @@ export class UsersService {
       }
     }
 
+    const visibleCurrencies =
+      dto.visibleCurrencies !== undefined
+        ? this.normalizeVisibleCurrencies(dto.visibleCurrencies, false)
+        : undefined;
+
+    let nextPaymentMethods: StoredPaymentMethod[] | undefined;
+    let nextPaymentBank = dto.paymentBank;
+    let nextPaymentAlias = dto.paymentAlias;
+
+    if (dto.paymentMethods !== undefined) {
+      nextPaymentMethods = this.normalizePaymentMethodsInput(
+        dto.paymentMethods,
+      );
+      const primary = nextPaymentMethods.find((m) => m.isDefault);
+      nextPaymentBank = primary?.bank ?? null;
+      nextPaymentAlias = primary?.alias ?? null;
+    } else if (
+      dto.paymentBank !== undefined ||
+      dto.paymentAlias !== undefined
+    ) {
+      const resolvedBank =
+        dto.paymentBank !== undefined
+          ? dto.paymentBank
+          : currentUser.paymentBank;
+      const resolvedAlias =
+        dto.paymentAlias !== undefined
+          ? dto.paymentAlias
+          : currentUser.paymentAlias;
+      nextPaymentMethods =
+        resolvedBank || resolvedAlias
+          ? [
+              {
+                id: currentUser.paymentMethods[0]?.id ?? randomUUID(),
+                bank: resolvedBank ?? '',
+                alias: resolvedAlias ?? '',
+                currency: 'ALL',
+                isDefault: true,
+              },
+            ]
+          : [];
+    }
+
     return this.prisma.user.update({
       where: { id },
-      data: dto,
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        createdAt: true,
-        updatedAt: true,
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.email !== undefined ? { email: dto.email } : {}),
+        ...(dto.regionCode !== undefined ? { regionCode: dto.regionCode } : {}),
+        ...(nextPaymentAlias !== undefined
+          ? { paymentAlias: nextPaymentAlias }
+          : {}),
+        ...(nextPaymentBank !== undefined
+          ? { paymentBank: nextPaymentBank }
+          : {}),
+        ...(nextPaymentMethods !== undefined
+          ? {
+              paymentMethods:
+                nextPaymentMethods as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
+        ...(visibleCurrencies !== undefined ? { visibleCurrencies } : {}),
       },
+      select: SAFE_USER_SELECT,
+    });
+  }
+
+  /**
+   * Completa el onboarding inicial del usuario (región, datos de cobro opcionales y monedas visibles).
+   */
+  async completeOnboarding(id: string, dto: CompleteOnboardingDto) {
+    await this.findById(id);
+
+    const visibleCurrencies = dto.visibleCurrencies
+      ? this.normalizeVisibleCurrencies(dto.visibleCurrencies, false)
+      : getDefaultCurrenciesForRegion(dto.regionCode);
+
+    const initialMethods: StoredPaymentMethod[] =
+      dto.paymentBank || dto.paymentAlias
+        ? [
+            {
+              id: randomUUID(),
+              bank: dto.paymentBank ?? '',
+              alias: dto.paymentAlias ?? '',
+              currency: 'ALL',
+              isDefault: true,
+            },
+          ]
+        : [];
+
+    return this.prisma.user.update({
+      where: { id },
+      data: {
+        regionCode: dto.regionCode,
+        onboardingCompleted: true,
+        paymentBank: dto.paymentBank ?? null,
+        paymentAlias: dto.paymentAlias ?? null,
+        paymentMethods: initialMethods as unknown as Prisma.InputJsonValue,
+        visibleCurrencies,
+      },
+      select: SAFE_USER_SELECT,
     });
   }
 
@@ -398,6 +627,9 @@ export class UsersService {
           data: {
             email: `deleted_${id}@deleted.finova.local`,
             passwordHash: '',
+            paymentAlias: null,
+            paymentBank: null,
+            paymentMethods: [],
             isDeleted: true,
           },
         });

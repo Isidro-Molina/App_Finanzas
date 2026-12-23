@@ -1,5 +1,7 @@
 import { Injectable, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { parseStoredPaymentMethods } from 'src/users/users.service';
+import type { StoredPaymentMethod } from 'src/users/dto/payment-method.dto';
 
 export interface PersonBalance {
   userId: string;
@@ -9,7 +11,13 @@ export interface PersonBalance {
 
 export interface DebtTransaction {
   from: { id: string; name: string };
-  to: { id: string; name: string };
+  to: {
+    id: string;
+    name: string;
+    paymentAlias?: string | null;
+    paymentBank?: string | null;
+    paymentMethods?: StoredPaymentMethod[];
+  };
   amount: number;
 }
 
@@ -30,10 +38,20 @@ export class BalanceService {
    * Esto minimiza el número de transferencias.
    */
   async getBalance(userId: string, groupId: string) {
-    // Traer todos los miembros activos del grupo
+    // Traer todos los miembros activos del grupo (con datos de cobro visibles solo a miembros activos)
     const members = await this.prisma.groupMember.findMany({
       where: { groupId, status: 'ACTIVE' },
-      include: { user: { select: { id: true, name: true } } },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            paymentAlias: true,
+            paymentBank: true,
+            paymentMethods: true,
+          },
+        },
+      },
     });
 
     const isMember = members.some((m) => m.userId === userId);
@@ -41,11 +59,39 @@ export class BalanceService {
       throw new ForbiddenException('No sos miembro de este grupo');
     }
 
+    const paymentInfoByUserId = new Map<
+      string,
+      {
+        paymentAlias: string | null;
+        paymentBank: string | null;
+        paymentMethods: StoredPaymentMethod[];
+      }
+    >();
+    for (const m of members) {
+      paymentInfoByUserId.set(m.userId, {
+        paymentAlias: m.user.paymentAlias ?? null,
+        paymentBank: m.user.paymentBank ?? null,
+        paymentMethods: parseStoredPaymentMethods(
+          m.user.paymentMethods,
+          m.user.paymentAlias,
+          m.user.paymentBank,
+        ),
+      });
+    }
+
     // Traer todos los gastos con sus splits pendientes de pago
     const expenses = await this.prisma.groupExpense.findMany({
       where: { groupId },
       include: {
-        paidBy: { select: { id: true, name: true } },
+        paidBy: {
+          select: {
+            id: true,
+            name: true,
+            paymentAlias: true,
+            paymentBank: true,
+            paymentMethods: true,
+          },
+        },
         splits: {
           where: { isPaid: false }, // Solo splits pendientes de pago
           include: { user: { select: { id: true, name: true } } },
@@ -106,9 +152,16 @@ export class BalanceService {
         2,
       );
 
+      const creditorPayment = paymentInfoByUserId.get(creditor.userId);
       transactions.push({
         from: { id: debtor.userId, name: debtor.name },
-        to: { id: creditor.userId, name: creditor.name },
+        to: {
+          id: creditor.userId,
+          name: creditor.name,
+          paymentAlias: creditorPayment?.paymentAlias ?? null,
+          paymentBank: creditorPayment?.paymentBank ?? null,
+          paymentMethods: creditorPayment?.paymentMethods ?? [],
+        },
         amount: transferAmount,
       });
 

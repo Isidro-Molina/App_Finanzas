@@ -112,22 +112,20 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   return (
     <DialogContext.Provider value={{ showAlert, showConfirm, toast }}>
       {children}
-      {dialog ? (
-        <AppDialog
-          visible
-          title={dialog.title}
-          message={dialog.message}
-          content={dialog.content}
-          icon={dialog.icon}
-          iconBgColor={dialog.iconBgColor}
-          primaryText={dialog.primaryText}
-          primaryVariant={dialog.primaryVariant}
-          onPrimary={dialog.onPrimary}
-          secondaryText={dialog.secondaryText}
-          onSecondary={dialog.onSecondary}
-          onClose={dialog.onSecondary || dialog.onPrimary}
-        />
-      ) : null}
+      <AppDialog
+        visible={Boolean(dialog)}
+        title={dialog?.title ?? ''}
+        message={dialog?.message}
+        content={dialog?.content}
+        icon={dialog?.icon}
+        iconBgColor={dialog?.iconBgColor}
+        primaryText={dialog?.primaryText}
+        primaryVariant={dialog?.primaryVariant}
+        onPrimary={dialog?.onPrimary}
+        secondaryText={dialog?.secondaryText}
+        onSecondary={dialog?.onSecondary}
+        onClose={dialog?.onSecondary || dialog?.onPrimary}
+      />
       <Toast
         visible={toastState.visible}
         message={toastState.message}
