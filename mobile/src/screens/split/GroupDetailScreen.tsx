@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   Modal,
   TextInput,
-  Alert,
   RefreshControl,
   Pressable,
   Image,
@@ -39,6 +38,7 @@ import {
 } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+import { useDialog } from '../../context/DialogContext';
 import { formatCurrency } from '../../utils/currency';
 import { getRateMeta, formatForeignAmount } from '../../utils/exchangeRates';
 
@@ -64,7 +64,7 @@ interface SplitItem {
   userId: string;
   amountOwed: string;
   isPaid: boolean;
-  paidCurrency?: 'ARS' | 'USD' | 'EUR' | null;
+  paidCurrency?: 'ARS' | 'USD' | 'EUR' | 'BRL' | null;
   user: { id: string; name: string; email?: string };
 }
 
@@ -102,6 +102,7 @@ export const GroupDetailScreen = () => {
   const { groupId, refreshTimestamp } = route.params || {};
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
+  const { showAlert, showConfirm, toast } = useDialog();
 
   const [group, setGroup] = useState<GroupDetail | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -187,7 +188,10 @@ export const GroupDetailScreen = () => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permiso necesario', 'Requerimos acceso a tus fotos para elegir una foto del grupo.');
+        await showAlert({
+          title: 'Permiso necesario',
+          message: 'Requerimos acceso a tus fotos para elegir una foto del grupo.',
+        });
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -203,13 +207,13 @@ export const GroupDetailScreen = () => {
       }
     } catch (e) {
       console.error('Error al seleccionar imagen:', e);
-      Alert.alert('Error', 'No se pudo cargar la imagen seleccionada.');
+      await showAlert({ title: 'Error', message: 'No se pudo cargar la imagen seleccionada.' });
     }
   };
 
   const handleSaveGroup = async () => {
     if (!editName.trim()) {
-      Alert.alert('Nombre requerido', 'El grupo debe tener un nombre.');
+      await showAlert({ title: 'Nombre requerido', message: 'El grupo debe tener un nombre.' });
       return;
     }
     setSavingGroup(true);
@@ -222,10 +226,10 @@ export const GroupDetailScreen = () => {
       });
       setIsEditGroupOpen(false);
       fetchData(true);
-      Alert.alert('Éxito', 'Grupo actualizado correctamente');
+      toast('Grupo actualizado correctamente');
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al actualizar grupo';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setSavingGroup(false);
     }
@@ -233,87 +237,86 @@ export const GroupDetailScreen = () => {
 
   const handleInviteOrSuggest = async () => {
     if (!memberEmail || !memberEmail.includes('@')) {
-      Alert.alert('Email inválido', 'Ingresá un correo electrónico válido');
+      await showAlert({ title: 'Email inválido', message: 'Ingresá un correo electrónico válido.' });
       return;
     }
     setInviting(true);
     try {
       if (isAdmin) {
         await apiClient.post(`/groups/${groupId}/members`, { email: memberEmail.trim() });
-        Alert.alert('Invitación enviada', 'El usuario formará parte del grupo cuando acepte la invitación.');
+        setMemberEmail('');
+        setIsAddMemberOpen(false);
+        fetchData();
+        await showAlert({
+          title: 'Invitación enviada',
+          message: 'El usuario formará parte del grupo cuando acepte la invitación.',
+        });
       } else {
         await apiClient.post(`/groups/${groupId}/suggest-member`, { email: memberEmail.trim() });
-        Alert.alert('Sugerencia enviada', 'Le notificamos al administrador para que invite a esta persona.');
+        setMemberEmail('');
+        setIsAddMemberOpen(false);
+        fetchData();
+        await showAlert({
+          title: 'Sugerencia enviada',
+          message: 'Le notificamos al administrador para que invite a esta persona.',
+        });
       }
-      setMemberEmail('');
-      setIsAddMemberOpen(false);
-      fetchData();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al procesar la solicitud';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setInviting(false);
     }
   };
 
-  const handleRemoveMember = (targetUserId: string, targetName: string) => {
-    Alert.alert(
-      'Remover miembro',
-      `¿Seguro que querés remover a ${targetName} del grupo?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Remover',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiClient.delete(`/groups/${groupId}/members/${targetUserId}`);
-              Alert.alert('Éxito', `${targetName} fue removido del grupo.`);
-              fetchData();
-            } catch (e: any) {
-              const msg = e.response?.data?.message || 'No se puede remover al miembro en este momento.';
-              Alert.alert('No se pudo remover', Array.isArray(msg) ? msg[0] : msg);
-            }
-          },
-        },
-      ],
-    );
+  const handleRemoveMember = async (targetUserId: string, targetName: string) => {
+    const confirmed = await showConfirm({
+      title: 'Remover miembro',
+      message: `¿Seguro que querés remover a ${targetName} del grupo?`,
+      confirmText: 'Remover',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await apiClient.delete(`/groups/${groupId}/members/${targetUserId}`);
+      toast(`${targetName} fue removido del grupo`);
+      fetchData();
+    } catch (e: any) {
+      const msg = e.response?.data?.message || 'No se puede remover al miembro en este momento.';
+      await showAlert({ title: 'No se pudo remover', message: Array.isArray(msg) ? msg[0] : msg });
+    }
   };
 
-  const handleLeaveGroup = () => {
-    Alert.alert(
-      'Abandonar grupo',
-      '¿Estás seguro de que querés salir de este grupo? Recordá que si tenés gastos o deudas pendientes no podrás salir hasta saldarlas.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Abandonar',
-          style: 'destructive',
-          onPress: async () => {
-            setLeavingGroup(true);
-            try {
-              await apiClient.post(`/groups/${groupId}/leave`);
-              Alert.alert('Grupo abandonado', 'Has salido del grupo correctamente.', [
-                {
-                  text: 'OK',
-                  onPress: () => navigation.goBack(),
-                },
-              ]);
-            } catch (e: any) {
-              const msg =
-                e.response?.data?.message ||
-                'No podés abandonar el grupo en este momento. Verificá tu saldo pendiente.';
-              Alert.alert('No se pudo abandonar', Array.isArray(msg) ? msg[0] : msg);
-            } finally {
-              setLeavingGroup(false);
-            }
-          },
-        },
-      ],
-    );
+  const handleLeaveGroup = async () => {
+    const confirmed = await showConfirm({
+      title: 'Abandonar grupo',
+      message: '¿Estás seguro de que querés salir de este grupo? Recordá que si tenés gastos o deudas pendientes no podrás salir hasta saldarlas.',
+      confirmText: 'Abandonar',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    setLeavingGroup(true);
+    try {
+      await apiClient.post(`/groups/${groupId}/leave`);
+      await showAlert({
+        title: 'Grupo abandonado',
+        message: 'Has salido del grupo correctamente.',
+        confirmText: 'Aceptar',
+      });
+      navigation.goBack();
+    } catch (e: any) {
+      const msg =
+        e.response?.data?.message ||
+        'No podés abandonar el grupo en este momento. Verificá tu saldo pendiente.';
+      await showAlert({ title: 'No se pudo abandonar', message: Array.isArray(msg) ? msg[0] : msg });
+    } finally {
+      setLeavingGroup(false);
+    }
   };
 
-  const handleToggleSplit = async (splitId: string, paidCurrency?: 'ARS' | 'USD' | 'EUR') => {
+  const handleToggleSplit = async (splitId: string, paidCurrency?: 'ARS' | 'USD' | 'EUR' | 'BRL') => {
     if (!selectedExpense) return;
     setTogglingSplitId(splitId);
     try {
@@ -337,7 +340,7 @@ export const GroupDetailScreen = () => {
       fetchData(false);
     } catch (e: any) {
       const msg = e.response?.data?.message || 'No se pudo actualizar el estado del pago';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setTogglingSplitId(null);
     }
@@ -358,91 +361,80 @@ export const GroupDetailScreen = () => {
     return Array.isArray(msg) ? msg[0] : msg;
   };
 
-  const handleToggleRole = (targetId: string, name: string, isTargetAdmin: boolean) => {
-    Alert.alert(
-      isTargetAdmin ? 'Quitar administrador' : 'Hacer administrador',
-      isTargetAdmin
+  const handleToggleRole = async (targetId: string, name: string, isTargetAdmin: boolean) => {
+    const confirmed = await showConfirm({
+      title: isTargetAdmin ? 'Quitar administrador' : 'Hacer administrador',
+      message: isTargetAdmin
         ? `¿Quitarle el rol de administrador a ${name}?`
         : `¿Dar rol de administrador a ${name}? Podrá gestionar el grupo.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Confirmar',
-          onPress: async () => {
-            try {
-              await apiClient.patch(`/groups/${groupId}/members/${targetId}/role`, {
-                role: isTargetAdmin ? 'MEMBER' : 'ADMIN',
-              });
-              fetchData();
-            } catch (e: any) {
-              Alert.alert('No se pudo cambiar el rol', apiError(e, 'Error al cambiar el rol'));
-            }
-          },
-        },
-      ],
-    );
+      confirmText: 'Confirmar',
+    });
+    if (!confirmed) return;
+
+    try {
+      await apiClient.patch(`/groups/${groupId}/members/${targetId}/role`, {
+        role: isTargetAdmin ? 'MEMBER' : 'ADMIN',
+      });
+      fetchData();
+    } catch (e: any) {
+      await showAlert({ title: 'No se pudo cambiar el rol', message: apiError(e, 'Error al cambiar el rol') });
+    }
   };
 
-  const handleCancelInvite = (targetId: string, name: string) => {
-    Alert.alert('Cancelar invitación', `¿Cancelar la invitación a ${name}?`, [
-      { text: 'No', style: 'cancel' },
-      {
-        text: 'Cancelar invitación',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await apiClient.delete(`/groups/${groupId}/invitations/${targetId}`);
-            setPendingInvites((prev) => prev.filter((i) => i.userId !== targetId));
-          } catch (e: any) {
-            Alert.alert('Error', apiError(e, 'No se pudo cancelar la invitación'));
-          }
-        },
-      },
-    ]);
+  const handleCancelInvite = async (targetId: string, name: string) => {
+    const confirmed = await showConfirm({
+      title: 'Cancelar invitación',
+      message: `¿Cancelar la invitación a ${name}?`,
+      confirmText: 'Cancelar invitación',
+      cancelText: 'No',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await apiClient.delete(`/groups/${groupId}/invitations/${targetId}`);
+      setPendingInvites((prev) => prev.filter((i) => i.userId !== targetId));
+    } catch (e: any) {
+      await showAlert({ title: 'Error', message: apiError(e, 'No se pudo cancelar la invitación') });
+    }
   };
 
-  const handleDeleteExpense = () => {
+  const handleDeleteExpense = async () => {
     if (!selectedExpense) return;
     const expenseId = selectedExpense.id;
-    Alert.alert('Eliminar gasto', '¿Seguro que querés eliminar este gasto? Se recalcularán los saldos.', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await apiClient.delete(`/groups/${groupId}/expenses/${expenseId}`);
-            setSelectedExpense(null);
-            fetchData(true);
-          } catch (e: any) {
-            Alert.alert('Error', apiError(e, 'No se pudo eliminar el gasto'));
-          }
-        },
-      },
-    ]);
+    const confirmed = await showConfirm({
+      title: 'Eliminar gasto',
+      message: '¿Seguro que querés eliminar este gasto? Se recalcularán los saldos.',
+      confirmText: 'Eliminar',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await apiClient.delete(`/groups/${groupId}/expenses/${expenseId}`);
+      setSelectedExpense(null);
+      fetchData(true);
+    } catch (e: any) {
+      await showAlert({ title: 'Error', message: apiError(e, 'No se pudo eliminar el gasto') });
+    }
   };
 
-  const handleDeleteGroup = () => {
-    Alert.alert(
-      'Eliminar grupo',
-      'Se eliminará el grupo con todos sus gastos para todos los integrantes. Esta acción no se puede deshacer.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiClient.delete(`/groups/${groupId}`);
-              setIsManageMembersOpen(false);
-              navigation.goBack();
-            } catch (e: any) {
-              Alert.alert('No se pudo eliminar', apiError(e, 'Error al eliminar el grupo'));
-            }
-          },
-        },
-      ],
-    );
+  const handleDeleteGroup = async () => {
+    const confirmed = await showConfirm({
+      title: 'Eliminar grupo',
+      message: 'Se eliminará el grupo con todos sus gastos para todos los integrantes. Esta acción no se puede deshacer.',
+      confirmText: 'Eliminar',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await apiClient.delete(`/groups/${groupId}`);
+      setIsManageMembersOpen(false);
+      navigation.goBack();
+    } catch (e: any) {
+      await showAlert({ title: 'No se pudo eliminar', message: apiError(e, 'Error al eliminar el grupo') });
+    }
   };
 
   if (loading && !refreshing) {
@@ -935,7 +927,7 @@ export const GroupDetailScreen = () => {
                     const canToggle =
                       !isSplitPayer && (isStrict ? isPayerOfExpense : (isSplitMe || isPayerOfExpense));
 
-                    const expCurrency = (selectedExpense.currency || 'ARS') as 'ARS' | 'USD' | 'EUR';
+                    const expCurrency = (selectedExpense.currency || 'ARS') as 'ARS' | 'USD' | 'EUR' | 'BRL';
                     const expRate = Number(selectedExpense.exchangeRate) || 0;
                     const isForeignExpense = expCurrency !== 'ARS' && expRate > 0;
                     const foreignShare = isForeignExpense

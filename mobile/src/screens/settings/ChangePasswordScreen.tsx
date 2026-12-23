@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity,
-  Alert, ScrollView,
+  View, Text, TextInput, TouchableOpacity, ScrollView,
 } from 'react-native';
 import { Spinner } from '../../components/Spinner';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import apiClient from '../../api/client';
 import { ArrowLeft, Lock, Check } from 'lucide-react-native';
 
 export const ChangePasswordScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
+  const { showAlert } = useDialog();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -20,15 +21,15 @@ export const ChangePasswordScreen: React.FC = () => {
 
   const handleSave = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
-      Alert.alert('Campos incompletos', 'Por favor completá todos los campos.');
+      await showAlert({ title: 'Campos incompletos', message: 'Por favor completá todos los campos.' });
       return;
     }
     if (newPassword.length < 8) {
-      Alert.alert('Contraseña corta', 'La nueva contraseña debe tener al menos 8 caracteres.');
+      await showAlert({ title: 'Contraseña corta', message: 'La nueva contraseña debe tener al menos 8 caracteres.' });
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Error', 'Las contraseñas nuevas no coinciden.');
+      await showAlert({ title: 'Error', message: 'Las contraseñas nuevas no coinciden.' });
       return;
     }
 
@@ -38,12 +39,11 @@ export const ChangePasswordScreen: React.FC = () => {
         currentPassword,
         newPassword,
       });
-      Alert.alert('¡Listo!', 'Tu contraseña fue actualizada correctamente.', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      await showAlert({ title: 'Listo', message: 'Tu contraseña fue actualizada correctamente.', confirmText: 'Aceptar' });
+      navigation.goBack();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al actualizar la contraseña.';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setLoading(false);
     }

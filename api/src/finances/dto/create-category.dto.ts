@@ -20,7 +20,7 @@ export class CreateCategoryDto {
 
   @IsOptional()
   @IsString()
-  @Transform(({ value }) =>
+  @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toUpperCase() : value,
   )
   @Matches(/^#[0-9A-F]{6}$/, {

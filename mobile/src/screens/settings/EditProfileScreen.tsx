@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity,
-  Alert, ScrollView,
+  View, Text, TextInput, TouchableOpacity, ScrollView,
 } from 'react-native';
 import { Spinner } from '../../components/Spinner';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import apiClient from '../../api/client';
 import { ArrowLeft, User, Mail, Check } from 'lucide-react-native';
 
@@ -14,6 +14,7 @@ export const EditProfileScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { user, refreshProfile } = useAuth();
   const { colors, isDark } = useTheme();
+  const { showAlert } = useDialog();
 
   const [name, setName] = useState(user?.name ?? '');
   const [loading, setLoading] = useState(false);
@@ -22,7 +23,7 @@ export const EditProfileScreen: React.FC = () => {
 
   const handleSave = async () => {
     if (!name.trim() || name.trim().length < 2) {
-      Alert.alert('Nombre inválido', 'El nombre debe tener al menos 2 caracteres.');
+      await showAlert({ title: 'Nombre inválido', message: 'El nombre debe tener al menos 2 caracteres.' });
       return;
     }
 
@@ -30,12 +31,11 @@ export const EditProfileScreen: React.FC = () => {
     try {
       await apiClient.patch('/users/me', { name: name.trim() });
       await refreshProfile();
-      Alert.alert('¡Listo!', 'Tu perfil fue actualizado.', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      await showAlert({ title: 'Listo', message: 'Tu perfil fue actualizado.', confirmText: 'Aceptar' });
+      navigation.goBack();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al actualizar el perfil.';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setLoading(false);
     }

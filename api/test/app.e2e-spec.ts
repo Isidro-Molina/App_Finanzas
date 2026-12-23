@@ -49,22 +49,26 @@ describe('Finova API (e2e)', () => {
       .post('/api/v1/auth/register')
       .send({ name: 'Usuario E2E', email: email1, password })
       .expect(201);
-    const token1 = reg1.body.accessToken;
+    const token1 = (reg1.body as { accessToken: string }).accessToken;
     expect(token1).toBeTruthy();
 
     const reg2 = await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({ name: 'Usuario Dos', email: email2, password })
       .expect(201);
-    const token2 = reg2.body.accessToken;
+    const token2 = (reg2.body as { accessToken: string }).accessToken;
 
     // 2. Obtener categorías base y crear gasto de 77000.00
+    type CategoryDto = { id: string; type: string; isHidden?: boolean };
     const catsRes = await request(app.getHttpServer())
       .get('/api/v1/categories')
       .set('Authorization', `Bearer ${token1}`)
       .expect(200);
-    const expenseCat = catsRes.body.find((c: any) => c.type === 'EXPENSE');
+    const expenseCat = (catsRes.body as CategoryDto[]).find(
+      (c) => c.type === 'EXPENSE',
+    );
     expect(expenseCat).toBeDefined();
+    if (!expenseCat) throw new Error('Categoría de gasto no encontrada');
 
     const now = new Date();
     const month = now.getMonth() + 1;
@@ -86,7 +90,9 @@ describe('Finova API (e2e)', () => {
       .get(`/api/v1/transactions/summary?month=${month}&year=${year}`)
       .set('Authorization', `Bearer ${token1}`)
       .expect(200);
-    expect(summaryRes.body.totalExpense).toBe(77000);
+    expect((summaryRes.body as { totalExpense: number }).totalExpense).toBe(
+      77000,
+    );
 
     // 3. Crear límite de presupuesto y verificar spent / remaining
     await request(app.getHttpServer())
@@ -104,9 +110,13 @@ describe('Finova API (e2e)', () => {
       .get(`/api/v1/budgets?month=${month}&year=${year}`)
       .set('Authorization', `Bearer ${token1}`)
       .expect(200);
-    expect(budgetsRes.body).toHaveLength(1);
-    expect(budgetsRes.body[0].spent).toBe(77000);
-    expect(budgetsRes.body[0].remaining).toBe(23000);
+    const budgetsBody = budgetsRes.body as Array<{
+      spent: number;
+      remaining: number;
+    }>;
+    expect(budgetsBody).toHaveLength(1);
+    expect(budgetsBody[0].spent).toBe(77000);
+    expect(budgetsBody[0].remaining).toBe(23000);
 
     // 4. Ocultar categoría base para usuario 1 sin afectar a usuario 2
     await request(app.getHttpServer())
@@ -120,7 +130,8 @@ describe('Finova API (e2e)', () => {
       .set('Authorization', `Bearer ${token1}`)
       .expect(200);
     expect(
-      catsAfter1.body.find((c: any) => c.id === expenseCat.id)?.isHidden,
+      (catsAfter1.body as CategoryDto[]).find((c) => c.id === expenseCat.id)
+        ?.isHidden,
     ).toBe(true);
 
     const catsAfter2 = await request(app.getHttpServer())
@@ -128,17 +139,21 @@ describe('Finova API (e2e)', () => {
       .set('Authorization', `Bearer ${token2}`)
       .expect(200);
     expect(
-      catsAfter2.body.find((c: any) => c.id === expenseCat.id)?.isHidden,
+      (catsAfter2.body as CategoryDto[]).find((c) => c.id === expenseCat.id)
+        ?.isHidden,
     ).toBe(false);
 
     // 5. Exportar CSV por rango de fechas
     const todayStr = `${year}-${String(month).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const csvRes = await request(app.getHttpServer())
-      .get(`/api/v1/transactions/export-csv?from=${todayStr}&to=${todayStr}&type=EXPENSE`)
+      .get(
+        `/api/v1/transactions/export-csv?from=${todayStr}&to=${todayStr}&type=EXPENSE`,
+      )
       .set('Authorization', `Bearer ${token1}`)
       .expect(200);
-    expect(csvRes.body.count).toBe(1);
-    expect(csvRes.body.csv).toContain('Jean E2E');
+    const csvBody = csvRes.body as { count: number; csv: string };
+    expect(csvBody.count).toBe(1);
+    expect(csvBody.csv).toContain('Jean E2E');
 
     // 6. Eliminar cuenta: 400 sin confirmación, 401 contraseña errónea, 200 ok, login falla
     await request(app.getHttpServer())

@@ -104,13 +104,43 @@ describe('AchievementsService - Catálogo de 16 logros y evaluación a mes venci
 
     mockPrisma.transaction.findMany.mockResolvedValue([
       // m4: positivo
-      { amount: '1000.00', type: 'INCOME', currency: 'ARS', categoryId: 'c1', date: m4 },
+      {
+        amount: '1000.00',
+        type: 'INCOME',
+        currency: 'ARS',
+        categoryId: 'c1',
+        date: m4,
+      },
       // m3: negativo (corta racha)
-      { amount: '500.00', type: 'INCOME', currency: 'ARS', categoryId: 'c1', date: m3 },
-      { amount: '800.00', type: 'EXPENSE', currency: 'ARS', categoryId: 'c2', date: m3 },
+      {
+        amount: '500.00',
+        type: 'INCOME',
+        currency: 'ARS',
+        categoryId: 'c1',
+        date: m3,
+      },
+      {
+        amount: '800.00',
+        type: 'EXPENSE',
+        currency: 'ARS',
+        categoryId: 'c2',
+        date: m3,
+      },
       // m2 y m1: positivos (racha de 2, no llega a 3)
-      { amount: '1000.00', type: 'INCOME', currency: 'ARS', categoryId: 'c1', date: m2 },
-      { amount: '1000.00', type: 'INCOME', currency: 'ARS', categoryId: 'c1', date: m1 },
+      {
+        amount: '1000.00',
+        type: 'INCOME',
+        currency: 'ARS',
+        categoryId: 'c1',
+        date: m2,
+      },
+      {
+        amount: '1000.00',
+        type: 'INCOME',
+        currency: 'ARS',
+        categoryId: 'c1',
+        date: m1,
+      },
     ]);
 
     const list = await service.getAchievements('user-1');

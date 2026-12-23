@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Platform } from 'react-native';
+import { View, Platform, AppState, AppStateStatus } from 'react-native';
 import { Spinner } from '../components/Spinner';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import apiClient from '../api/client';
 import { useTheme } from '../context/ThemeContext';
+import { useNotificationPrefs } from '../context/NotificationPrefsContext';
 
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
@@ -41,6 +42,7 @@ const GroupStack = () => {
 
 const MainTabs = () => {
   const { colors } = useTheme();
+  const { notificationsEnabled } = useNotificationPrefs();
   const [unread, setUnread] = useState(0);
 
   const refreshUnread = useCallback(async () => {
@@ -52,12 +54,45 @@ const MainTabs = () => {
     }
   }, []);
 
-  // Refresca el badge al abrir la app y cada 30s
+  // Refresca el badge solo con notificaciones activadas y mientras la app esté en primer plano
   useEffect(() => {
-    refreshUnread();
-    const id = setInterval(refreshUnread, 30000);
-    return () => clearInterval(id);
-  }, [refreshUnread]);
+    if (!notificationsEnabled) {
+      setUnread(0);
+      return;
+    }
+
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const startPolling = () => {
+      if (timer) return;
+      refreshUnread();
+      timer = setInterval(refreshUnread, 30000);
+    };
+
+    const stopPolling = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+
+    if (AppState.currentState === 'active') {
+      startPolling();
+    }
+
+    const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    });
+
+    return () => {
+      stopPolling();
+      subscription.remove();
+    };
+  }, [notificationsEnabled, refreshUnread]);
 
   return (
     <Tab.Navigator
@@ -108,7 +143,7 @@ const MainTabs = () => {
         name="Notificaciones"
         options={{
           tabBarIcon: ({ color, size }) => <Bell size={22} color={color} strokeWidth={2.2} />,
-          tabBarBadge: unread > 0 ? unread : undefined,
+          tabBarBadge: notificationsEnabled && unread > 0 ? unread : undefined,
           tabBarBadgeStyle: {
             backgroundColor: '#EF4444',
             color: '#fff',

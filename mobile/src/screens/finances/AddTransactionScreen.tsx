@@ -5,13 +5,13 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Platform,
 } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import apiClient from '../../api/client';
 import { ArrowLeft, Calendar, Clock, Trash2, RefreshCw } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { formatCurrency } from '../../utils/currency';
@@ -44,6 +44,7 @@ export const AddTransactionScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
+  const { showAlert, showConfirm } = useDialog();
 
   const transaction = route.params?.transaction;
   const isEditing = Boolean(transaction?.id);
@@ -53,9 +54,11 @@ export const AddTransactionScreen: React.FC = () => {
       ? (transaction.rateType as RateOptionCode)
       : transaction?.currency === 'EUR'
         ? 'EUR'
-        : transaction?.currency === 'USD'
-          ? 'TARJETA'
-          : 'ARS';
+        : transaction?.currency === 'BRL'
+          ? 'BRL'
+          : transaction?.currency === 'USD'
+            ? 'TARJETA'
+            : 'ARS';
 
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>(
     transaction?.type === 'INCOME' ? 'INCOME' : 'EXPENSE'
@@ -169,45 +172,40 @@ export const AddTransactionScreen: React.FC = () => {
     (c) => c.type === type && (!c.isHidden || (isEditing && c.id === selectedCategoryId)),
   );
 
-  const handleDelete = () => {
-    Alert.alert(
-      'Eliminar transacción',
-      '¿Estás seguro de que querés eliminar esta transacción? Esta acción no se puede deshacer.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await apiClient.delete(`/transactions/${transaction.id}`);
-              await awaitDashboardRefresh();
-              navigation.goBack();
-            } catch (e: any) {
-              const msg = e.response?.data?.message || 'Error al eliminar la transacción';
-              Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
-            } finally {
-              setDeleting(false);
-            }
-          },
-        },
-      ]
-    );
+  const handleDelete = async () => {
+    const confirmed = await showConfirm({
+      title: 'Eliminar transacción',
+      message: '¿Estás seguro de que querés eliminar esta transacción? Esta acción no se puede deshacer.',
+      confirmText: 'Eliminar',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    setDeleting(true);
+    try {
+      await apiClient.delete(`/transactions/${transaction.id}`);
+      await awaitDashboardRefresh();
+      navigation.goBack();
+    } catch (e: any) {
+      const msg = e.response?.data?.message || 'Error al eliminar la transacción';
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleSubmit = async () => {
     const parsedAmount = parseAmountInput(amount);
     if (!amount.trim() || isNaN(parsedAmount) || parsedAmount <= 0) {
-      Alert.alert('Monto inválido', 'Por favor ingresá un monto mayor a cero');
+      await showAlert({ title: 'Monto inválido', message: 'Por favor ingresá un monto mayor a cero.' });
       return;
     }
     if (rateOption !== 'ARS' && (isNaN(parsedExchangeRate) || parsedExchangeRate <= 0)) {
-      Alert.alert('Cotización inválida', 'Por favor ingresá una cotización válida mayor a cero');
+      await showAlert({ title: 'Cotización inválida', message: 'Por favor ingresá una cotización válida mayor a cero.' });
       return;
     }
     if (!selectedCategoryId) {
-      Alert.alert('Categoría requerida', 'Por favor seleccioná una categoría');
+      await showAlert({ title: 'Categoría requerida', message: 'Por favor seleccioná una categoría.' });
       return;
     }
 
@@ -247,7 +245,7 @@ export const AddTransactionScreen: React.FC = () => {
       navigation.goBack();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al guardar la transacción';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setLoading(false);
     }

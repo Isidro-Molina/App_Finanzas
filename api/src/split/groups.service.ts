@@ -40,11 +40,21 @@ export class GroupsService {
 
   // ── CRUD de grupos ──────────────────────────────────────────────────────────
 
-  /** Lista todos los grupos en los que participa el usuario */
+  /** Lista todos los grupos en los que participa el usuario (omite icon Base64 para reducir payload) */
   findAll(userId: string) {
     return this.prisma.group.findMany({
       where: { members: { some: { userId, status: 'ACTIVE' } } },
-      include: GROUP_INCLUDE,
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        isSettled: true,
+        strictPayments: true,
+        createdAt: true,
+        createdById: true,
+        members: GROUP_INCLUDE.members,
+        createdBy: GROUP_INCLUDE.createdBy,
+      },
       orderBy: { createdAt: 'desc' },
     });
   }

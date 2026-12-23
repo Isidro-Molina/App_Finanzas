@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from 'src/notifications/notifications.module';
 import { CategoriesService } from './categories.service';
 import { TransactionsService } from './transactions.service';
 import { BudgetsService } from './budgets.service';
@@ -9,6 +10,7 @@ import { BudgetsController } from './controllers/budgets.controller';
 import { ExchangeRatesController } from './controllers/exchange-rates.controller';
 
 @Module({
+  imports: [NotificationsModule],
   controllers: [
     CategoriesController,
     TransactionsController,
@@ -21,5 +23,6 @@ import { ExchangeRatesController } from './controllers/exchange-rates.controller
     BudgetsService,
     ExchangeRatesService,
   ],
+  exports: [BudgetsService],
 })
 export class FinancesModule {}

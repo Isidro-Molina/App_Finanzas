@@ -5,12 +5,12 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import apiClient from '../../api/client';
 import { ArrowLeft } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import { Spinner } from '../../components/Spinner';
 import { ColorPicker } from '../../components/ColorPicker';
@@ -19,6 +19,7 @@ import { CATEGORY_PRESET_COLORS } from '../../utils/categoryColors';
 export const AddCategoryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
+  const { showAlert } = useDialog();
   const { refreshCategories } = useCategories();
 
   const [name, setName] = useState('');
@@ -28,7 +29,7 @@ export const AddCategoryScreen: React.FC = () => {
 
   const handleSubmit = async () => {
     if (!name.trim()) {
-      Alert.alert('Nombre requerido', 'Por favor ingresá un nombre para la categoría');
+      await showAlert({ title: 'Nombre requerido', message: 'Por favor ingresá un nombre para la categoría.' });
       return;
     }
 
@@ -43,7 +44,7 @@ export const AddCategoryScreen: React.FC = () => {
       navigation.goBack();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al guardar la categoría';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setLoading(false);
     }

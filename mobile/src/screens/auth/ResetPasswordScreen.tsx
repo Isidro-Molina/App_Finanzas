@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { Spinner } from '../../components/Spinner';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, ShieldCheck, Eye, EyeOff } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import apiClient from '../../api/client';
 
 export const ResetPasswordScreen = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { colors } = useTheme();
+  const { showAlert } = useDialog();
 
   const [email, setEmail] = useState<string>(route.params?.email ?? '');
   const [code, setCode] = useState('');
@@ -41,9 +43,12 @@ export const ResetPasswordScreen = () => {
         code,
         newPassword,
       });
-      Alert.alert('¡Listo!', 'Tu contraseña fue actualizada. Ya podés iniciar sesión.', [
-        { text: 'Ir al login', onPress: () => navigation.popToTop() },
-      ]);
+      await showAlert({
+        title: 'Listo',
+        message: 'Tu contraseña fue actualizada. Ya podés iniciar sesión.',
+        confirmText: 'Ir al login',
+      });
+      navigation.popToTop();
     } catch (err: any) {
       const msg = err.response?.data?.message || 'No se pudo restablecer la contraseña. Verificá tu conexión.';
       setErrorMsg(Array.isArray(msg) ? msg[0] : msg);

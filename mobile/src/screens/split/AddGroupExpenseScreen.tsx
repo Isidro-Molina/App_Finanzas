@@ -5,13 +5,13 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Platform,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import apiClient from '../../api/client';
 import { ArrowLeft, Calendar, Clock, Users, Check, RefreshCw } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { formatCurrency } from '../../utils/currency';
@@ -57,6 +57,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
   const route = useRoute<any>();
   const { groupId } = route.params || {};
   const { colors, isDark } = useTheme();
+  const { showAlert } = useDialog();
 
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
@@ -184,15 +185,27 @@ export const AddGroupExpenseScreen: React.FC = () => {
   const customSumOk = !splitEqual ? Math.abs(customSum - totalParsed) <= 0.02 : true;
 
   const handleSubmit = async () => {
-    if (!description.trim()) { Alert.alert('Campo requerido', 'Ingresá una descripción.'); return; }
-    if (!amount || isNaN(parsedInputAmount) || parsedInputAmount <= 0) { Alert.alert('Monto inválido', 'Ingresá un monto mayor a cero.'); return; }
-    if (rateOption !== 'ARS' && (isNaN(parsedExchangeRate) || parsedExchangeRate <= 0)) {
-      Alert.alert('Cotización inválida', 'Ingresá una cotización válida mayor a cero.');
+    if (!description.trim()) {
+      await showAlert({ title: 'Campo requerido', message: 'Ingresá una descripción.' });
       return;
     }
-    if (includedCount === 0) { Alert.alert('Sin participantes', 'Seleccioná al menos un participante.'); return; }
+    if (!amount || isNaN(parsedInputAmount) || parsedInputAmount <= 0) {
+      await showAlert({ title: 'Monto inválido', message: 'Ingresá un monto mayor a cero.' });
+      return;
+    }
+    if (rateOption !== 'ARS' && (isNaN(parsedExchangeRate) || parsedExchangeRate <= 0)) {
+      await showAlert({ title: 'Cotización inválida', message: 'Ingresá una cotización válida mayor a cero.' });
+      return;
+    }
+    if (includedCount === 0) {
+      await showAlert({ title: 'Sin participantes', message: 'Seleccioná al menos un participante.' });
+      return;
+    }
     if (!splitEqual && !customSumOk) {
-      Alert.alert('Montos incorrectos', `La suma (${formatCurrency(customSum)}) debe ser igual al total en pesos (${formatCurrency(totalParsed)}).`);
+      await showAlert({
+        title: 'Montos incorrectos',
+        message: `La suma (${formatCurrency(customSum)}) debe ser igual al total en pesos (${formatCurrency(totalParsed)}).`,
+      });
       return;
     }
     if (
@@ -201,10 +214,10 @@ export const AddGroupExpenseScreen: React.FC = () => {
         (p) => parseAmountInput(p.amount) <= 0,
       )
     ) {
-      Alert.alert(
-        'Monto inválido',
-        'Todos los participantes seleccionados en la división personalizada deben tener un monto mayor a $0 (desmarcá a quienes no participen).',
-      );
+      await showAlert({
+        title: 'Monto inválido',
+        message: 'Todos los participantes seleccionados en la división personalizada deben tener un monto mayor a $0 (desmarcá a quienes no participen).',
+      });
       return;
     }
 
@@ -230,7 +243,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
       navigation.goBack();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al agregar el gasto al grupo';
-      Alert.alert('Error', Array.isArray(msg) ? msg[0] : msg);
+      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
       setLoading(false);
     }

@@ -5,6 +5,7 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
   let service: ExpensesService;
   let mockPrisma: any;
   let mockNotifications: any;
+  let mockBudgets: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -41,10 +42,14 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
       $transaction: jest.fn((cb: (tx: any) => unknown) => cb(mockPrisma)),
     };
     mockNotifications = {
+      create: jest.fn().mockResolvedValue(undefined),
       createMany: jest.fn().mockResolvedValue({ count: 1 }),
     };
+    mockBudgets = {
+      checkAndNotifyBudgetAlert: jest.fn().mockResolvedValue(undefined),
+    };
 
-    service = new ExpensesService(mockPrisma, mockNotifications);
+    service = new ExpensesService(mockPrisma, mockNotifications, mockBudgets);
   });
 
   describe('addExpense', () => {
@@ -507,6 +512,116 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
             transactionId: null,
           },
         }),
+      );
+      expect(mockNotifications.create).not.toHaveBeenCalled();
+    });
+
+    it('debe notificar al pagador cuando el deudor marca como pagada su parte del gasto grupal', async () => {
+      mockPrisma.expenseSplit.findUnique.mockResolvedValue({
+        id: 'split-2',
+        userId: 'user-2',
+        groupExpenseId: 'exp-1',
+        amountOwed: '15000.00',
+        isPaid: false,
+        paidCurrency: null,
+        transactionId: null,
+        groupExpense: {
+          id: 'exp-1',
+          groupId: 'group-1',
+          paidById: 'user-1',
+          paidBy: { id: 'user-1', name: 'Isidro' },
+          description: 'Asado',
+          currency: 'ARS',
+          exchangeRate: null,
+          rateType: null,
+          group: { name: 'Amigos', strictPayments: false },
+          category: {
+            id: 'cat-comida',
+            name: 'Comida',
+            userId: null,
+            isDeleted: false,
+          },
+        },
+        user: { id: 'user-2', name: 'Mateo', email: 'mateo@finova.com' },
+      });
+      mockPrisma.transaction.create.mockResolvedValue({ id: 'tx-debtor-1' });
+      mockPrisma.expenseSplit.update.mockResolvedValue({
+        id: 'split-2',
+        isPaid: true,
+        paidCurrency: 'ARS',
+        transactionId: 'tx-debtor-1',
+      });
+
+      await service.toggleSplitPaid('user-2', 'group-1', 'exp-1', 'split-2');
+
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          title: 'Pago registrado en Amigos',
+          type: 'GROUP_EXPENSE',
+          relatedId: 'group-1',
+        }),
+        mockPrisma,
+      );
+      expect(mockBudgets.checkAndNotifyBudgetAlert).toHaveBeenCalledWith(
+        'user-2',
+        'cat-comida',
+        expect.any(Date),
+      );
+    });
+
+    it('debe notificar al deudor cuando quien pagó el gasto confirma el cobro', async () => {
+      mockPrisma.expenseSplit.findUnique.mockResolvedValue({
+        id: 'split-2',
+        userId: 'user-2',
+        groupExpenseId: 'exp-brl',
+        amountOwed: '21500.00',
+        isPaid: false,
+        paidCurrency: null,
+        transactionId: null,
+        groupExpense: {
+          id: 'exp-brl',
+          groupId: 'group-1',
+          paidById: 'user-1',
+          paidBy: { id: 'user-1', name: 'Isidro' },
+          description: 'Cena Florianopolis',
+          currency: 'BRL',
+          exchangeRate: '215.00',
+          rateType: 'BRL',
+          group: { name: 'Brasil', strictPayments: true },
+          category: {
+            id: 'cat-comida',
+            name: 'Comida',
+            userId: null,
+            isDeleted: false,
+          },
+        },
+        user: { id: 'user-2', name: 'Mateo', email: 'mateo@finova.com' },
+      });
+      mockPrisma.transaction.create.mockResolvedValue({ id: 'tx-brl-1' });
+      mockPrisma.expenseSplit.update.mockResolvedValue({
+        id: 'split-2',
+        isPaid: true,
+        paidCurrency: 'BRL',
+        transactionId: 'tx-brl-1',
+      });
+
+      await service.toggleSplitPaid(
+        'user-1',
+        'group-1',
+        'exp-brl',
+        'split-2',
+        'BRL',
+      );
+
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-2',
+          title: 'Pago confirmado en Brasil',
+          type: 'GROUP_EXPENSE',
+          relatedId: 'group-1',
+        }),
+        mockPrisma,
       );
     });
   });

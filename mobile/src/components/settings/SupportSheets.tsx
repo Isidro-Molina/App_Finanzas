@@ -35,7 +35,7 @@ const HELP_SECTIONS = [
   {
     key: 'rates',
     title: 'Cotizaciones y moneda extranjera',
-    body: 'Al cargar un gasto podés elegir Dólar Tarjeta, Blue, MEP, Oficial o Euro. La cotización se actualiza automáticamente y podés ingresar el monto en pesos o en moneda extranjera según te resulte más cómodo.',
+    body: 'Al cargar un gasto podés elegir Dólar Tarjeta, Blue, MEP, Oficial, Euro o Real Brasileño. La cotización se actualiza automáticamente y podés ingresar el monto en pesos o en moneda extranjera según te resulte más cómodo.',
   },
   {
     key: 'budgets',

@@ -1,6 +1,6 @@
 import { ExchangeRatesService } from './exchange-rates.service';
 
-describe('ExchangeRatesService - Cotizaciones (Dólar Tarjeta, Blue, MEP, Oficial, Euro)', () => {
+describe('ExchangeRatesService - Cotizaciones (Dólar Tarjeta, Blue, MEP, Oficial, Euro, Real)', () => {
   let service: ExchangeRatesService;
   const originalFetch = global.fetch;
 
@@ -12,7 +12,7 @@ describe('ExchangeRatesService - Cotizaciones (Dólar Tarjeta, Blue, MEP, Oficia
     global.fetch = originalFetch;
   });
 
-  it('debe obtener y mapear correctamente Dólar Tarjeta, Blue, MEP, Oficial y Euro', async () => {
+  it('debe obtener y mapear correctamente Dólar Tarjeta, Blue, MEP, Oficial, Euro y Real', async () => {
     global.fetch = jest
       .fn()
       .mockResolvedValueOnce({
@@ -54,17 +54,31 @@ describe('ExchangeRatesService - Cotizaciones (Dólar Tarjeta, Blue, MEP, Oficia
             venta: 1210,
             fechaActualizacion: '2026-11-07T14:00:00Z',
           }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            moneda: 'BRL',
+            compra: 205,
+            venta: 215,
+            fechaActualizacion: '2026-11-07T14:00:00Z',
+          }),
       });
 
     const result = await service.getRates();
 
     expect(result.source).toBe('live');
-    expect(result.rates).toHaveLength(5);
+    expect(result.rates).toHaveLength(6);
     expect(result.rates.find((r) => r.rateType === 'TARJETA')?.sell).toBe(1450);
     expect(result.rates.find((r) => r.rateType === 'BLUE')?.sell).toBe(1220);
     expect(result.rates.find((r) => r.rateType === 'EUR')?.currency).toBe(
       'EUR',
     );
+    expect(result.rates.find((r) => r.rateType === 'BRL')?.currency).toBe(
+      'BRL',
+    );
+    expect(result.rates.find((r) => r.rateType === 'BRL')?.sell).toBe(215);
   });
 
   it('debe retornar cotizaciones de respaldo si la API externa falla', async () => {
@@ -74,5 +88,6 @@ describe('ExchangeRatesService - Cotizaciones (Dólar Tarjeta, Blue, MEP, Oficia
 
     expect(result.source).toBe('fallback');
     expect(result.rates.some((r) => r.rateType === 'TARJETA')).toBe(true);
+    expect(result.rates.some((r) => r.rateType === 'BRL')).toBe(true);
   });
 });
