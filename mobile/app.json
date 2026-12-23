@@ -7,10 +7,13 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.finova.app",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "LSApplicationQueriesSchemes": [
+          "mercadopago"
+        ]
       }
     },
     "android": {
@@ -42,9 +45,23 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Permitir que Finova acceda a tus fotos para personalizar el ícono de tus grupos."
+          "photosPermission": "Permitir que Finova acceda a tus fotos para personalizar el ícono de tus grupos y escanear recibos desde la galería."
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permitir que Finova use la cámara para escanear recibos y códigos QR de invitación a grupos."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Permitir que Finova use el micrófono para registrar gastos por voz."
+        }
+      ],
+      "expo-notifications",
+      "expo-apple-authentication"
     ],
     "scheme": "finova"
   }
