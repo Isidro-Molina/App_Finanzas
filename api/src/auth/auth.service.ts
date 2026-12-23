@@ -10,7 +10,11 @@ import * as bcrypt from 'bcrypt';
 import { OAuth2Client } from 'google-auth-library';
 
 import { PrismaService } from 'src/prisma/prisma.service';
-import { UsersService } from 'src/users/users.service';
+import {
+  parseStoredPaymentMethods,
+  SAFE_USER_SELECT,
+  UsersService,
+} from 'src/users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { GoogleAuthDto } from './dto/google-auth.dto';
@@ -20,13 +24,38 @@ import { MailService } from 'src/mail/mail.service';
 import { JwtPayload } from './strategies/jwt.strategy';
 
 // Proyección de usuario segura (sin passwordHash)
-const SAFE_USER_SELECT = {
-  id: true,
-  email: true,
-  name: true,
-  createdAt: true,
-  updatedAt: true,
-} as const;
+const mapSafeUser = (user: {
+  id: string;
+  email: string;
+  name: string;
+  regionCode?: string;
+  onboardingCompleted?: boolean;
+  paymentAlias?: string | null;
+  paymentBank?: string | null;
+  paymentMethods?: unknown;
+  visibleCurrencies?: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}) => ({
+  id: user.id,
+  email: user.email,
+  name: user.name,
+  regionCode: user.regionCode ?? 'AR',
+  onboardingCompleted: user.onboardingCompleted ?? false,
+  paymentAlias: user.paymentAlias ?? null,
+  paymentBank: user.paymentBank ?? null,
+  paymentMethods: parseStoredPaymentMethods(
+    user.paymentMethods,
+    user.paymentAlias,
+    user.paymentBank,
+  ),
+  visibleCurrencies:
+    Array.isArray(user.visibleCurrencies) && user.visibleCurrencies.length > 0
+      ? user.visibleCurrencies
+      : ['ARS', 'USD', 'EUR'],
+  createdAt: user.createdAt,
+  updatedAt: user.updatedAt,
+});
 
 @Injectable()
 export class AuthService {
@@ -92,13 +121,7 @@ export class AuthService {
     // 3. Devolver token + perfil (sin passwordHash)
     return {
       accessToken: this.generateToken(user.id, user.email),
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-      },
+      user: mapSafeUser(user),
     };
   }
 
@@ -151,13 +174,7 @@ export class AuthService {
 
     return {
       accessToken: this.generateToken(user.id, user.email),
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-      },
+      user: mapSafeUser(user),
     };
   }
 

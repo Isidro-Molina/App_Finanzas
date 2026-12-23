@@ -147,8 +147,77 @@ describe('BalanceService - Cálculo de saldos y simplificación de deudas', () =
     expect(result.transactions).toHaveLength(1);
     expect(result.transactions[0]).toEqual({
       from: { id: 'u3', name: 'Charlie' },
-      to: { id: 'u1', name: 'Alice' },
+      to: {
+        id: 'u1',
+        name: 'Alice',
+        paymentAlias: null,
+        paymentBank: null,
+        paymentMethods: [],
+      },
       amount: 100,
+    });
+  });
+
+  it('debe exponer paymentAlias y paymentBank del acreedor a miembros activos', async () => {
+    mockPrisma.groupMember.findMany.mockResolvedValue([
+      {
+        userId: 'u1',
+        status: 'ACTIVE',
+        user: {
+          id: 'u1',
+          name: 'Alice',
+          paymentAlias: 'alice.mp',
+          paymentBank: 'Mercado Pago',
+        },
+      },
+      {
+        userId: 'u2',
+        status: 'ACTIVE',
+        user: {
+          id: 'u2',
+          name: 'Bob',
+          paymentAlias: null,
+          paymentBank: null,
+        },
+      },
+    ]);
+
+    mockPrisma.groupExpense.findMany.mockResolvedValue([
+      {
+        id: 'exp-1',
+        paidById: 'u1',
+        paidBy: {
+          id: 'u1',
+          name: 'Alice',
+          paymentAlias: 'alice.mp',
+          paymentBank: 'Mercado Pago',
+        },
+        splits: [
+          {
+            userId: 'u2',
+            amountOwed: '2500.00',
+            isPaid: false,
+            user: { id: 'u2', name: 'Bob' },
+          },
+        ],
+      },
+    ]);
+
+    const result = await service.getBalance('u2', 'group-1');
+    expect(result.transactions[0].to).toEqual({
+      id: 'u1',
+      name: 'Alice',
+      paymentAlias: 'alice.mp',
+      paymentBank: 'Mercado Pago',
+      paymentMethods: [
+        {
+          id: 'default',
+          bank: 'Mercado Pago',
+          alias: 'alice.mp',
+          currency: 'ALL',
+          isDefault: true,
+        },
+      ],
     });
   });
 

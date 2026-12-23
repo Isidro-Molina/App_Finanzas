@@ -25,7 +25,15 @@ export class ExpensesService {
     return this.prisma.groupExpense.findMany({
       where: { groupId },
       include: {
-        paidBy: { select: { id: true, name: true } },
+        paidBy: {
+          select: {
+            id: true,
+            name: true,
+            paymentAlias: true,
+            paymentBank: true,
+            paymentMethods: true,
+          },
+        },
         splits: { include: { user: { select: { id: true, name: true } } } },
       },
       orderBy: { date: 'desc' },

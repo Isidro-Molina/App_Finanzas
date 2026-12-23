@@ -1,12 +1,31 @@
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
   IsEmail,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
   MinLength,
   MaxLength,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { PaymentMethodDto } from './payment-method.dto';
+import {
+  SUPPORTED_CURRENCIES,
+  SUPPORTED_REGIONS,
+} from '../user-preferences.constants';
+import type { CurrencyCode, RegionCode } from '../user-preferences.constants';
+
+const normalizeOptionalNullableString = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+};
 
 /**
  * DTO para actualizar el perfil del usuario autenticado.
@@ -31,4 +50,43 @@ export class UpdateUserDto {
   )
   @IsEmail()
   email?: string;
+
+  @IsOptional()
+  @IsIn(SUPPORTED_REGIONS, {
+    message: 'regionCode debe ser AR, LATAM o GLOBAL',
+  })
+  regionCode?: RegionCode;
+
+  @IsOptional()
+  @Transform(normalizeOptionalNullableString)
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @IsString()
+  @MaxLength(80)
+  paymentAlias?: string | null;
+
+  @IsOptional()
+  @Transform(normalizeOptionalNullableString)
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @IsString()
+  @MaxLength(60)
+  paymentBank?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5, {
+    message: 'Podés guardar hasta 5 cuentas de cobro',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => PaymentMethodDto)
+  paymentMethods?: PaymentMethodDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Debés seleccionar al menos una moneda visible' })
+  @ArrayUnique({ message: 'Las monedas visibles no pueden repetirse' })
+  @IsIn(SUPPORTED_CURRENCIES, {
+    each: true,
+    message: 'Cada moneda debe ser ARS, USD, EUR o BRL',
+  })
+  visibleCurrencies?: CurrencyCode[];
 }

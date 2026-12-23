@@ -99,4 +99,54 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
       }),
     );
   });
+
+  it('debe incluir paymentAlias y paymentBank de miembros activos en findOne pero omitirlos en invitaciones pendientes', async () => {
+    mockPrisma.group.findUnique.mockResolvedValue({
+      id: 'group-1',
+      name: 'Asado',
+      members: [{ userId: 'admin-1', role: 'ADMIN', status: 'ACTIVE' }],
+    });
+    await service.findOne('admin-1', 'group-1');
+
+    expect(mockPrisma.group.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          members: expect.objectContaining({
+            where: { status: 'ACTIVE' },
+            include: {
+              user: {
+                select: expect.objectContaining({
+                  paymentAlias: true,
+                  paymentBank: true,
+                }),
+              },
+            },
+          }),
+        }),
+      }),
+    );
+
+    mockPrisma.groupMember.findUnique.mockResolvedValue({
+      userId: 'admin-1',
+      groupId: 'group-1',
+      role: 'ADMIN',
+      status: 'ACTIVE',
+    });
+    mockPrisma.groupMember.findMany.mockResolvedValue([]);
+    await service.listPendingInvitations('admin-1', 'group-1');
+
+    expect(mockPrisma.groupMember.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { groupId: 'group-1', status: 'PENDING' },
+        include: {
+          user: {
+            select: expect.not.objectContaining({
+              paymentAlias: true,
+              paymentBank: true,
+            }),
+          },
+        },
+      }),
+    );
+  });
 });

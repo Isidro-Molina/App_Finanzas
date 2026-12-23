@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/nativ
 import apiClient from '../../api/client';
 import { ArrowLeft, Calendar, Clock, Trash2, RefreshCw } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -29,6 +30,7 @@ import {
   ExchangeRateItem,
   fetchExchangeRates,
   getRateMeta,
+  getVisibleRateOptions,
   formatForeignAmount,
 } from '../../utils/exchangeRates';
 
@@ -44,12 +46,13 @@ export const AddTransactionScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
+  const { user } = useAuth();
   const { showAlert, showConfirm } = useDialog();
 
   const transaction = route.params?.transaction;
   const isEditing = Boolean(transaction?.id);
 
-  const initialRateCode: RateOptionCode =
+  const rawInitialRateCode: RateOptionCode =
     transaction?.rateType && RATE_OPTIONS.some((r) => r.code === transaction.rateType)
       ? (transaction.rateType as RateOptionCode)
       : transaction?.currency === 'EUR'
@@ -57,8 +60,24 @@ export const AddTransactionScreen: React.FC = () => {
         : transaction?.currency === 'BRL'
           ? 'BRL'
           : transaction?.currency === 'USD'
-            ? 'TARJETA'
+            ? (user?.regionCode && user.regionCode !== 'AR' ? 'OFICIAL' : 'TARJETA')
             : 'ARS';
+
+  const visibleRateOptions = useMemo(
+    () =>
+      getVisibleRateOptions(
+        user?.visibleCurrencies,
+        user?.regionCode,
+        isEditing ? rawInitialRateCode : undefined,
+      ),
+    [user?.visibleCurrencies, user?.regionCode, isEditing, rawInitialRateCode],
+  );
+
+  const initialRateCode: RateOptionCode = visibleRateOptions.some(
+    (opt) => opt.code === rawInitialRateCode,
+  )
+    ? rawInitialRateCode
+    : visibleRateOptions[0].code;
 
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>(
     transaction?.type === 'INCOME' ? 'INCOME' : 'EXPENSE'
@@ -150,7 +169,8 @@ export const AddTransactionScreen: React.FC = () => {
     }
   };
 
-  const activeRateMeta = getRateMeta(rateOption);
+  const activeRateMeta =
+    visibleRateOptions.find((o) => o.code === rateOption) ?? getRateMeta(rateOption);
   const parsedInputAmount = parseAmountInput(amount);
   const parsedExchangeRate = parseAmountInput(customRate);
   const convertedArsAmount =
@@ -436,7 +456,7 @@ export const AddTransactionScreen: React.FC = () => {
             Cotización
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {RATE_OPTIONS.map((opt) => {
+            {visibleRateOptions.map((opt) => {
               const isSelected = rateOption === opt.code;
               const liveQuote = opt.code !== 'ARS' ? ratesMap[opt.code]?.sell : null;
               return (

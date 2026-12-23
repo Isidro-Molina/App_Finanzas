@@ -24,6 +24,10 @@ import { ManageCategoriesScreen } from '../screens/finances/ManageCategoriesScre
 import { EditProfileScreen } from '../screens/settings/EditProfileScreen';
 import { ChangePasswordScreen } from '../screens/settings/ChangePasswordScreen';
 import { DeleteAccountScreen } from '../screens/settings/DeleteAccountScreen';
+import { PaymentSettingsScreen } from '../screens/settings/PaymentSettingsScreen';
+import { VisibleCurrenciesScreen } from '../screens/settings/VisibleCurrenciesScreen';
+import { OnboardingScreen } from '../screens/onboarding/OnboardingScreen';
+import { SettleDebtScreen } from '../screens/split/SettleDebtScreen';
 
 import { TrendingUp, UsersRound, Bell, Settings, UserRound } from 'lucide-react-native';
 
@@ -191,44 +195,63 @@ export const RootNavigator = () => {
   return (
     <RootStack.Navigator screenOptions={{ headerShown: false }}>
       {user ? (
-        <>
-          <RootStack.Screen name="MainTabs" component={MainTabs} />
-          <RootStack.Screen
-            name="AddTransaction"
-            component={AddTransactionScreen}
-            options={{ presentation: 'modal' }}
-          />
-          <RootStack.Screen
-            name="AddGroupExpense"
-            component={AddGroupExpenseScreen}
-            options={{ presentation: 'modal' }}
-          />
-          <RootStack.Screen
-            name="AddCategory"
-            component={AddCategoryScreen}
-            options={{ presentation: 'modal' }}
-          />
-          <RootStack.Screen
-            name="ManageCategories"
-            component={ManageCategoriesScreen}
-            options={{ presentation: 'modal' }}
-          />
-          <RootStack.Screen
-            name="EditProfile"
-            component={EditProfileScreen}
-            options={{ presentation: 'modal' }}
-          />
-          <RootStack.Screen
-            name="ChangePassword"
-            component={ChangePasswordScreen}
-            options={{ presentation: 'modal' }}
-          />
-          <RootStack.Screen
-            name="DeleteAccount"
-            component={DeleteAccountScreen}
-            options={{ presentation: 'modal' }}
-          />
-        </>
+        user.onboardingCompleted === false ? (
+          <RootStack.Screen name="Onboarding" component={OnboardingScreen} />
+        ) : (
+          <>
+            <RootStack.Screen name="MainTabs" component={MainTabs} />
+            <RootStack.Screen
+              name="AddTransaction"
+              component={AddTransactionScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="AddGroupExpense"
+              component={AddGroupExpenseScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="SettleDebt"
+              component={SettleDebtScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="AddCategory"
+              component={AddCategoryScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="ManageCategories"
+              component={ManageCategoriesScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="EditProfile"
+              component={EditProfileScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="PaymentSettings"
+              component={PaymentSettingsScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="VisibleCurrencies"
+              component={VisibleCurrenciesScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="ChangePassword"
+              component={ChangePasswordScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="DeleteAccount"
+              component={DeleteAccountScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+          </>
+        )
       ) : (
         <>
           <RootStack.Screen name="Login" component={LoginScreen} />

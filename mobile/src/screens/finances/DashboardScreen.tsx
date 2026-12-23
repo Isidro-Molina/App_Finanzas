@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Modal,
   Pressable,
   Platform,
+  TextInput,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import apiClient from '../../api/client';
@@ -15,11 +16,12 @@ import { SpendingChart } from '../../components/SpendingChart';
 import { BudgetsSection, BudgetItem } from '../../components/BudgetsSection';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../context/ThemeContext';
-import { Info, X, ChevronLeft, ChevronRight, ChevronDown, AlertCircle, RefreshCw } from 'lucide-react-native';
+import { Info, X, ChevronLeft, ChevronRight, ChevronDown, AlertCircle, RefreshCw, Search } from 'lucide-react-native';
 import { formatCurrency, formatAmount } from '../../utils/currency';
 import { getRateMeta, formatForeignAmount } from '../../utils/exchangeRates';
 import { getCategoryColor } from '../../utils/categoryColors';
 import { registerDashboardRefresh, wasDashboardJustSynced } from '../../utils/syncEvents';
+import { filterTransactions } from '../../utils/transactionSearch';
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -92,6 +94,13 @@ export const DashboardScreen = () => {
   const [tooltipTx, setTooltipTx] = useState<Transaction | null>(null);
   const [hasError, setHasError] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredTransactions = useMemo(
+    () => filterTransactions(transactions, searchQuery),
+    [transactions, searchQuery],
+  );
+  const isSearching = searchQuery.trim().length > 0;
 
   // Month navigation
   const now = new Date();
@@ -390,11 +399,60 @@ export const DashboardScreen = () => {
           onChanged={fetchData}
         />
 
-        {/* Expenses header */}
+        {/* Expenses header + search */}
         <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 }}>
-          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.textPrimary }}>
-            Últimos Gastos
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.textPrimary }}>
+              Últimos Gastos
+            </Text>
+            {isSearching && (
+              <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 12, color: colors.textMuted }}>
+                {filteredTransactions.length} de {transactions.length}
+              </Text>
+            )}
+          </View>
+
+          {(transactions.length > 0 || isSearching) && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: colors.bgCard,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: isSearching ? colors.brand : colors.border,
+                paddingHorizontal: 12,
+                paddingVertical: Platform.OS === 'ios' ? 10 : 6,
+                gap: 8,
+              }}
+            >
+              <Search size={16} color={isSearching ? colors.brand : colors.textMuted} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Buscar por descripción, categoría o monto"
+                placeholderTextColor={colors.textMuted}
+                returnKeyType="search"
+                autoCorrect={false}
+                style={{
+                  flex: 1,
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 13,
+                  color: colors.textPrimary,
+                  padding: 0,
+                }}
+              />
+              {isSearching && (
+                <TouchableOpacity
+                  onPress={() => setSearchQuery('')}
+                  accessibilityLabel="Limpiar búsqueda"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <X size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
         </View>
 
         {/* Expenses list */}
@@ -405,8 +463,27 @@ export const DashboardScreen = () => {
                 Aún no hay transacciones este mes.
               </Text>
             </View>
+          ) : filteredTransactions.length === 0 ? (
+            <View style={{ backgroundColor: colors.bgCard, borderRadius: 14, padding: 24, alignItems: 'center', gap: 10 }}>
+              <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 14, color: colors.textSecondary, textAlign: 'center' }}>
+                No encontramos movimientos para &quot;{searchQuery.trim()}&quot;.
+              </Text>
+              <TouchableOpacity
+                onPress={() => setSearchQuery('')}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                  backgroundColor: colors.brandLight,
+                }}
+              >
+                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.brand }}>
+                  Limpiar búsqueda
+                </Text>
+              </TouchableOpacity>
+            </View>
           ) : (
-            transactions.map((tx) => {
+            filteredTransactions.map((tx) => {
               const isIncome = tx.type === 'INCOME';
               const catColor = getCategoryColor(tx.category?.icon, tx.category?.name);
               const hasDescription = Boolean(tx.description && tx.description.trim());
