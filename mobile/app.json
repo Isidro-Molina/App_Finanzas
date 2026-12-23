@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.finova.app",
+      "bundleIdentifier": "com.isidromolina.appfinanzas",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "LSApplicationQueriesSchemes": [
@@ -24,7 +24,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.finova.app"
+      "package": "com.isidromolina.appfinanzas"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -61,7 +61,8 @@
         }
       ],
       "expo-notifications",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      "./plugins/withIosSceneDelegate"
     ],
     "scheme": "finova"
   }
