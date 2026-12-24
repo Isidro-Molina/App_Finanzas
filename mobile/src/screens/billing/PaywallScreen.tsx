@@ -239,9 +239,11 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
       : selectedPkg?.id === 'yearly' || selectedPkg?.productId.toLowerCase().includes('year') || selectedPkg?.productId.toLowerCase().includes('annual')
         ? 'Mejorar a Plan Pro Anual'
         : `Cambiar a ${selectedPkg?.title ?? 'Plan Pro'}`
-    : activeTab === 'PRO'
-      ? `Continuar con ${selectedPkg?.title ?? 'Plan Pro'}`
-      : `Activar ${selectedPkg?.title ?? 'Plan Viaje'}`;
+    : selectedPkg?.introTrialLabel
+      ? `Probar ${selectedPkg.introTrialLabel}`
+      : activeTab === 'PRO'
+        ? `Continuar con ${selectedPkg?.title ?? 'Plan Pro'}`
+        : `Activar ${selectedPkg?.title ?? 'Plan Viaje'}`;
 
   return (
     <Modal
@@ -636,6 +638,26 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                           </Text>
                         </View>
                       ) : null}
+                      {!isCurrent && pkg.introTrialLabel ? (
+                        <View
+                          style={{
+                            backgroundColor: '#ECFDF5',
+                            paddingHorizontal: 8,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: 'Inter_600SemiBold',
+                              fontSize: 10,
+                              color: '#059669',
+                            }}
+                          >
+                            {pkg.introTrialLabel}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Text
                       style={{
@@ -666,7 +688,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                         color: colors.textMuted,
                       }}
                     >
-                      {pkg.periodNote}
+                      {pkg.monthlyEquivalentLabel ?? pkg.periodNote}
                     </Text>
                   </View>
                 </TouchableOpacity>

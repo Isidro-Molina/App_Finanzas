@@ -252,7 +252,19 @@ describe('SubscriptionContext', () => {
           {
             identifier: '$rc_annual',
             packageType: 'ANNUAL',
-            product: { identifier: 'yearly', priceString: '$39.99' },
+            product: {
+              identifier: 'yearly',
+              priceString: '$24.99',
+              pricePerMonthString: '$2.08',
+              introPrice: {
+                price: 0,
+                priceString: '$0.00',
+                cycles: 1,
+                period: 'P7D',
+                periodUnit: 'DAY',
+                periodNumberOfUnits: 7,
+              },
+            },
           },
           {
             identifier: '$rc_weekly',
@@ -264,10 +276,84 @@ describe('SubscriptionContext', () => {
     });
 
     expect(mapped.map((p) => [p.tab, p.productId, p.priceLabel])).toEqual([
-      ['PRO', 'yearly', '$39.99'],
+      ['PRO', 'yearly', '$24.99'],
       ['PRO', 'monthly', '$4.99'],
       ['TRAVEL', 'weekly', '$1.99'],
     ]);
+    expect(mapped[0].introTrialLabel).toBe('7 días gratis');
+    expect(mapped[0].monthlyEquivalentLabel).toBe('$2.08/mes');
+  });
+
+  it('usa exclusivamente offerings.current cuando existe para respetar Targeting (Latam vs Global)', () => {
+    const mapped = mapOfferingsToPackages({
+      current: {
+        identifier: 'latam',
+        availablePackages: [
+          {
+            identifier: '$rc_annual',
+            packageType: 'ANNUAL',
+            product: { identifier: 'yearly_latam', priceString: '$24.99' },
+          },
+          {
+            identifier: '$rc_monthly',
+            packageType: 'MONTHLY',
+            product: { identifier: 'monthly_latam', priceString: '$2.99' },
+          },
+          {
+            identifier: '$rc_weekly',
+            packageType: 'WEEKLY',
+            product: { identifier: 'weekly_latam', priceString: '$1.99' },
+          },
+        ],
+      },
+      all: {
+        default: {
+          identifier: 'default',
+          availablePackages: [
+            {
+              identifier: 'global_extra_pkg',
+              packageType: 'ANNUAL',
+              product: { identifier: 'yearly', priceString: '$34.99' },
+            },
+          ],
+        },
+      },
+    });
+
+    expect(mapped.map((p) => p.productId)).toEqual([
+      'yearly_latam',
+      'monthly_latam',
+      'weekly_latam',
+    ]);
+
+    // Si el usuario ya uso su prueba gratis (INELIGIBLE = 1), oculta introTrialLabel
+    const ineligibleMapped = mapOfferingsToPackages(
+      {
+        current: {
+          availablePackages: [
+            {
+              identifier: '$rc_annual',
+              packageType: 'ANNUAL',
+              product: {
+                identifier: 'yearly_latam',
+                priceString: '$24.99',
+                introPrice: {
+                  price: 0,
+                  priceString: '$0.00',
+                  cycles: 1,
+                  period: 'P7D',
+                  periodUnit: 'DAY',
+                  periodNumberOfUnits: 7,
+                },
+              },
+            },
+          ],
+        },
+      },
+      { yearly_latam: { status: 1 } },
+    );
+
+    expect(ineligibleMapped[0].introTrialLabel).toBeUndefined();
   });
 
   it('mapPurchaseErrorToSpanish traduce errores en ingles del SDK / Test Store a espanol limpio', () => {

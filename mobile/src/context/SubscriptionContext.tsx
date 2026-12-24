@@ -6,7 +6,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { AppState, AppStateStatus, Platform } from 'react-native';
+import { AppState, AppStateStatus, NativeModules, Platform } from 'react-native';
+import Constants from 'expo-constants';
 import apiClient from '../api/client';
 import { useAuth } from './AuthContext';
 import { useDialog } from './DialogContext';
@@ -38,6 +39,8 @@ export interface SubscriptionPackageOption {
   title: string;
   subtitle: string;
   badge?: string;
+  introTrialLabel?: string;
+  monthlyEquivalentLabel?: string;
   priceLabel: string;
   periodNote: string;
   isDynamicPrice: boolean;
@@ -152,6 +155,17 @@ function loadPurchasesModule(): any | null {
   }
 }
 
+function isNativePurchasesRuntime(): boolean {
+  if (Platform.OS === 'web') return false;
+  if (
+    Constants.appOwnership === 'expo' ||
+    Constants.executionEnvironment === 'storeClient'
+  ) {
+    return false;
+  }
+  return Boolean((NativeModules as Record<string, unknown>)?.RNPurchases);
+}
+
 function getRevenueCatApiKey(): string | null {
   const key =
     Platform.OS === 'ios'
@@ -232,12 +246,43 @@ export function extractSdkEntitlement(customerInfo: any): {
   };
 }
 
-export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
-  const allPackages: any[] = [];
-  if (offerings?.current?.availablePackages) {
-    allPackages.push(...offerings.current.availablePackages);
+function formatIntroTrialLabel(introPrice: any): string | undefined {
+  if (!introPrice || Number(introPrice.price) !== 0) return undefined;
+  const units = Number(introPrice.periodNumberOfUnits) || 0;
+  const unit = String(introPrice.periodUnit ?? '').toUpperCase();
+  if (units <= 0) return undefined;
+
+  if (unit === 'DAY') {
+    return `${units} ${units === 1 ? 'día' : 'días'} gratis`;
   }
-  if (offerings?.all) {
+  if (unit === 'WEEK') {
+    return units === 1 ? '7 días gratis' : `${units} semanas gratis`;
+  }
+  if (unit === 'MONTH') {
+    return `${units} ${units === 1 ? 'mes' : 'meses'} gratis`;
+  }
+  return undefined;
+}
+
+// Valores del enum INTRO_ELIGIBILITY_STATUS de react-native-purchases
+const INTRO_ELIGIBILITY_INELIGIBLE = 1;
+const INTRO_ELIGIBILITY_NO_OFFER = 3;
+
+export function mapOfferingsToPackages(
+  offerings: any,
+  eligibilityMap?: Record<string, { status?: number }> | null,
+): SubscriptionPackageOption[] {
+  // Usar offerings.current para respetar siempre las reglas de Targeting de RevenueCat (ej. Latam vs Global)
+  const currentPackages: any[] = Array.isArray(
+    offerings?.current?.availablePackages,
+  )
+    ? offerings.current.availablePackages
+    : [];
+
+  const allPackages: any[] = [...currentPackages];
+
+  // Solo usar offerings.all como respaldo si current vino vacio
+  if (allPackages.length === 0 && offerings?.all) {
     for (const off of Object.values(offerings.all) as any[]) {
       if (off?.availablePackages) {
         for (const p of off.availablePackages) {
@@ -259,6 +304,14 @@ export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOptio
     const pkgType = String(pkg.packageType ?? '').toUpperCase();
     const priceLabel: string = pkg.product?.priceString || 'Precio App Store';
 
+    const eligibilityStatus = eligibilityMap?.[productId]?.status;
+    const trialDisallowed =
+      eligibilityStatus === INTRO_ELIGIBILITY_INELIGIBLE ||
+      eligibilityStatus === INTRO_ELIGIBILITY_NO_OFFER;
+    const introTrialLabel = trialDisallowed
+      ? undefined
+      : formatIntroTrialLabel(pkg.product?.introPrice);
+
     const isWeeklyOrTravel =
       pkgType === 'WEEKLY' ||
       lower.includes('weekly') ||
@@ -279,6 +332,7 @@ export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOptio
           ? '15 días de acceso completo para tus vacaciones'
           : 'Acceso completo durante una semana ideal para viajes',
         badge: 'Ideal viajes',
+        introTrialLabel,
         priceLabel,
         periodNote: is15Days ? '15 días' : 'por semana',
         isDynamicPrice: Boolean(pkg.product?.priceString),
@@ -292,15 +346,24 @@ export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOptio
       lower.includes('yearly') ||
       lower.includes('anual');
 
+    const monthlyEquivalentLabel =
+      isAnnual && pkg.product?.pricePerMonthString
+        ? `${pkg.product.pricePerMonthString}/mes`
+        : undefined;
+
     return {
       id: pkg.identifier || productId,
       productId,
       tab: 'PRO',
       title: isAnnual ? 'Plan Pro Anual' : 'Plan Pro Mensual',
       subtitle: isAnnual
-        ? 'Acceso total todo el año con renovación anual'
+        ? introTrialLabel
+          ? `${introTrialLabel}, luego facturación anual`
+          : 'Acceso total todo el año con renovación anual'
         : 'Todas las funciones Pro con renovación mensual',
       badge: isAnnual ? 'Mejor valor' : undefined,
+      introTrialLabel,
+      monthlyEquivalentLabel,
       priceLabel,
       periodNote: isAnnual ? 'por año' : 'por mes',
       isDynamicPrice: Boolean(pkg.product?.priceString),
@@ -348,6 +411,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const [paywallFeedback, setPaywallFeedback] = useState<PaywallFeedback | null>(null);
 
   const rcConfiguredRef = useRef(false);
+  const currentOfferingRef = useRef<any>(null);
   const lastRefreshAtRef = useRef(0);
 
   const isPro = backendIsPro || sdkIsPro;
@@ -497,8 +561,29 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
         if (typeof Purchases.getOfferings === 'function') {
           const offerings = await Purchases.getOfferings();
+          currentOfferingRef.current = offerings?.current ?? null;
+
+          let eligibilityMap: Record<string, { status?: number }> | null = null;
+          if (
+            Platform.OS === 'ios' &&
+            isNativePurchasesRuntime() &&
+            typeof Purchases.checkTrialOrIntroductoryPriceEligibility === 'function'
+          ) {
+            const productIds = (offerings?.current?.availablePackages ?? [])
+              .map((p: any) => p?.product?.identifier)
+              .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
+            if (productIds.length > 0) {
+              try {
+                eligibilityMap =
+                  await Purchases.checkTrialOrIntroductoryPriceEligibility(productIds);
+              } catch {
+                eligibilityMap = null;
+              }
+            }
+          }
+
           if (active) {
-            setPackages(mapOfferingsToPackages(offerings));
+            setPackages(mapOfferingsToPackages(offerings, eligibilityMap));
           }
         }
       } catch {
@@ -527,6 +612,22 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       setPaywallFeature(featureKey);
       setPaywallVisible(true);
       void refreshStatus();
+
+      if (rcConfiguredRef.current && isNativePurchasesRuntime()) {
+        const Purchases = loadPurchasesModule();
+        if (typeof Purchases?.trackCustomPaywallImpression === 'function') {
+          try {
+            const maybePromise = Purchases.trackCustomPaywallImpression({
+              offering: currentOfferingRef.current,
+            });
+            if (maybePromise && typeof maybePromise.catch === 'function') {
+              maybePromise.catch(() => {});
+            }
+          } catch {
+            // Ignorar si la plataforma no soporta tracking de impresiones
+          }
+        }
+      }
     },
     [refreshStatus],
   );
