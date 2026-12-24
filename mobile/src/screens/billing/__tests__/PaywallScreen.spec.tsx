@@ -77,6 +77,7 @@ describe('PaywallScreen', () => {
       isPro: false,
       planTier: 'FREE',
       expiresAt: null,
+      activeProductId: null,
       packages: FALLBACK_PACKAGES,
       purchasing: false,
       restoring: false,
@@ -87,7 +88,7 @@ describe('PaywallScreen', () => {
     };
   });
 
-  it('muestra Plan Pro por defecto, permite cambiar a Plan Viaje (7/15/30 dias) y muestra Restaurar compras + links legales', async () => {
+  it('muestra Plan Pro por defecto, permite cambiar a Plan Viaje (7 dias) y muestra Restaurar compras + links legales', async () => {
     const onClose = jest.fn();
     await render(
       <PaywallScreen visible featureKey="groups" onClose={onClose} />,
@@ -100,19 +101,17 @@ describe('PaywallScreen', () => {
     expect(screen.getByText('Política de Privacidad')).toBeTruthy();
     expect(screen.getByText('Términos de Uso (EULA)')).toBeTruthy();
 
-    // Cambiar a Plan Viaje
+    // Cambiar a Plan Viaje (semanal / 7 dias)
     await fireEvent.press(screen.getByTestId('paywall-tab-travel'));
 
-    expect(screen.getByText('Pase Viaje 7 días')).toBeTruthy();
-    expect(screen.getByText('Pase Viaje 15 días')).toBeTruthy();
-    expect(screen.getByText('Pase Viaje 30 días')).toBeTruthy();
+    expect(screen.getByText('Plan Viaje (7 días)')).toBeTruthy();
 
-    // Seleccionar pase de 30 dias y comprar
-    await fireEvent.press(screen.getByTestId('paywall-package-travel_30d'));
+    // Seleccionar pase semanal y comprar
+    await fireEvent.press(screen.getByTestId('paywall-package-weekly'));
     await fireEvent.press(screen.getByTestId('paywall-purchase-button'));
 
     await waitFor(() => {
-      expect(mockPurchasePackage).toHaveBeenCalledWith('travel_30d');
+      expect(mockPurchasePackage).toHaveBeenCalledWith('weekly');
       expect(onClose).toHaveBeenCalled();
     });
   });
@@ -143,6 +142,7 @@ describe('PaywallScreen', () => {
       isPro: true,
       planTier: 'PRO',
       expiresAt: '2027-01-31T23:59:59.000Z',
+      activeProductId: 'monthly',
       paywallFeedback: {
         type: 'info',
         title: 'Sin compras activas',
@@ -156,6 +156,7 @@ describe('PaywallScreen', () => {
 
     expect(screen.getByTestId('paywall-pro-active-card')).toBeTruthy();
     expect(screen.getByText('Tu Plan Pro está activo')).toBeTruthy();
+    expect(screen.getByText('Tu plan actual')).toBeTruthy();
     expect(screen.getByText('Incluido en tu plan')).toBeTruthy();
     expect(screen.getByTestId('paywall-feedback-banner')).toBeTruthy();
     expect(screen.getByText('Sin compras activas')).toBeTruthy();

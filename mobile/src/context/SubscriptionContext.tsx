@@ -13,6 +13,8 @@ import { useDialog } from './DialogContext';
 import { PaywallScreen } from '../screens/billing/PaywallScreen';
 import type { PaywallFeatureKey } from '../utils/billingErrors';
 
+export const PRO_ENTITLEMENT_ID = 'app_finanzas_pro';
+
 export type PlanTier = 'FREE' | 'PRO';
 export type PlanTab = 'PRO' | 'TRAVEL';
 
@@ -52,6 +54,7 @@ interface SubscriptionContextData {
   isPro: boolean;
   planTier: PlanTier;
   expiresAt: string | null;
+  activeProductId: string | null;
   limits: BillingLimits;
   loading: boolean;
   purchasing: boolean;
@@ -82,19 +85,19 @@ const DEFAULT_FREE_LIMITS: BillingLimits = {
 
 export const FALLBACK_PACKAGES: SubscriptionPackageOption[] = [
   {
-    id: 'pro_annual',
-    productId: 'finova_pro_annual',
+    id: 'yearly',
+    productId: 'yearly',
     tab: 'PRO',
     title: 'Plan Pro Anual',
     subtitle: 'Acceso total todo el año con renovación anual',
     badge: 'Mejor valor',
     priceLabel: 'Precio App Store',
-    periodNote: 'facturación anual',
+    periodNote: 'por año',
     isDynamicPrice: false,
   },
   {
-    id: 'pro_monthly',
-    productId: 'finova_pro_monthly',
+    id: 'monthly',
+    productId: 'monthly',
     tab: 'PRO',
     title: 'Plan Pro Mensual',
     subtitle: 'Todas las funciones Pro con renovación mensual',
@@ -103,34 +106,14 @@ export const FALLBACK_PACKAGES: SubscriptionPackageOption[] = [
     isDynamicPrice: false,
   },
   {
-    id: 'travel_7d',
-    productId: 'finova_travel_7d',
+    id: 'weekly',
+    productId: 'weekly',
     tab: 'TRAVEL',
-    title: 'Pase Viaje 7 días',
-    subtitle: '7 días de acceso total sin suscripción',
+    title: 'Plan Viaje (7 días)',
+    subtitle: 'Acceso completo durante una semana ideal para viajes',
+    badge: 'Ideal viajes',
     priceLabel: 'Precio App Store',
-    periodNote: 'pago único',
-    isDynamicPrice: false,
-  },
-  {
-    id: 'travel_15d',
-    productId: 'finova_travel_15d',
-    tab: 'TRAVEL',
-    title: 'Pase Viaje 15 días',
-    subtitle: 'Ideal para vacaciones de dos semanas',
-    badge: 'Más elegido',
-    priceLabel: 'Precio App Store',
-    periodNote: 'pago único',
-    isDynamicPrice: false,
-  },
-  {
-    id: 'travel_30d',
-    productId: 'finova_travel_30d',
-    tab: 'TRAVEL',
-    title: 'Pase Viaje 30 días',
-    subtitle: 'Un mes completo sin renovación automática',
-    priceLabel: 'Precio App Store',
-    periodNote: 'pago único',
+    periodNote: 'por semana',
     isDynamicPrice: false,
   },
 ];
@@ -139,6 +122,7 @@ const DEFAULT_CONTEXT_VALUE: SubscriptionContextData = {
   isPro: false,
   planTier: 'FREE',
   expiresAt: null,
+  activeProductId: null,
   limits: DEFAULT_FREE_LIMITS,
   loading: false,
   purchasing: false,
@@ -178,7 +162,34 @@ function getRevenueCatApiKey(): string | null {
   return key && key.trim().length > 0 ? key.trim() : null;
 }
 
-function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
+export function extractSdkEntitlement(customerInfo: any): {
+  isPro: boolean;
+  expiresAt: string | null;
+  activeProductId: string | null;
+} {
+  const activeMap = customerInfo?.entitlements?.active;
+  if (!activeMap || typeof activeMap !== 'object') {
+    return { isPro: false, expiresAt: null, activeProductId: null };
+  }
+
+  const ent =
+    activeMap[PRO_ENTITLEMENT_ID] ??
+    Object.values(activeMap).find((item: any) => Boolean(item?.isActive));
+
+  if (!ent) {
+    return { isPro: false, expiresAt: null, activeProductId: null };
+  }
+
+  return {
+    isPro: true,
+    expiresAt:
+      typeof ent.expirationDate === 'string' ? ent.expirationDate : null,
+    activeProductId:
+      typeof ent.productIdentifier === 'string' ? ent.productIdentifier : null,
+  };
+}
+
+export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
   const allPackages: any[] = [];
   if (offerings?.current?.availablePackages) {
     allPackages.push(...offerings.current.availablePackages);
@@ -202,33 +213,38 @@ function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
   const mapped: SubscriptionPackageOption[] = allPackages.map((pkg) => {
     const productId: string = pkg.product?.identifier ?? pkg.identifier ?? '';
     const lower = `${pkg.identifier ?? ''} ${productId}`.toLowerCase();
+    const pkgType = String(pkg.packageType ?? '').toUpperCase();
     const priceLabel: string = pkg.product?.priceString || 'Precio App Store';
 
-    const isTravel =
+    const isWeeklyOrTravel =
+      pkgType === 'WEEKLY' ||
+      lower.includes('weekly') ||
+      lower.includes('semanal') ||
       lower.includes('travel') ||
       lower.includes('viaje') ||
       lower.includes('7d') ||
-      lower.includes('15d') ||
-      lower.includes('30d');
+      lower.includes('15d');
 
-    if (isTravel) {
-      const days = lower.includes('30') ? 30 : lower.includes('15') ? 15 : 7;
+    if (isWeeklyOrTravel) {
+      const is15Days = lower.includes('15d') || lower.includes('15_day');
       return {
         id: pkg.identifier || productId,
         productId,
         tab: 'TRAVEL',
-        title: `Pase Viaje ${days} días`,
-        subtitle: `${days} días de acceso completo sin renovación automática`,
-        badge: days === 15 ? 'Más elegido' : undefined,
+        title: is15Days ? 'Plan Viaje (15 días)' : 'Plan Viaje (7 días)',
+        subtitle: is15Days
+          ? '15 días de acceso completo para tus vacaciones'
+          : 'Acceso completo durante una semana ideal para viajes',
+        badge: 'Ideal viajes',
         priceLabel,
-        periodNote: 'pago único',
+        periodNote: is15Days ? '15 días' : 'por semana',
         isDynamicPrice: Boolean(pkg.product?.priceString),
         rcPackage: pkg,
       };
     }
 
     const isAnnual =
-      pkg.packageType === 'ANNUAL' ||
+      pkgType === 'ANNUAL' ||
       lower.includes('annual') ||
       lower.includes('yearly') ||
       lower.includes('anual');
@@ -249,12 +265,19 @@ function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
     };
   });
 
-  const hasPro = mapped.some((m) => m.tab === 'PRO');
-  const hasTravel = mapped.some((m) => m.tab === 'TRAVEL');
+  // Ordenar Plan Pro con Anual primero y luego Mensual
+  const proPackages = mapped
+    .filter((m) => m.tab === 'PRO')
+    .sort((a, b) => (b.badge ? 1 : 0) - (a.badge ? 1 : 0));
+  const travelPackages = mapped.filter((m) => m.tab === 'TRAVEL');
 
   return [
-    ...(hasPro ? mapped.filter((m) => m.tab === 'PRO') : FALLBACK_PACKAGES.filter((m) => m.tab === 'PRO')),
-    ...(hasTravel ? mapped.filter((m) => m.tab === 'TRAVEL') : FALLBACK_PACKAGES.filter((m) => m.tab === 'TRAVEL')),
+    ...(proPackages.length > 0
+      ? proPackages
+      : FALLBACK_PACKAGES.filter((m) => m.tab === 'PRO')),
+    ...(travelPackages.length > 0
+      ? travelPackages
+      : FALLBACK_PACKAGES.filter((m) => m.tab === 'TRAVEL')),
   ];
 }
 
@@ -264,9 +287,12 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const { user, token } = useAuth();
   const { toast } = useDialog();
 
-  const [isPro, setIsPro] = useState(false);
-  const [planTier, setPlanTier] = useState<PlanTier>('FREE');
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [backendIsPro, setBackendIsPro] = useState(false);
+  const [backendExpiresAt, setBackendExpiresAt] = useState<string | null>(null);
+  const [sdkIsPro, setSdkIsPro] = useState(false);
+  const [sdkExpiresAt, setSdkExpiresAt] = useState<string | null>(null);
+  const [activeProductId, setActiveProductId] = useState<string | null>(null);
+
   const [limits, setLimits] = useState<BillingLimits>(DEFAULT_FREE_LIMITS);
   const [loading, setLoading] = useState(false);
   const [purchasing, setPurchasing] = useState(false);
@@ -281,11 +307,22 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const rcConfiguredRef = useRef(false);
   const lastRefreshAtRef = useRef(0);
 
+  const isPro = backendIsPro || sdkIsPro;
+  const planTier: PlanTier = isPro ? 'PRO' : 'FREE';
+  const expiresAt = backendExpiresAt || sdkExpiresAt;
+
+  const applySdkCustomerInfo = useCallback((customerInfo: any) => {
+    const parsed = extractSdkEntitlement(customerInfo);
+    setSdkIsPro(parsed.isPro);
+    setSdkExpiresAt(parsed.expiresAt);
+    setActiveProductId(parsed.activeProductId);
+    return parsed.isPro;
+  }, []);
+
   const applyStatusResponse = useCallback((data: any) => {
     if (!data) return;
-    setIsPro(Boolean(data.isPro));
-    setPlanTier(data.planTier === 'PRO' ? 'PRO' : 'FREE');
-    setExpiresAt(typeof data.expiresAt === 'string' ? data.expiresAt : null);
+    setBackendIsPro(Boolean(data.isPro));
+    setBackendExpiresAt(typeof data.expiresAt === 'string' ? data.expiresAt : null);
     if (data.limits) {
       setLimits({
         groupsUsed: Number(data.limits.groupsUsed ?? 0),
@@ -309,12 +346,24 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       const res = await apiClient.get('/billing/status');
       applyStatusResponse(res.data);
+
+      if (rcConfiguredRef.current) {
+        const Purchases = loadPurchasesModule();
+        if (typeof Purchases?.getCustomerInfo === 'function') {
+          try {
+            const info = await Purchases.getCustomerInfo();
+            applySdkCustomerInfo(info);
+          } catch {
+            // Ignorar error transitorio del SDK si backend respondio
+          }
+        }
+      }
     } catch {
       // Mantener último estado conocido si hay error de red temporal
     } finally {
       setLoading(false);
     }
-  }, [token, user, applyStatusResponse]);
+  }, [token, user, applyStatusResponse, applySdkCustomerInfo]);
 
   // Refrescar estado del plan automáticamente cada vez que el usuario vuelve a abrir la app
   useEffect(() => {
@@ -337,12 +386,15 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   // Inicializar RevenueCat con fallback seguro si faltan keys o modulo nativo (ej. Expo Go)
   useEffect(() => {
     let active = true;
+    let removeCustomerInfoListener: (() => void) | null = null;
 
     const initBilling = async () => {
       if (!user || !token) {
-        setIsPro(false);
-        setPlanTier('FREE');
-        setExpiresAt(null);
+        setBackendIsPro(false);
+        setBackendExpiresAt(null);
+        setSdkIsPro(false);
+        setSdkExpiresAt(null);
+        setActiveProductId(null);
         setLimits(DEFAULT_FREE_LIMITS);
         setPaywallVisible(false);
         setPaywallFeedback(null);
@@ -381,6 +433,25 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
         if (active) setSdkConfigured(true);
 
+        if (typeof Purchases.addCustomerInfoUpdateListener === 'function') {
+          const listener = (info: any) => {
+            if (active) {
+              applySdkCustomerInfo(info);
+            }
+          };
+          Purchases.addCustomerInfoUpdateListener(listener);
+          removeCustomerInfoListener = () => {
+            Purchases.removeCustomerInfoUpdateListener?.(listener);
+          };
+        }
+
+        if (typeof Purchases.getCustomerInfo === 'function') {
+          const customerInfo = await Purchases.getCustomerInfo();
+          if (active) {
+            applySdkCustomerInfo(customerInfo);
+          }
+        }
+
         if (typeof Purchases.getOfferings === 'function') {
           const offerings = await Purchases.getOfferings();
           if (active) {
@@ -399,8 +470,9 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
     return () => {
       active = false;
+      removeCustomerInfoListener?.();
     };
-  }, [user, token, refreshStatus]);
+  }, [user, token, refreshStatus, applySdkCustomerInfo]);
 
   const clearPaywallFeedback = useCallback(() => {
     setPaywallFeedback(null);
@@ -441,9 +513,9 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!sdkConfigured || !selected?.rcPackage || !Purchases?.purchasePackage) {
         setPaywallFeedback({
           type: 'info',
-          title: 'Compras en modo desarrollo',
+          title: 'Compras no disponibles en este entorno',
           message:
-            'Todavía no están vinculadas las claves de RevenueCat / App Store Connect. Cuando se configure la tienda, aquí se abrirá la hoja de pago nativa con el precio exacto en tu moneda.',
+            'Verificá que EXPO_PUBLIC_REVENUECAT_IOS_KEY esté configurada y reiniciá Metro para cargar los productos de RevenueCat.',
         });
         return false;
       }
@@ -451,8 +523,17 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       setPurchasing(true);
       try {
         const result = await Purchases.purchasePackage(selected.rcPackage);
+        const sdkActiveNow = applySdkCustomerInfo(result?.customerInfo);
         const rcUserId = result?.customerInfo?.originalAppUserId || user?.id;
-        const activeNow = await syncWithBackend(rcUserId);
+
+        let backendActiveNow = false;
+        try {
+          backendActiveNow = await syncWithBackend(rcUserId);
+        } catch {
+          // Si falla la sincronización de red, respetamos el entitlement validado por RevenueCat SDK
+        }
+
+        const activeNow = backendActiveNow || sdkActiveNow;
         if (activeNow) {
           toast('Suscripción activada correctamente');
         } else {
@@ -479,7 +560,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         setPurchasing(false);
       }
     },
-    [packages, sdkConfigured, user?.id, syncWithBackend, toast],
+    [packages, sdkConfigured, user?.id, applySdkCustomerInfo, syncWithBackend, toast],
   );
 
   const restorePurchases = useCallback(async (): Promise<boolean> => {
@@ -488,13 +569,16 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       const Purchases = loadPurchasesModule();
       let rcUserId = user?.id;
+      let sdkActiveNow = false;
 
       if (sdkConfigured && Purchases?.restorePurchases) {
         const customerInfo = await Purchases.restorePurchases();
+        sdkActiveNow = applySdkCustomerInfo(customerInfo);
         rcUserId = customerInfo?.originalAppUserId || user?.id;
       }
 
-      const activeNow = await syncWithBackend(rcUserId);
+      const backendActiveNow = await syncWithBackend(rcUserId);
+      const activeNow = backendActiveNow || sdkActiveNow;
       if (activeNow) {
         toast('Compras restauradas correctamente');
       } else {
@@ -517,7 +601,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     } finally {
       setRestoring(false);
     }
-  }, [sdkConfigured, user?.id, syncWithBackend, toast]);
+  }, [sdkConfigured, user?.id, applySdkCustomerInfo, syncWithBackend, toast]);
 
   return (
     <SubscriptionContext.Provider
@@ -525,6 +609,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         isPro,
         planTier,
         expiresAt,
+        activeProductId,
         limits,
         loading,
         purchasing,

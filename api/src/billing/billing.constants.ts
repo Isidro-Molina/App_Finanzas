@@ -49,7 +49,9 @@ export function resolveTravelPassDays(
     normalized.includes('7_day') ||
     normalized.includes('7day') ||
     normalized.includes('travel_7') ||
-    normalized.includes('viaje_7')
+    normalized.includes('viaje_7') ||
+    normalized.includes('weekly') ||
+    normalized.includes('semanal')
   ) {
     return 7;
   }

@@ -1,7 +1,13 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
-import { SubscriptionProvider, useSubscription } from '../SubscriptionContext';
+import {
+  extractSdkEntitlement,
+  mapOfferingsToPackages,
+  PRO_ENTITLEMENT_ID,
+  SubscriptionProvider,
+  useSubscription,
+} from '../SubscriptionContext';
 import apiClient from '../../api/client';
 
 jest.mock('../../api/client', () => ({
@@ -213,5 +219,53 @@ describe('SubscriptionContext', () => {
       expect(screen.getByTestId('probe-groups').props.children).toBe('2/INF');
       expect(mockToast).toHaveBeenCalledWith('Compras restauradas correctamente');
     });
+  });
+
+  it('extractSdkEntitlement detecta app_finanzas_pro y mapOfferingsToPackages separa weekly, monthly y yearly con precios dinamicos', () => {
+    const parsed = extractSdkEntitlement({
+      entitlements: {
+        active: {
+          [PRO_ENTITLEMENT_ID]: {
+            isActive: true,
+            expirationDate: '2027-02-01T00:00:00.000Z',
+            productIdentifier: 'monthly',
+          },
+        },
+      },
+    });
+
+    expect(parsed).toEqual({
+      isPro: true,
+      expiresAt: '2027-02-01T00:00:00.000Z',
+      activeProductId: 'monthly',
+    });
+
+    const mapped = mapOfferingsToPackages({
+      current: {
+        availablePackages: [
+          {
+            identifier: '$rc_monthly',
+            packageType: 'MONTHLY',
+            product: { identifier: 'monthly', priceString: '$4.99' },
+          },
+          {
+            identifier: '$rc_annual',
+            packageType: 'ANNUAL',
+            product: { identifier: 'yearly', priceString: '$39.99' },
+          },
+          {
+            identifier: '$rc_weekly',
+            packageType: 'WEEKLY',
+            product: { identifier: 'weekly', priceString: '$1.99' },
+          },
+        ],
+      },
+    });
+
+    expect(mapped.map((p) => [p.tab, p.productId, p.priceLabel])).toEqual([
+      ['PRO', 'yearly', '$39.99'],
+      ['PRO', 'monthly', '$4.99'],
+      ['TRAVEL', 'weekly', '$1.99'],
+    ]);
   });
 });

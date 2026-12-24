@@ -122,6 +122,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
   const {
     isPro,
     expiresAt,
+    activeProductId,
     packages,
     purchasing,
     restoring,
@@ -205,10 +206,21 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
       })
     : null;
 
+  const isCurrentActivePkg = (pkg: SubscriptionPackageOption): boolean => {
+    if (!isPro || !activeProductId) return false;
+    const normActive = activeProductId.toLowerCase();
+    return (
+      pkg.productId.toLowerCase() === normActive ||
+      pkg.id.toLowerCase() === normActive
+    );
+  };
+
   const ctaLabel = isPro
-    ? selectedPkg?.id === 'pro_annual'
-      ? 'Cambiar a Plan Pro Anual'
-      : `Cambiar o extender (${selectedPkg?.title ?? 'Plan Pro'})`
+    ? selectedPkg && isCurrentActivePkg(selectedPkg)
+      ? 'Tu plan actual está activo'
+      : selectedPkg?.id === 'yearly' || selectedPkg?.productId.toLowerCase().includes('year') || selectedPkg?.productId.toLowerCase().includes('annual')
+        ? 'Mejorar a Plan Pro Anual'
+        : `Cambiar a ${selectedPkg?.title ?? 'Plan Pro'}`
     : activeTab === 'PRO'
       ? `Continuar con ${selectedPkg?.title ?? 'Plan Pro'}`
       : `Activar ${selectedPkg?.title ?? 'Plan Viaje'}`;
@@ -492,7 +504,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                   color: colors.textPrimary,
                 }}
               >
-                Pases temporales de pago único sin renovación automática. Ideal para vacaciones o viajes con gastos en múltiples monedas y grupos.
+                Opción semanal ideal para vacaciones o escapadas con gastos en múltiples monedas y grupos. Podés cancelar en cualquier momento desde los ajustes de tu cuenta.
               </Text>
             </View>
           ) : null}
@@ -501,6 +513,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
           <View style={{ gap: 10 }}>
             {visiblePackages.map((pkg) => {
               const isSelected = selectedPkg?.id === pkg.id;
+              const isCurrent = isCurrentActivePkg(pkg);
               return (
                 <TouchableOpacity
                   key={pkg.id}
@@ -515,7 +528,11 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                     borderRadius: 16,
                     padding: 16,
                     borderWidth: 2,
-                    borderColor: isSelected ? colors.brand : colors.border,
+                    borderColor: isCurrent
+                      ? '#10B981'
+                      : isSelected
+                        ? colors.brand
+                        : colors.border,
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 12,
@@ -527,13 +544,21 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                       height: 22,
                       borderRadius: 11,
                       borderWidth: 2,
-                      borderColor: isSelected ? colors.brand : colors.border,
-                      backgroundColor: isSelected ? colors.brand : 'transparent',
+                      borderColor: isCurrent
+                        ? '#10B981'
+                        : isSelected
+                          ? colors.brand
+                          : colors.border,
+                      backgroundColor: isCurrent
+                        ? '#10B981'
+                        : isSelected
+                          ? colors.brand
+                          : 'transparent',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    {isSelected ? <Check size={13} color="#FFFFFF" /> : null}
+                    {isCurrent || isSelected ? <Check size={13} color="#FFFFFF" /> : null}
                   </View>
 
                   <View style={{ flex: 1 }}>
@@ -554,7 +579,26 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                       >
                         {pkg.title}
                       </Text>
-                      {pkg.badge ? (
+                      {isCurrent ? (
+                        <View
+                          style={{
+                            backgroundColor: '#ECFDF5',
+                            paddingHorizontal: 8,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: 'Inter_600SemiBold',
+                              fontSize: 10,
+                              color: '#059669',
+                            }}
+                          >
+                            Tu plan actual
+                          </Text>
+                        </View>
+                      ) : pkg.badge ? (
                         <View
                           style={{
                             backgroundColor: colors.brandLight,
@@ -745,7 +789,12 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
           <TouchableOpacity
             testID="paywall-purchase-button"
             onPress={handlePurchase}
-            disabled={purchasing || restoring || !selectedPkg}
+            disabled={
+              purchasing ||
+              restoring ||
+              !selectedPkg ||
+              isCurrentActivePkg(selectedPkg)
+            }
             activeOpacity={0.85}
             style={{
               backgroundColor: colors.brand,
@@ -755,7 +804,12 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
               justifyContent: 'center',
               flexDirection: 'row',
               gap: 8,
-              opacity: purchasing || restoring ? 0.7 : 1,
+              opacity:
+                purchasing ||
+                restoring ||
+                (selectedPkg && isCurrentActivePkg(selectedPkg))
+                  ? 0.6
+                  : 1,
             }}
           >
             {purchasing ? (
@@ -817,9 +871,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
               textAlign: 'center',
             }}
           >
-            {activeTab === 'PRO'
-              ? 'El pago se cobrará en tu cuenta de Apple ID al confirmar la compra. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del período actual desde Ajustes de tu dispositivo iOS.'
-              : 'Los pases de Plan Viaje (7, 15 o 30 días) son compras temporales de pago único sin renovación automática. El precio final se muestra en la hoja de confirmación del App Store según tu moneda local.'}
+            El pago se cobrará en tu cuenta de Apple ID al confirmar la compra. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del período actual desde Ajustes de tu dispositivo iOS.
           </Text>
 
           {/* Privacy & EULA links */}
