@@ -38,6 +38,8 @@ export interface SubscriptionPackageOption {
   title: string;
   subtitle: string;
   badge?: string;
+  introTrialLabel?: string;
+  monthlyEquivalentLabel?: string;
   priceLabel: string;
   periodNote: string;
   isDynamicPrice: boolean;
@@ -232,6 +234,24 @@ export function extractSdkEntitlement(customerInfo: any): {
   };
 }
 
+function formatIntroTrialLabel(introPrice: any): string | undefined {
+  if (!introPrice || Number(introPrice.price) !== 0) return undefined;
+  const units = Number(introPrice.periodNumberOfUnits) || 0;
+  const unit = String(introPrice.periodUnit ?? '').toUpperCase();
+  if (units <= 0) return undefined;
+
+  if (unit === 'DAY') {
+    return `${units} ${units === 1 ? 'día' : 'días'} gratis`;
+  }
+  if (unit === 'WEEK') {
+    return units === 1 ? '7 días gratis' : `${units} semanas gratis`;
+  }
+  if (unit === 'MONTH') {
+    return `${units} ${units === 1 ? 'mes' : 'meses'} gratis`;
+  }
+  return undefined;
+}
+
 export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
   const allPackages: any[] = [];
   if (offerings?.current?.availablePackages) {
@@ -258,6 +278,7 @@ export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOptio
     const lower = `${pkg.identifier ?? ''} ${productId}`.toLowerCase();
     const pkgType = String(pkg.packageType ?? '').toUpperCase();
     const priceLabel: string = pkg.product?.priceString || 'Precio App Store';
+    const introTrialLabel = formatIntroTrialLabel(pkg.product?.introPrice);
 
     const isWeeklyOrTravel =
       pkgType === 'WEEKLY' ||
@@ -279,6 +300,7 @@ export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOptio
           ? '15 días de acceso completo para tus vacaciones'
           : 'Acceso completo durante una semana ideal para viajes',
         badge: 'Ideal viajes',
+        introTrialLabel,
         priceLabel,
         periodNote: is15Days ? '15 días' : 'por semana',
         isDynamicPrice: Boolean(pkg.product?.priceString),
@@ -292,15 +314,24 @@ export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOptio
       lower.includes('yearly') ||
       lower.includes('anual');
 
+    const monthlyEquivalentLabel =
+      isAnnual && pkg.product?.pricePerMonthString
+        ? `${pkg.product.pricePerMonthString}/mes`
+        : undefined;
+
     return {
       id: pkg.identifier || productId,
       productId,
       tab: 'PRO',
       title: isAnnual ? 'Plan Pro Anual' : 'Plan Pro Mensual',
       subtitle: isAnnual
-        ? 'Acceso total todo el año con renovación anual'
+        ? introTrialLabel
+          ? `${introTrialLabel}, luego facturación anual`
+          : 'Acceso total todo el año con renovación anual'
         : 'Todas las funciones Pro con renovación mensual',
       badge: isAnnual ? 'Mejor valor' : undefined,
+      introTrialLabel,
+      monthlyEquivalentLabel,
       priceLabel,
       periodNote: isAnnual ? 'por año' : 'por mes',
       isDynamicPrice: Boolean(pkg.product?.priceString),

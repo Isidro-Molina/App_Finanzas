@@ -252,7 +252,19 @@ describe('SubscriptionContext', () => {
           {
             identifier: '$rc_annual',
             packageType: 'ANNUAL',
-            product: { identifier: 'yearly', priceString: '$39.99' },
+            product: {
+              identifier: 'yearly',
+              priceString: '$24.99',
+              pricePerMonthString: '$2.08',
+              introPrice: {
+                price: 0,
+                priceString: '$0.00',
+                cycles: 1,
+                period: 'P7D',
+                periodUnit: 'DAY',
+                periodNumberOfUnits: 7,
+              },
+            },
           },
           {
             identifier: '$rc_weekly',
@@ -264,10 +276,12 @@ describe('SubscriptionContext', () => {
     });
 
     expect(mapped.map((p) => [p.tab, p.productId, p.priceLabel])).toEqual([
-      ['PRO', 'yearly', '$39.99'],
+      ['PRO', 'yearly', '$24.99'],
       ['PRO', 'monthly', '$4.99'],
       ['TRAVEL', 'weekly', '$1.99'],
     ]);
+    expect(mapped[0].introTrialLabel).toBe('7 días gratis');
+    expect(mapped[0].monthlyEquivalentLabel).toBe('$2.08/mes');
   });
 
   it('mapPurchaseErrorToSpanish traduce errores en ingles del SDK / Test Store a espanol limpio', () => {
