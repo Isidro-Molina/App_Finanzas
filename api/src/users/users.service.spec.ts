@@ -9,6 +9,8 @@ import { UsersService } from './users.service';
 describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
   let service: UsersService;
   let mockPrisma: any;
+  let mockBilling: any;
+  let mockMail: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -43,13 +45,24 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
       notification: { deleteMany: jest.fn() },
       passwordResetToken: { deleteMany: jest.fn() },
       userAchievement: { deleteMany: jest.fn() },
+      receiptScanUsage: { deleteMany: jest.fn() },
+      appFeedback: {
+        create: jest.fn(),
+        deleteMany: jest.fn(),
+      },
       budget: { deleteMany: jest.fn() },
       transaction: { deleteMany: jest.fn() },
       hiddenCategory: { deleteMany: jest.fn() },
       category: { deleteMany: jest.fn() },
       $transaction: jest.fn((cb: (tx: any) => unknown) => cb(mockPrisma)),
     };
-    service = new UsersService(mockPrisma);
+    mockBilling = {
+      isUserPro: jest.fn().mockResolvedValue(false),
+    };
+    mockMail = {
+      sendAppFeedback: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new UsersService(mockPrisma, mockBilling, mockMail);
   });
 
   describe('findPublicProfile - Prevención de IDOR', () => {
@@ -250,7 +263,13 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
       // NO debe borrar los gastos del grupo compartido
       expect(mockPrisma.groupExpense.deleteMany).not.toHaveBeenCalled();
 
-      // Debe anonimizar al usuario en lugar de borrarlo físicamente para preservar el historial
+      // Debe anonimizar al usuario y limpiar campos personales/plan en lugar de borrarlo fisicamente
+      expect(mockPrisma.receiptScanUsage.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+      });
+      expect(mockPrisma.appFeedback.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user-1' },
+      });
       expect(mockPrisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
         data: {
@@ -259,6 +278,9 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
           paymentAlias: null,
           paymentBank: null,
           paymentMethods: [],
+          planTier: 'FREE',
+          proExpiresAt: null,
+          revenueCatAppUserId: null,
           isDeleted: true,
         },
       });
@@ -414,6 +436,68 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
         }),
       ).rejects.toThrow(ForbiddenException);
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('debe permitir activar las 4 monedas visibles a usuarios con Plan Pro', async () => {
+      mockBilling.isUserPro.mockResolvedValueOnce(true);
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-pro',
+        email: 'pro@finova.com',
+        name: 'Pro User',
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      mockPrisma.user.update.mockResolvedValue({
+        id: 'user-pro',
+        visibleCurrencies: ['ARS', 'USD', 'EUR', 'BRL'],
+      });
+
+      const res = await service.update('user-pro', {
+        visibleCurrencies: ['ARS', 'USD', 'EUR', 'BRL'],
+      });
+
+      expect(res.visibleCurrencies).toEqual(['ARS', 'USD', 'EUR', 'BRL']);
+    });
+
+    it('submitFeedback debe guardar en AppFeedback y notificar por MailService', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      mockPrisma.appFeedback.create.mockResolvedValue({
+        id: 'fb-1',
+        message: 'Me gustaría ordenar categorías manualmente',
+        platform: 'ios',
+        createdAt: new Date(),
+      });
+
+      const res = await service.submitFeedback('user-1', {
+        message: 'Me gustaría ordenar categorías manualmente',
+        platform: 'ios',
+      });
+
+      expect(res.id).toBe('fb-1');
+      expect(res.status).toBe('received');
+      expect(mockPrisma.appFeedback.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            userId: 'user-1',
+            message: 'Me gustaría ordenar categorías manualmente',
+            platform: 'ios',
+          },
+        }),
+      );
+      expect(mockMail.sendAppFeedback).toHaveBeenCalledWith({
+        userEmail: 'isidro@finova.com',
+        userName: 'Isidro',
+        message: 'Me gustaría ordenar categorías manualmente',
+        platform: 'ios',
+      });
     });
 
     it('debe guardar multiples cuentas de cobro y sincronizar paymentBank/paymentAlias con la principal', async () => {

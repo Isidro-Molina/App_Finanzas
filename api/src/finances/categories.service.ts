@@ -5,12 +5,16 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { BillingService } from 'src/billing/billing.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @Injectable()
 export class CategoriesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private billingService: BillingService,
+  ) {}
 
   /**
    * Devuelve las categorías disponibles para el usuario:
@@ -94,7 +98,8 @@ export class CategoriesService {
   }
 
   /** Crea una categoría personal para el usuario autenticado */
-  create(userId: string, dto: CreateCategoryDto) {
+  async create(userId: string, dto: CreateCategoryDto) {
+    await this.billingService.assertCanCreateCategory(userId);
     return this.prisma.category.create({
       data: { ...dto, userId },
     });

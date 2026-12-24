@@ -1,10 +1,15 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { TransactionsService } from './transactions.service';
 
 describe('TransactionsService - Operaciones y seguridad financiera', () => {
   let service: TransactionsService;
   let mockPrisma: any;
   let mockBudgets: any;
+  let mockBilling: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -27,7 +32,11 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
     mockBudgets = {
       checkAndNotifyBudgetAlert: jest.fn().mockResolvedValue(undefined),
     };
-    service = new TransactionsService(mockPrisma, mockBudgets);
+    mockBilling = {
+      assertCanUseTransactionCurrency: jest.fn().mockResolvedValue(undefined),
+      assertCanExportCsvRange: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new TransactionsService(mockPrisma, mockBudgets, mockBilling);
   });
 
   describe('create - Validaciones de integridad', () => {
@@ -280,6 +289,22 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
           to: '2026-10-01',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('debe propagar 403 ForbiddenException si el plan Gratis intenta exportar meses historicos', async () => {
+      mockBilling.assertCanExportCsvRange.mockRejectedValueOnce(
+        new ForbiddenException({
+          code: 'PLAN_LIMIT_CSV_RANGE',
+          message: 'Solo mes corriente',
+        }),
+      );
+
+      await expect(
+        service.exportCsv('user-free', {
+          from: '2026-10-01',
+          to: '2026-10-31',
+        }),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { BillingService } from 'src/billing/billing.service';
 import { BudgetsService } from './budgets.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
@@ -17,6 +18,7 @@ export class TransactionsService {
   constructor(
     private prisma: PrismaService,
     private budgetsService: BudgetsService,
+    private billingService: BillingService,
   ) {}
 
   // ─── Listar ──────────────────────────────────────────────────────────────
@@ -147,6 +149,11 @@ export class TransactionsService {
       );
     }
 
+    await this.billingService.assertCanUseTransactionCurrency(
+      userId,
+      dto.currency,
+    );
+
     const txDate = dto.date ? new Date(dto.date) : new Date();
     const created = await this.prisma.transaction.create({
       data: {
@@ -190,6 +197,13 @@ export class TransactionsService {
 
   async update(userId: string, id: string, dto: UpdateTransactionDto) {
     const existing = await this.assertOwnership(userId, id);
+
+    if (dto.currency && dto.currency !== existing.currency) {
+      await this.billingService.assertCanUseTransactionCurrency(
+        userId,
+        dto.currency,
+      );
+    }
 
     if (dto.categoryId || dto.type) {
       const categoryId = dto.categoryId ?? existing.categoryId;
@@ -288,6 +302,8 @@ export class TransactionsService {
 
     const fromKey = query?.from ? query.from.slice(0, 10) : undefined;
     const toKey = query?.to ? query.to.slice(0, 10) : undefined;
+
+    await this.billingService.assertCanExportCsvRange(userId, fromKey, toKey);
 
     if (fromKey || toKey) {
       const start = fromKey

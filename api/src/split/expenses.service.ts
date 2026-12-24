@@ -7,6 +7,7 @@ import {
 import { PrismaService } from 'src/prisma/prisma.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
 import { BudgetsService } from 'src/finances/budgets.service';
+import { BillingService } from 'src/billing/billing.service';
 import { AddExpenseDto } from './dto/add-expense.dto';
 
 @Injectable()
@@ -15,6 +16,7 @@ export class ExpensesService {
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
     private budgetsService: BudgetsService,
+    private billingService: BillingService,
   ) {}
 
   // ── Listar gastos del grupo ─────────────────────────────────────────────────
@@ -49,6 +51,10 @@ export class ExpensesService {
    */
   async addExpense(userId: string, groupId: string, dto: AddExpenseDto) {
     await this.assertMember(userId, groupId);
+    await this.billingService.assertCanUseTransactionCurrency(
+      userId,
+      dto.currency,
+    );
 
     const totalAmount = parseFloat(dto.amount);
     if (isNaN(totalAmount) || totalAmount <= 0) {

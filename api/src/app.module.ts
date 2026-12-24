@@ -8,6 +8,7 @@ import { FinancesModule } from './finances/finances.module';
 import { SplitModule } from './split/split.module';
 import { MailModule } from './mail/mail.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { BillingModule } from './billing/billing.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     SplitModule,
     MailModule,
     NotificationsModule,
+    BillingModule,
   ],
   providers: [
     {

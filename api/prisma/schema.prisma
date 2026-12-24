@@ -42,9 +42,12 @@ model User {
   paymentAlias        String?  // Alias / CBU / CVU principal para recibir transferencias
   paymentBank         String?  // Entidad principal (Ej: "Mercado Pago", "Galicia", "Brubank")
   paymentMethods      Json     @default("[]") // Lista de cuentas de cobro [{ id, bank, alias, currency, isDefault }]
-  visibleCurrencies   String[] @default(["ARS", "USD", "EUR"]) // Max. 3 en Gratis; todas en Pro / Plan Viaje
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  visibleCurrencies   String[]  @default(["ARS", "USD", "EUR"]) // Max. 3 en Gratis; todas en Pro / Plan Viaje
+  planTier            String    @default("FREE") // "FREE" | "PRO"
+  proExpiresAt        DateTime?                  // Vencimiento de suscripcion o Plan Viaje
+  revenueCatAppUserId String?   @unique
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   // Relaciones
   personalTransactions Transaction[]
@@ -58,6 +61,8 @@ model User {
   passwordResetTokens  PasswordResetToken[]
   hiddenCategories     HiddenCategory[]
   achievements         UserAchievement[]
+  receiptScanUsages    ReceiptScanUsage[]
+  appFeedbacks         AppFeedback[]
 }
 
 model UserAchievement {
@@ -274,6 +279,35 @@ model PasswordResetToken {
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ==========================================
+// MONETIZACIÓN Y FEEDBACK
+// ==========================================
+model ReceiptScanUsage {
+  id        String   @id @default(uuid())
+  userId    String
+  monthKey  String   // Formato "YYYY-MM"
+  count     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, monthKey])
+  @@index([userId])
+}
+
+model AppFeedback {
+  id        String   @id @default(uuid())
+  userId    String
+  message   String
+  platform  String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }

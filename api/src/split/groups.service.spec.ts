@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { GroupsService } from './groups.service';
 
 describe('GroupsService - Reglas de administración y sugerencias', () => {
@@ -8,6 +8,7 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
   let mockMailService: any;
   let mockNotifications: any;
   let mockBalanceService: any;
+  let mockBillingService: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -37,6 +38,9 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
         balances: [{ userId: 'admin-1', net: 0 }],
       }),
     };
+    mockBillingService = {
+      assertCanCreateGroup: jest.fn().mockResolvedValue(undefined),
+    };
 
     service = new GroupsService(
       mockPrisma,
@@ -44,6 +48,7 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
       mockMailService,
       mockNotifications,
       mockBalanceService,
+      mockBillingService,
     );
   });
 
@@ -148,5 +153,18 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
         },
       }),
     );
+  });
+
+  it('debe propagar 403 ForbiddenException cuando se supera el limite de grupos activos del plan Gratis', async () => {
+    mockBillingService.assertCanCreateGroup.mockRejectedValueOnce(
+      new ForbiddenException({
+        code: 'PLAN_LIMIT_GROUPS',
+        message: 'Límite alcanzado',
+      }),
+    );
+
+    await expect(
+      service.create('user-free', { name: 'Tercer grupo' }),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

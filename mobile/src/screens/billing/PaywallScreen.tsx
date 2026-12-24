@@ -1,0 +1,765 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Modal,
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  Linking,
+  Platform,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as WebBrowser from 'expo-web-browser';
+import {
+  X,
+  Check,
+  Crown,
+  Plane,
+  RefreshCw,
+  ShieldCheck,
+  ExternalLink,
+  Sparkles,
+} from 'lucide-react-native';
+import { useTheme } from '../../context/ThemeContext';
+import {
+  PlanTab,
+  SubscriptionPackageOption,
+  useSubscription,
+} from '../../context/SubscriptionContext';
+import { Spinner } from '../../components/Spinner';
+import { TermsPrivacyModal } from '../../components/settings/SupportSheets';
+import type { PaywallFeatureKey } from '../../utils/billingErrors';
+import {
+  getManageSubscriptionsUrl,
+  getPrivacyPolicyUrl,
+  getTermsOfUseUrl,
+} from '../../utils/legalLinks';
+
+interface PaywallScreenProps {
+  visible: boolean;
+  featureKey?: PaywallFeatureKey;
+  onClose: () => void;
+}
+
+const FEATURE_CONTEXT_COPY: Record<
+  PaywallFeatureKey,
+  { title: string; subtitle: string; defaultTab: PlanTab }
+> = {
+  groups: {
+    title: 'Creá grupos sin límites',
+    subtitle:
+      'Alcanzaste el tope de 2 grupos activos del plan Gratis. Activá Plan Pro o Plan Viaje para organizar todos tus grupos.',
+    defaultTab: 'PRO',
+  },
+  categories: {
+    title: 'Personalizá tus categorías sin tope',
+    subtitle:
+      'El plan Gratis incluye hasta 3 categorías propias. Desbloqueá categorías ilimitadas con Plan Pro o Plan Viaje.',
+    defaultTab: 'PRO',
+  },
+  budgets: {
+    title: 'Controlá todas tus categorías',
+    subtitle:
+      'El plan Gratis permite hasta 2 límites de presupuesto por mes. Activá límites ilimitados para cada categoría.',
+    defaultTab: 'PRO',
+  },
+  currencies: {
+    title: 'Usá todas las monedas a la vez',
+    subtitle:
+      'En el plan Gratis podés elegir hasta 3 monedas visibles. Activá todas las monedas simultáneamente para tus viajes y gastos.',
+    defaultTab: 'TRAVEL',
+  },
+  csv_range: {
+    title: 'Exportá todo tu historial en CSV',
+    subtitle:
+      'El plan Gratis exporta solo el mes corriente. Desbloqueá rangos históricos completos con Plan Pro o Plan Viaje.',
+    defaultTab: 'PRO',
+  },
+  receipt_scans: {
+    title: 'Escaneá tickets sin límite mensual',
+    subtitle:
+      'Alcanzaste los 3 escaneos mensuales del plan Gratis. Pasate a Plan Pro o Plan Viaje para escaneos ilimitados.',
+    defaultTab: 'PRO',
+  },
+  pdf_import: {
+    title: 'Importá resúmenes bancarios PDF y CSV',
+    subtitle:
+      'Ahorrá tiempo cargando todos tus consumos bancarios automáticamente con Plan Pro o Plan Viaje.',
+    defaultTab: 'PRO',
+  },
+  shortcuts: {
+    title: 'Automatizá gastos con Apple Pay y mails',
+    subtitle:
+      'El atajo manual es siempre gratis. Desbloqueá la carga automática desde Apple Pay y correos bancarios.',
+    defaultTab: 'PRO',
+  },
+  general: {
+    title: 'Desbloqueá todo el potencial de Finova',
+    subtitle:
+      'Elegí suscripción mensual o anual, o un pase temporal sin renovación automática para tu próximo viaje.',
+    defaultTab: 'PRO',
+  },
+};
+
+const BENEFITS: Array<{ title: string; freeNote: string }> = [
+  { title: 'Grupos activos ilimitados', freeNote: 'Gratis: hasta 2' },
+  { title: 'Categorías propias ilimitadas', freeNote: 'Gratis: hasta 3' },
+  { title: 'Límites de presupuesto ilimitados', freeNote: 'Gratis: hasta 2/mes' },
+  { title: 'Todas las monedas visibles a la vez', freeNote: 'Gratis: hasta 3' },
+  { title: 'Exportación CSV con rango histórico completo', freeNote: 'Gratis: mes corriente' },
+  { title: 'Escaneo de tickets y facturas ilimitado', freeNote: 'Gratis: hasta 3/mes' },
+  { title: 'Importador de resúmenes PDF / CSV y Atajos Apple Pay / Mails', freeNote: 'Exclusivo Pro y Viaje' },
+];
+
+export const PaywallScreen: React.FC<PaywallScreenProps> = ({
+  visible,
+  featureKey = 'general',
+  onClose,
+}) => {
+  const { colors, isDark } = useTheme();
+  const {
+    isPro,
+    expiresAt,
+    packages,
+    purchasing,
+    restoring,
+    purchasePackage,
+    restorePurchases,
+  } = useSubscription();
+
+  const contextCopy = FEATURE_CONTEXT_COPY[featureKey] ?? FEATURE_CONTEXT_COPY.general;
+  const [activeTab, setActiveTab] = useState<PlanTab>(contextCopy.defaultTab);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [privacyFallbackVisible, setPrivacyFallbackVisible] = useState(false);
+
+  const visiblePackages = useMemo(
+    () => packages.filter((p) => p.tab === activeTab),
+    [packages, activeTab],
+  );
+
+  useEffect(() => {
+    if (visible) {
+      setActiveTab(contextCopy.defaultTab);
+    }
+  }, [visible, contextCopy.defaultTab]);
+
+  useEffect(() => {
+    if (visiblePackages.length > 0) {
+      const preferred =
+        visiblePackages.find((p) => Boolean(p.badge)) ?? visiblePackages[0];
+      setSelectedId(preferred.id);
+    }
+  }, [visiblePackages]);
+
+  const selectedPkg: SubscriptionPackageOption | undefined =
+    visiblePackages.find((p) => p.id === selectedId) ?? visiblePackages[0];
+
+  const handleOpenPrivacy = async () => {
+    const url = getPrivacyPolicyUrl();
+    if (url) {
+      await WebBrowser.openBrowserAsync(url).catch(() => {
+        Linking.openURL(url).catch(() => {});
+      });
+      return;
+    }
+    setPrivacyFallbackVisible(true);
+  };
+
+  const handleOpenTerms = async () => {
+    const url = getTermsOfUseUrl();
+    await WebBrowser.openBrowserAsync(url).catch(() => {
+      Linking.openURL(url).catch(() => {});
+    });
+  };
+
+  const handleManageSubscription = () => {
+    Linking.openURL(getManageSubscriptionsUrl(Platform.OS)).catch(() => {});
+  };
+
+  const handlePurchase = async () => {
+    if (!selectedPkg || purchasing || restoring) return;
+    const ok = await purchasePackage(selectedPkg.id);
+    if (ok) {
+      onClose();
+    }
+  };
+
+  const handleRestore = async () => {
+    if (purchasing || restoring) return;
+    const ok = await restorePurchases();
+    if (ok) {
+      onClose();
+    }
+  };
+
+  const formattedExpiry = expiresAt
+    ? new Date(expiresAt).toLocaleDateString('es-AR', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      })
+    : null;
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      onRequestClose={() => {
+        if (!purchasing && !restoring) onClose();
+      }}
+    >
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        {/* Header gradient */}
+        <LinearGradient
+          colors={['#1D4ED8', '#2563EB', '#4F46E5']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{
+            paddingTop: Platform.OS === 'ios' ? 56 : 44,
+            paddingBottom: 24,
+            paddingHorizontal: 20,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 14,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                backgroundColor: 'rgba(255,255,255,0.16)',
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 99,
+              }}
+            >
+              <Crown size={15} color="#FFFFFF" />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 12,
+                  color: '#FFFFFF',
+                }}
+              >
+                Finova Pro y Plan Viaje
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              testID="paywall-close-button"
+              onPress={onClose}
+              disabled={purchasing || restoring}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: 'rgba(255,255,255,0.18)',
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: purchasing || restoring ? 0.5 : 1,
+              }}
+            >
+              <X size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+
+          <Text
+            style={{
+              fontFamily: 'Outfit_800ExtraBold',
+              fontSize: 23,
+              color: '#FFFFFF',
+              marginBottom: 6,
+            }}
+          >
+            {contextCopy.title}
+          </Text>
+          <Text
+            style={{
+              fontFamily: 'Inter_400Regular',
+              fontSize: 13,
+              lineHeight: 19,
+              color: 'rgba(255,255,255,0.88)',
+            }}
+          >
+            {contextCopy.subtitle}
+          </Text>
+        </LinearGradient>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 18 }}
+        >
+          {isPro ? (
+            <View
+              style={{
+                backgroundColor: isDark ? '#064E3B' : '#ECFDF5',
+                borderRadius: 16,
+                padding: 16,
+                borderWidth: 1,
+                borderColor: '#10B981',
+                gap: 6,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <ShieldCheck size={18} color="#059669" />
+                <Text
+                  style={{
+                    fontFamily: 'Outfit_700Bold',
+                    fontSize: 15,
+                    color: isDark ? '#D1FAE5' : '#065F46',
+                  }}
+                >
+                  Tu acceso Pro está activo
+                </Text>
+              </View>
+              <Text
+                style={{
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 13,
+                  color: isDark ? '#A7F3D0' : '#047857',
+                }}
+              >
+                {formattedExpiry
+                  ? `Vigente hasta el ${formattedExpiry}.`
+                  : 'Tenés acceso completo a todas las funciones de Finova.'}
+              </Text>
+              <TouchableOpacity
+                onPress={handleManageSubscription}
+                style={{
+                  marginTop: 6,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 13,
+                    color: isDark ? '#6EE7B7' : '#059669',
+                  }}
+                >
+                  Gestionar suscripción en la tienda
+                </Text>
+                <ExternalLink size={14} color={isDark ? '#6EE7B7' : '#059669'} />
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {/* Tabs: Plan Pro vs Plan Viaje */}
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: colors.bgCard,
+              padding: 5,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: colors.border,
+              gap: 6,
+            }}
+          >
+            <TouchableOpacity
+              testID="paywall-tab-pro"
+              onPress={() => setActiveTab('PRO')}
+              activeOpacity={0.8}
+              style={{
+                flex: 1,
+                paddingVertical: 11,
+                borderRadius: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                backgroundColor: activeTab === 'PRO' ? colors.brand : 'transparent',
+              }}
+            >
+              <Sparkles
+                size={15}
+                color={activeTab === 'PRO' ? '#FFFFFF' : colors.textSecondary}
+              />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 13,
+                  color: activeTab === 'PRO' ? '#FFFFFF' : colors.textSecondary,
+                }}
+              >
+                Plan Pro
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="paywall-tab-travel"
+              onPress={() => setActiveTab('TRAVEL')}
+              activeOpacity={0.8}
+              style={{
+                flex: 1,
+                paddingVertical: 11,
+                borderRadius: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                backgroundColor: activeTab === 'TRAVEL' ? colors.brand : 'transparent',
+              }}
+            >
+              <Plane
+                size={15}
+                color={activeTab === 'TRAVEL' ? '#FFFFFF' : colors.textSecondary}
+              />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 13,
+                  color: activeTab === 'TRAVEL' ? '#FFFFFF' : colors.textSecondary,
+                }}
+              >
+                Plan Viaje
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {activeTab === 'TRAVEL' ? (
+            <View
+              style={{
+                backgroundColor: colors.brandLight,
+                borderRadius: 14,
+                padding: 12,
+                borderWidth: 1,
+                borderColor: `${colors.brand}30`,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 12,
+                  lineHeight: 18,
+                  color: colors.textPrimary,
+                }}
+              >
+                Pases temporales de pago único sin renovación automática. Ideal para vacaciones o viajes con gastos en múltiples monedas y grupos.
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Packages list */}
+          <View style={{ gap: 10 }}>
+            {visiblePackages.map((pkg) => {
+              const isSelected = selectedPkg?.id === pkg.id;
+              return (
+                <TouchableOpacity
+                  key={pkg.id}
+                  testID={`paywall-package-${pkg.id}`}
+                  onPress={() => setSelectedId(pkg.id)}
+                  activeOpacity={0.8}
+                  style={{
+                    backgroundColor: colors.bgCard,
+                    borderRadius: 16,
+                    padding: 16,
+                    borderWidth: 2,
+                    borderColor: isSelected ? colors.brand : colors.border,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 11,
+                      borderWidth: 2,
+                      borderColor: isSelected ? colors.brand : colors.border,
+                      backgroundColor: isSelected ? colors.brand : 'transparent',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {isSelected ? <Check size={13} color="#FFFFFF" /> : null}
+                  </View>
+
+                  <View style={{ flex: 1 }}>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: 'Outfit_700Bold',
+                          fontSize: 15,
+                          color: colors.textPrimary,
+                        }}
+                      >
+                        {pkg.title}
+                      </Text>
+                      {pkg.badge ? (
+                        <View
+                          style={{
+                            backgroundColor: colors.brandLight,
+                            paddingHorizontal: 8,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: 'Inter_600SemiBold',
+                              fontSize: 10,
+                              color: colors.brand,
+                            }}
+                          >
+                            {pkg.badge}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_400Regular',
+                        fontSize: 12,
+                        color: colors.textMuted,
+                        marginTop: 2,
+                      }}
+                    >
+                      {pkg.subtitle}
+                    </Text>
+                  </View>
+
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text
+                      style={{
+                        fontFamily: 'Outfit_700Bold',
+                        fontSize: 14,
+                        color: colors.textPrimary,
+                      }}
+                    >
+                      {pkg.priceLabel}
+                    </Text>
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_400Regular',
+                        fontSize: 11,
+                        color: colors.textMuted,
+                      }}
+                    >
+                      {pkg.periodNote}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* Benefits list */}
+          <View
+            style={{
+              backgroundColor: colors.bgCard,
+              borderRadius: 18,
+              padding: 16,
+              borderWidth: 1,
+              borderColor: colors.border,
+              gap: 10,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Outfit_700Bold',
+                fontSize: 14,
+                color: colors.textPrimary,
+                marginBottom: 2,
+              }}
+            >
+              Qué incluye {activeTab === 'PRO' ? 'Plan Pro' : 'Plan Viaje'}
+            </Text>
+            {BENEFITS.map((item) => (
+              <View
+                key={item.title}
+                style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}
+              >
+                <View
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 10,
+                    backgroundColor: '#ECFDF5',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginTop: 1,
+                  }}
+                >
+                  <Check size={12} color="#059669" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_500Medium',
+                      fontSize: 13,
+                      color: colors.textPrimary,
+                    }}
+                  >
+                    {item.title}
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 11,
+                      color: colors.textMuted,
+                    }}
+                  >
+                    {item.freeNote}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+
+          {/* CTA */}
+          <TouchableOpacity
+            testID="paywall-purchase-button"
+            onPress={handlePurchase}
+            disabled={purchasing || restoring || !selectedPkg}
+            activeOpacity={0.85}
+            style={{
+              backgroundColor: colors.brand,
+              borderRadius: 14,
+              paddingVertical: 16,
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexDirection: 'row',
+              gap: 8,
+              opacity: purchasing || restoring ? 0.7 : 1,
+            }}
+          >
+            {purchasing ? (
+              <Spinner size={18} color="#FFFFFF" />
+            ) : (
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 15,
+                  color: '#FFFFFF',
+                }}
+              >
+                {activeTab === 'PRO'
+                  ? `Continuar con ${selectedPkg?.title ?? 'Plan Pro'}`
+                  : `Activar ${selectedPkg?.title ?? 'Plan Viaje'}`}
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          {/* Restore purchases button (mandatory for App Store) */}
+          <TouchableOpacity
+            testID="paywall-restore-button"
+            onPress={handleRestore}
+            disabled={purchasing || restoring}
+            activeOpacity={0.75}
+            style={{
+              paddingVertical: 12,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.bgCard,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+            }}
+          >
+            {restoring ? (
+              <Spinner size={15} color={colors.brand} />
+            ) : (
+              <RefreshCw size={15} color={colors.brand} />
+            )}
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 13,
+                color: colors.brand,
+              }}
+            >
+              Restaurar compras
+            </Text>
+          </TouchableOpacity>
+
+          {/* Legal disclosure (Apple Guideline 3.1.2) */}
+          <Text
+            style={{
+              fontFamily: 'Inter_400Regular',
+              fontSize: 11,
+              lineHeight: 16,
+              color: colors.textMuted,
+              textAlign: 'center',
+            }}
+          >
+            {activeTab === 'PRO'
+              ? 'El pago se cobrará en tu cuenta de Apple ID al confirmar la compra. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del período actual desde Ajustes de tu dispositivo iOS.'
+              : 'Los pases de Plan Viaje (7, 15 o 30 días) son compras temporales de pago único sin renovación automática. El precio final se muestra en la hoja de confirmación del App Store según tu moneda local.'}
+          </Text>
+
+          {/* Privacy & EULA links */}
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: 16,
+              paddingTop: 4,
+            }}
+          >
+            <TouchableOpacity
+              testID="paywall-privacy-link"
+              onPress={handleOpenPrivacy}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 12,
+                  color: colors.brand,
+                  textDecorationLine: 'underline',
+                }}
+              >
+                Política de Privacidad
+              </Text>
+            </TouchableOpacity>
+
+            <Text style={{ color: colors.textMuted }}>|</Text>
+
+            <TouchableOpacity
+              testID="paywall-eula-link"
+              onPress={handleOpenTerms}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 12,
+                  color: colors.brand,
+                  textDecorationLine: 'underline',
+                }}
+              >
+                Términos de Uso (EULA)
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+
+        <TermsPrivacyModal
+          visible={privacyFallbackVisible}
+          onClose={() => setPrivacyFallbackVisible(false)}
+        />
+      </View>
+    </Modal>
+  );
+};

@@ -11,14 +11,16 @@ import {
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import apiClient from '../../api/client';
-import { ArrowLeft, Plus, Pencil, Trash2, X, Eye, EyeOff } from 'lucide-react-native';
+import { ArrowLeft, Plus, Pencil, Trash2, X, Eye, EyeOff, Lock } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories, CachedCategory } from '../../context/CategoriesContext';
+import { useSubscription } from '../../context/SubscriptionContext';
 import { Spinner } from '../../components/Spinner';
 import { ColorPicker } from '../../components/ColorPicker';
 import { CATEGORY_PRESET_COLORS, getCategoryColor } from '../../utils/categoryColors';
+import { extractPlanLimitFeature } from '../../utils/billingErrors';
 
 interface Category {
   id: string;
@@ -33,6 +35,7 @@ export const ManageCategoriesScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
   const { toast, showAlert, showConfirm } = useDialog();
+  const { isPro, limits, openPaywall, refreshStatus } = useSubscription();
   const {
     categories,
     loading,
@@ -61,7 +64,17 @@ export const ManageCategoriesScreen: React.FC = () => {
 
   useFocusEffect(useCallback(() => { void fetchCategories(); }, [fetchCategories]));
 
+  const totalCustomCategories = categories.filter((c) => c.userId !== null).length;
+  const atCategoryLimit =
+    !isPro &&
+    limits.categoriesMax !== null &&
+    totalCustomCategories >= limits.categoriesMax;
+
   const openCreate = () => {
+    if (atCategoryLimit) {
+      openPaywall('categories');
+      return;
+    }
     setEditingCategory(null);
     setEditName('');
     setEditColor(CATEGORY_PRESET_COLORS[0]);
@@ -98,8 +111,15 @@ export const ManageCategoriesScreen: React.FC = () => {
         });
       }
       await fetchCategories();
+      void refreshStatus();
       setModalVisible(false);
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        setModalVisible(false);
+        openPaywall(limitFeature);
+        return;
+      }
       const msg = e.response?.data?.message || 'Error al guardar';
       await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
@@ -119,6 +139,7 @@ export const ManageCategoriesScreen: React.FC = () => {
     try {
       await apiClient.delete(`/categories/${cat.id}`);
       fetchCategories();
+      void refreshStatus();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'Error al eliminar';
       await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
@@ -189,7 +210,7 @@ export const ManageCategoriesScreen: React.FC = () => {
           onPress={openCreate}
           style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', shadowColor: colors.brand, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 4 }}
         >
-          <Plus size={18} color="#fff" />
+          {atCategoryLimit ? <Lock size={16} color="#fff" /> : <Plus size={18} color="#fff" />}
         </TouchableOpacity>
       </View>
 

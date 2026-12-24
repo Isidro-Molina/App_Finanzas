@@ -6,6 +6,7 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
   let mockPrisma: any;
   let mockNotifications: any;
   let mockBudgets: any;
+  let mockBilling: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -48,8 +49,16 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
     mockBudgets = {
       checkAndNotifyBudgetAlert: jest.fn().mockResolvedValue(undefined),
     };
+    mockBilling = {
+      assertCanUseTransactionCurrency: jest.fn().mockResolvedValue(undefined),
+    };
 
-    service = new ExpensesService(mockPrisma, mockNotifications, mockBudgets);
+    service = new ExpensesService(
+      mockPrisma,
+      mockNotifications,
+      mockBudgets,
+      mockBilling,
+    );
   });
 
   describe('addExpense', () => {

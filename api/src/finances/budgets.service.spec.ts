@@ -1,10 +1,15 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { BudgetsService } from './budgets.service';
 
 describe('BudgetsService - Presupuestos y agregaciones', () => {
   let service: BudgetsService;
   let mockPrisma: any;
   let mockNotifications: any;
+  let mockBilling: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -28,7 +33,10 @@ describe('BudgetsService - Presupuestos y agregaciones', () => {
     mockNotifications = {
       create: jest.fn().mockResolvedValue(undefined),
     };
-    service = new BudgetsService(mockPrisma, mockNotifications);
+    mockBilling = {
+      assertCanUpsertBudget: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new BudgetsService(mockPrisma, mockNotifications, mockBilling);
   });
 
   describe('upsert - Validaciones', () => {
@@ -60,6 +68,29 @@ describe('BudgetsService - Presupuestos y agregaciones', () => {
           year: 2026,
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('debe propagar 403 ForbiddenException al superar el limite de 2 presupuestos mensuales', async () => {
+      mockPrisma.category.findFirst.mockResolvedValue({
+        id: 'cat-3',
+        type: 'EXPENSE',
+        isDeleted: false,
+      });
+      mockBilling.assertCanUpsertBudget.mockRejectedValueOnce(
+        new ForbiddenException({
+          code: 'PLAN_LIMIT_BUDGETS',
+          message: 'Límite alcanzado',
+        }),
+      );
+
+      await expect(
+        service.upsert('user-free', {
+          categoryId: 'cat-3',
+          amount: '500.00',
+          month: 12,
+          year: 2026,
+        }),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

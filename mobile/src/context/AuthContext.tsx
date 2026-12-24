@@ -18,6 +18,8 @@ export interface User {
   paymentBank?: string | null;
   paymentMethods?: PaymentMethod[];
   visibleCurrencies?: CurrencyCode[];
+  planTier?: 'FREE' | 'PRO';
+  proExpiresAt?: string | null;
 }
 
 interface AuthContextData {

@@ -8,6 +8,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { UsersService } from 'src/users/users.service';
 import { MailService } from 'src/mail/mail.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
+import { BillingService } from 'src/billing/billing.service';
 import { CreateGroupDto } from './dto/create-group.dto';
 import { UpdateGroupDto } from './dto/update-group.dto';
 import { AddMemberDto } from './dto/add-member.dto';
@@ -55,6 +56,7 @@ export class GroupsService {
     private mailService: MailService,
     private notificationsService: NotificationsService,
     private balanceService: BalanceService,
+    private billingService: BillingService,
   ) {}
 
   // ── CRUD de grupos ──────────────────────────────────────────────────────────
@@ -93,6 +95,8 @@ export class GroupsService {
    * Usa una transacción para garantizar atomicidad (o se crean ambos o ninguno).
    */
   async create(userId: string, dto: CreateGroupDto) {
+    await this.billingService.assertCanCreateGroup(userId);
+
     return this.prisma.$transaction(async (tx) => {
       const group = await tx.group.create({
         data: {

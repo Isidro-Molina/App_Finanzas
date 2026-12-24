@@ -6,7 +6,9 @@ import apiClient from '../../api/client';
 import { CurrencyCode, useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { useSubscription } from '../../context/SubscriptionContext';
 import { Spinner } from '../../components/Spinner';
+import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import {
   FREE_MAX_VISIBLE_CURRENCIES,
   SUPPORTED_CURRENCIES,
@@ -17,6 +19,7 @@ export const VisibleCurrenciesScreen: React.FC = () => {
   const { user, setUserData } = useAuth();
   const { colors, isDark } = useTheme();
   const { showAlert, toast } = useDialog();
+  const { isPro, openPaywall, refreshStatus } = useSubscription();
 
   const initialList: CurrencyCode[] =
     user?.visibleCurrencies && user.visibleCurrencies.length > 0
@@ -26,11 +29,9 @@ export const VisibleCurrenciesScreen: React.FC = () => {
   const [selected, setSelected] = useState<CurrencyCode[]>(initialList);
   const [saving, setSaving] = useState(false);
 
-  // Preparado para Bloque 2 (SubscriptionContext.isPro)
-  const isPro = false;
   const maxAllowed = isPro ? SUPPORTED_CURRENCIES.length : FREE_MAX_VISIBLE_CURRENCIES;
 
-  const toggleCurrency = async (code: CurrencyCode) => {
+  const toggleCurrency = (code: CurrencyCode) => {
     const isActive = selected.includes(code);
     if (isActive) {
       if (selected.length <= 1) {
@@ -42,11 +43,7 @@ export const VisibleCurrenciesScreen: React.FC = () => {
     }
 
     if (!isPro && selected.length >= maxAllowed) {
-      await showAlert({
-        title: 'Límite del Plan Gratis',
-        message: `En el plan Gratis podés elegir hasta ${FREE_MAX_VISIBLE_CURRENCIES} monedas visibles al mismo tiempo. Desactivá una moneda para habilitar ${code}, o activá todas con Pro o Plan Viaje.`,
-        icon: <Lock size={22} color={colors.brand} />,
-      });
+      openPaywall('currencies');
       return;
     }
 
@@ -60,9 +57,15 @@ export const VisibleCurrenciesScreen: React.FC = () => {
         visibleCurrencies: selected,
       });
       await setUserData(response.data);
+      void refreshStatus();
       toast('Monedas visibles actualizadas');
       navigation.goBack();
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        openPaywall(limitFeature);
+        return;
+      }
       const msg = e.response?.data?.message || 'Error al guardar las monedas visibles.';
       await showAlert({
         title: 'Error',

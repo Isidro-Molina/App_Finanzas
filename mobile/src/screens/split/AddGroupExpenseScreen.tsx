@@ -14,7 +14,9 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
+import { useSubscription } from '../../context/SubscriptionContext';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { formatCurrency } from '../../utils/currency';
 import { Spinner } from '../../components/Spinner';
 import { awaitGroupDetailRefresh } from '../../utils/syncEvents';
@@ -60,6 +62,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
   const { showAlert } = useDialog();
+  const { openPaywall } = useSubscription();
 
   const visibleRateOptions = useMemo(
     () => getVisibleRateOptions(user?.visibleCurrencies, user?.regionCode),
@@ -254,6 +257,11 @@ export const AddGroupExpenseScreen: React.FC = () => {
       await awaitGroupDetailRefresh(groupId);
       navigation.goBack();
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        openPaywall(limitFeature);
+        return;
+      }
       const msg = e.response?.data?.message || 'Error al agregar el gasto al grupo';
       await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {

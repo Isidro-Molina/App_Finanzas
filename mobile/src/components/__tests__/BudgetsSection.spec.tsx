@@ -49,6 +49,7 @@ jest.mock('lucide-react-native', () => ({
   Plus: () => null,
   Trash2: () => null,
   X: () => null,
+  Lock: () => null,
 }));
 
 jest.mock('../Spinner', () => ({

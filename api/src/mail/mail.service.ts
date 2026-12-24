@@ -130,6 +130,66 @@ export class MailService {
     }
   }
 
+  /** Notifica al equipo de soporte cuando un usuario envía feedback desde la app. */
+  async sendAppFeedback({
+    userEmail,
+    userName,
+    message,
+    platform,
+  }: {
+    userEmail: string;
+    userName: string;
+    message: string;
+    platform?: string | null;
+  }): Promise<void> {
+    const supportTo = process.env.SUPPORT_EMAIL || process.env.MAIL_USER;
+    if (!supportTo) return;
+
+    const safeName = this.escapeHtml(userName);
+    const safeEmail = this.escapeHtml(userEmail);
+    const safeMessage = this.escapeHtml(message).replace(/\n/g, '<br/>');
+    const safePlatform = this.escapeHtml(platform || 'desconocida');
+
+    const html = `
+      <!DOCTYPE html>
+      <html lang="es">
+      <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+      <body style="margin:0;padding:0;background:#f4f6fb;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6fb;padding:32px 0;">
+          <tr><td align="center">
+            <table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">
+              <tr><td style="background:#1D4ED8;padding:24px 32px;">
+                <span style="font-size:20px;font-weight:700;color:#ffffff;">Finova - Nuevo feedback de usuario</span>
+              </td></tr>
+              <tr><td style="padding:28px 32px;">
+                <p style="margin:0 0 12px;color:#374151;font-size:14px;"><strong>Usuario:</strong> ${safeName} (${safeEmail})</p>
+                <p style="margin:0 0 16px;color:#374151;font-size:14px;"><strong>Plataforma:</strong> ${safePlatform}</p>
+                <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:16px;color:#111827;font-size:14px;line-height:1.6;">
+                  ${safeMessage}
+                </div>
+              </td></tr>
+            </table>
+          </td></tr>
+        </table>
+      </body>
+      </html>
+    `;
+
+    try {
+      await this.transporter.sendMail({
+        from: `"Finova App" <${process.env.MAIL_USER}>`,
+        to: supportTo,
+        replyTo: userEmail,
+        subject: `[Finova Feedback] Mensaje de ${userName}`,
+        html,
+      });
+      this.logger.log(`Feedback de ${userEmail} enviado a soporte`);
+    } catch (error: unknown) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Error enviando email de feedback: ${errMsg}`);
+    }
+  }
+
   private templateExistingUser({
     inviterName,
     groupName,
