@@ -6,7 +6,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { AppState, AppStateStatus, Platform } from 'react-native';
+import { AppState, AppStateStatus, NativeModules, Platform } from 'react-native';
+import Constants from 'expo-constants';
 import apiClient from '../api/client';
 import { useAuth } from './AuthContext';
 import { useDialog } from './DialogContext';
@@ -152,6 +153,17 @@ function loadPurchasesModule(): any | null {
   } catch {
     return null;
   }
+}
+
+function isNativePurchasesRuntime(): boolean {
+  if (Platform.OS === 'web') return false;
+  if (
+    Constants.appOwnership === 'expo' ||
+    Constants.executionEnvironment === 'storeClient'
+  ) {
+    return false;
+  }
+  return Boolean((NativeModules as Record<string, unknown>)?.RNPurchases);
 }
 
 function getRevenueCatApiKey(): string | null {
@@ -554,6 +566,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
           let eligibilityMap: Record<string, { status?: number }> | null = null;
           if (
             Platform.OS === 'ios' &&
+            isNativePurchasesRuntime() &&
             typeof Purchases.checkTrialOrIntroductoryPriceEligibility === 'function'
           ) {
             const productIds = (offerings?.current?.availablePackages ?? [])
@@ -600,14 +613,19 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       setPaywallVisible(true);
       void refreshStatus();
 
-      if (rcConfiguredRef.current) {
+      if (rcConfiguredRef.current && isNativePurchasesRuntime()) {
         const Purchases = loadPurchasesModule();
         if (typeof Purchases?.trackCustomPaywallImpression === 'function') {
-          void Promise.resolve(
-            Purchases.trackCustomPaywallImpression({
+          try {
+            const maybePromise = Purchases.trackCustomPaywallImpression({
               offering: currentOfferingRef.current,
-            }),
-          ).catch(() => {});
+            });
+            if (maybePromise && typeof maybePromise.catch === 'function') {
+              maybePromise.catch(() => {});
+            }
+          } catch {
+            // Ignorar si la plataforma no soporta tracking de impresiones
+          }
         }
       }
     },
