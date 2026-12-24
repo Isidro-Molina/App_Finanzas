@@ -284,6 +284,49 @@ describe('SubscriptionContext', () => {
     expect(mapped[0].monthlyEquivalentLabel).toBe('$2.08/mes');
   });
 
+  it('usa exclusivamente offerings.current cuando existe para respetar Targeting (Latam vs Global)', () => {
+    const mapped = mapOfferingsToPackages({
+      current: {
+        identifier: 'latam',
+        availablePackages: [
+          {
+            identifier: '$rc_annual',
+            packageType: 'ANNUAL',
+            product: { identifier: 'yearly_latam', priceString: '$24.99' },
+          },
+          {
+            identifier: '$rc_monthly',
+            packageType: 'MONTHLY',
+            product: { identifier: 'monthly_latam', priceString: '$2.99' },
+          },
+          {
+            identifier: '$rc_weekly',
+            packageType: 'WEEKLY',
+            product: { identifier: 'weekly_latam', priceString: '$1.99' },
+          },
+        ],
+      },
+      all: {
+        default: {
+          identifier: 'default',
+          availablePackages: [
+            {
+              identifier: 'global_extra_pkg',
+              packageType: 'ANNUAL',
+              product: { identifier: 'yearly', priceString: '$34.99' },
+            },
+          ],
+        },
+      },
+    });
+
+    expect(mapped.map((p) => p.productId)).toEqual([
+      'yearly_latam',
+      'monthly_latam',
+      'weekly_latam',
+    ]);
+  });
+
   it('mapPurchaseErrorToSpanish traduce errores en ingles del SDK / Test Store a espanol limpio', () => {
     const testFailure = mapPurchaseErrorToSpanish({
       code: '2',

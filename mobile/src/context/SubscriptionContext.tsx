@@ -253,11 +253,17 @@ function formatIntroTrialLabel(introPrice: any): string | undefined {
 }
 
 export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
-  const allPackages: any[] = [];
-  if (offerings?.current?.availablePackages) {
-    allPackages.push(...offerings.current.availablePackages);
-  }
-  if (offerings?.all) {
+  // Usar offerings.current para respetar siempre las reglas de Targeting de RevenueCat (ej. Latam vs Global)
+  const currentPackages: any[] = Array.isArray(
+    offerings?.current?.availablePackages,
+  )
+    ? offerings.current.availablePackages
+    : [];
+
+  const allPackages: any[] = [...currentPackages];
+
+  // Solo usar offerings.all como respaldo si current vino vacio
+  if (allPackages.length === 0 && offerings?.all) {
     for (const off of Object.values(offerings.all) as any[]) {
       if (off?.availablePackages) {
         for (const p of off.availablePackages) {
