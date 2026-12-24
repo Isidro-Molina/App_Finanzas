@@ -162,6 +162,49 @@ function getRevenueCatApiKey(): string | null {
   return key && key.trim().length > 0 ? key.trim() : null;
 }
 
+export function mapPurchaseErrorToSpanish(error: any): string {
+  const code = String(error?.code ?? '').toUpperCase();
+  const rawMsg = String(error?.message ?? '').toLowerCase();
+
+  if (
+    code === '20' ||
+    code.includes('PAYMENT_PENDING') ||
+    rawMsg.includes('pending')
+  ) {
+    return 'El pago quedó pendiente de aprobación. Apenas la tienda lo confirme se activará tu plan.';
+  }
+
+  if (
+    code === '6' ||
+    code.includes('PRODUCT_ALREADY_PURCHASED') ||
+    rawMsg.includes('already purchased') ||
+    rawMsg.includes('already own')
+  ) {
+    return 'Ya tenés este plan activo en tu cuenta de la tienda. Tocá "Restaurar compras" para sincronizarlo.';
+  }
+
+  if (
+    code === '3' ||
+    code.includes('PURCHASE_NOT_ALLOWED') ||
+    rawMsg.includes('not allowed')
+  ) {
+    return 'Las compras dentro de la app están restringidas en este dispositivo.';
+  }
+
+  if (
+    code === '10' ||
+    code === '35' ||
+    code.includes('NETWORK') ||
+    code.includes('OFFLINE') ||
+    rawMsg.includes('network') ||
+    rawMsg.includes('offline')
+  ) {
+    return 'Sin conexión a internet. Verificá tu conexión e intentá nuevamente.';
+  }
+
+  return 'No se pudo procesar el pago con la tienda. Verificá tu medio de pago e intentá nuevamente.';
+}
+
 export function extractSdkEntitlement(customerInfo: any): {
   isPro: boolean;
   expiresAt: string | null;
@@ -552,8 +595,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         setPaywallFeedback({
           type: 'error',
           title: 'No se pudo completar la compra',
-          message:
-            e?.message || 'Ocurrió un error al procesar la compra con la tienda.',
+          message: mapPurchaseErrorToSpanish(e),
         });
         return false;
       } finally {
@@ -594,8 +636,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       setPaywallFeedback({
         type: 'error',
         title: 'Error al restaurar',
-        message:
-          e?.message || 'No pudimos verificar tus compras en este momento.',
+        message: mapPurchaseErrorToSpanish(e),
       });
       return false;
     } finally {

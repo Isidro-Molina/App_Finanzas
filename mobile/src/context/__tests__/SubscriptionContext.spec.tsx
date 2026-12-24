@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react-nativ
 import {
   extractSdkEntitlement,
   mapOfferingsToPackages,
+  mapPurchaseErrorToSpanish,
   PRO_ENTITLEMENT_ID,
   SubscriptionProvider,
   useSubscription,
@@ -267,5 +268,25 @@ describe('SubscriptionContext', () => {
       ['PRO', 'monthly', '$4.99'],
       ['TRAVEL', 'weekly', '$1.99'],
     ]);
+  });
+
+  it('mapPurchaseErrorToSpanish traduce errores en ingles del SDK / Test Store a espanol limpio', () => {
+    const testFailure = mapPurchaseErrorToSpanish({
+      code: '2',
+      message: 'Test purchase failure: no real transaction occurred',
+    });
+    expect(testFailure).toContain('No se pudo procesar el pago con la tienda');
+
+    const travelSimFailure = mapPurchaseErrorToSpanish({
+      code: '2',
+      message: 'Purchase failure simulated successfully in Test Store.',
+    });
+    expect(travelSimFailure).toBe(testFailure);
+
+    const networkErr = mapPurchaseErrorToSpanish({
+      code: 'NETWORK_ERROR',
+      message: 'Error performing request.',
+    });
+    expect(networkErr).toContain('Sin conexión a internet');
   });
 });

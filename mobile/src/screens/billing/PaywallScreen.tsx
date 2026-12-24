@@ -198,13 +198,31 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
     }
   };
 
-  const formattedExpiry = expiresAt
-    ? new Date(expiresAt).toLocaleDateString('es-AR', {
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric',
-      })
-    : null;
+  const formattedExpiry = useMemo(() => {
+    if (!expiresAt) return null;
+    const expDate = new Date(expiresAt);
+    if (isNaN(expDate.getTime())) return null;
+    const now = new Date();
+    const isSameDay =
+      expDate.getFullYear() === now.getFullYear() &&
+      expDate.getMonth() === now.getMonth() &&
+      expDate.getDate() === now.getDate();
+
+    if (isSameDay) {
+      const timeStr = expDate.toLocaleTimeString('es-AR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      return `hoy a las ${timeStr}`;
+    }
+
+    return `el ${expDate.toLocaleDateString('es-AR', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    })}`;
+  }, [expiresAt]);
 
   const isCurrentActivePkg = (pkg: SubscriptionPackageOption): boolean => {
     if (!isPro || !activeProductId) return false;
@@ -373,7 +391,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                 }}
               >
                 {formattedExpiry
-                  ? `Vigente hasta el ${formattedExpiry}.`
+                  ? `Vigente hasta ${formattedExpiry}.`
                   : 'Tenés acceso completo a todas las funciones de Finova.'}
               </Text>
               <TouchableOpacity
