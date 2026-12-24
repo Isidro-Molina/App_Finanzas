@@ -8,8 +8,9 @@ import {
   Platform,
 } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../../api/client';
-import { ArrowLeft, Calendar, Clock, Trash2, RefreshCw } from 'lucide-react-native';
+import { ArrowLeft, Calendar, Clock, Trash2, RefreshCw, Camera, Image as ImageIcon, ScanLine } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
@@ -19,6 +20,13 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { formatCurrency } from '../../utils/currency';
 import { Spinner } from '../../components/Spinner';
+import {
+  DraftExpenseItem,
+  ExpenseItemsEditor,
+  calculateItemsSum,
+  mapApiItemsToDraft,
+  serializeDraftItems,
+} from '../../components/ExpenseItemsEditor';
 import { awaitDashboardRefresh } from '../../utils/syncEvents';
 import { getCategoryColor } from '../../utils/categoryColors';
 import {
@@ -49,8 +57,8 @@ export const AddTransactionScreen: React.FC = () => {
   const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
-  const { showAlert, showConfirm } = useDialog();
-  const { openPaywall } = useSubscription();
+  const { showAlert, showConfirm, toast } = useDialog();
+  const { isPro, limits, openPaywall, refreshStatus } = useSubscription();
 
   const transaction = route.params?.transaction;
   const isEditing = Boolean(transaction?.id);
@@ -121,8 +129,133 @@ export const AddTransactionScreen: React.FC = () => {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     transaction?.categoryId || transaction?.category?.id || null
   );
+  const [items, setItems] = useState<DraftExpenseItem[]>(() =>
+    mapApiItemsToDraft(transaction?.items),
+  );
+  const [scanningReceipt, setScanningReceipt] = useState(false);
+  const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const remainingScans =
+    !isPro && limits.scansMax !== null
+      ? Math.max(0, limits.scansMax - limits.scansUsed)
+      : null;
+
+  const handleScanReceipt = async (source: 'camera' | 'gallery') => {
+    if (!isPro && limits.scansMax !== null && limits.scansUsed >= limits.scansMax) {
+      openPaywall('receipt_scans');
+      return;
+    }
+
+    try {
+      const perm =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (perm.status !== 'granted') {
+        await showAlert({
+          title: 'Permiso necesario',
+          message:
+            source === 'camera'
+              ? 'Habilitá el permiso de cámara para escanear tickets y facturas.'
+              : 'Habilitá el permiso de galería para elegir una foto de tu ticket.',
+        });
+        return;
+      }
+
+      const pickerResult =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync({
+              mediaTypes: ['images'],
+              quality: 0.65,
+              allowsEditing: false,
+            })
+          : await ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ['images'],
+              quality: 0.65,
+              allowsEditing: false,
+            });
+
+      if (
+        pickerResult.canceled ||
+        !pickerResult.assets ||
+        pickerResult.assets.length === 0
+      ) {
+        return;
+      }
+
+      const asset = pickerResult.assets[0];
+      setScanningReceipt(true);
+      setOcrNotice(null);
+
+      const formData = new FormData();
+      formData.append('file', {
+        uri: asset.uri,
+        name: asset.fileName || 'ticket.jpg',
+        type: asset.mimeType || 'image/jpeg',
+      } as any);
+
+      const res = await apiClient.post('/transactions/scan-receipt', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 30000,
+      });
+
+      const data = res.data;
+      setType('EXPENSE');
+      if (data?.amount && Number(data.amount) > 0) {
+        setAmount(formatNumberToAmountInput(Number(data.amount)));
+      }
+      if (data?.description || data?.merchant) {
+        setDescription(data.description || data.merchant);
+      }
+      if (data?.date) {
+        const parsedDate = new Date(data.date);
+        if (!isNaN(parsedDate.getTime())) {
+          setSelectedDate(parsedDate);
+        }
+      }
+      if (data?.suggestedCategoryId) {
+        setSelectedCategoryId(data.suggestedCategoryId);
+      }
+      if (data?.currency && data.currency !== 'ARS') {
+        const matchingOpt = visibleRateOptions.find(
+          (o) => o.currency === data.currency,
+        );
+        if (matchingOpt) {
+          handleSelectRateOption(matchingOpt.code);
+        }
+      } else {
+        setRateOption('ARS');
+      }
+      if (Array.isArray(data?.items) && data.items.length > 0) {
+        setItems(mapApiItemsToDraft(data.items));
+      }
+
+      setOcrNotice(
+        data?.isFallback
+          ? 'Borrador generado en modo desarrollo OCR. Revisá los datos antes de guardar.'
+          : 'Datos extraídos del ticket. Revisá y confirmá antes de guardar.',
+      );
+      toast('Ticket escaneado correctamente');
+      void refreshStatus();
+    } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        openPaywall(limitFeature);
+        return;
+      }
+      const msg =
+        e.response?.data?.message || 'No se pudo escanear el ticket.';
+      await showAlert({
+        title: 'Error al escanear',
+        message: Array.isArray(msg) ? msg[0] : msg,
+      });
+    } finally {
+      setScanningReceipt(false);
+    }
+  };
 
   const formattedDate = selectedDate.toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' });
   const formattedTime = selectedDate.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -243,6 +376,30 @@ export const AddTransactionScreen: React.FC = () => {
           ? (parsedAmount / parsedExchangeRate).toFixed(2)
           : parsedAmount.toFixed(2);
 
+    const serializedItems = serializeDraftItems(items);
+    if (items.length > 0 && serializedItems.length !== items.length) {
+      await showAlert({
+        title: 'Ítems incompletos',
+        message: 'Completá nombre y precio unitario mayor a cero en todos los ítems o eliminá los vacíos.',
+      });
+      return;
+    }
+
+    const expectedItemsTotal =
+      rateOption === 'ARS'
+        ? finalArsAmount
+        : Number(finalForeignAmount ?? finalArsAmount);
+    if (serializedItems.length > 0) {
+      const itemsSum = calculateItemsSum(items);
+      if (Math.abs(itemsSum - expectedItemsTotal) > 0.05) {
+        await showAlert({
+          title: 'Total de ítems distinto',
+          message: `La suma del desglose (${formatNumberToAmountInput(itemsSum)}) no coincide con el monto del gasto (${formatNumberToAmountInput(expectedItemsTotal)}). Tocá "Usar total" en el desglose o ajustá los montos.`,
+        });
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       const payload = {
@@ -255,6 +412,9 @@ export const AddTransactionScreen: React.FC = () => {
         categoryId: selectedCategoryId,
         description: description.trim() ? description.trim() : isEditing ? null : undefined,
         date: selectedDate.toISOString(),
+        ...(serializedItems.length > 0 || isEditing
+          ? { items: serializedItems }
+          : {}),
       };
 
       if (isEditing) {
@@ -321,6 +481,110 @@ export const AddTransactionScreen: React.FC = () => {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+
+        {/* Escaneo de ticket OCR (Cámara o Galería) */}
+        {!isEditing && (
+          <View style={{ ...cardStyle, padding: 16 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <ScanLine size={17} color={colors.brand} />
+                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.textPrimary }}>
+                  Escanear ticket (OCR)
+                </Text>
+              </View>
+              <View
+                style={{
+                  backgroundColor: isPro ? '#ECFDF5' : colors.brandLight,
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 8,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 10,
+                    color: isPro ? '#059669' : colors.brand,
+                  }}
+                >
+                  {isPro
+                    ? 'Ilimitado Pro'
+                    : `${remainingScans ?? 0} de ${limits.scansMax ?? 3} este mes`}
+                </Text>
+              </View>
+            </View>
+
+            {scanningReceipt ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 10 }}>
+                <Spinner size={18} color={colors.brand} />
+                <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 13, color: colors.textSecondary }}>
+                  Leyendo comprobante...
+                </Text>
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
+                  testID="scan-receipt-camera-button"
+                  onPress={() => handleScanReceipt('camera')}
+                  activeOpacity={0.8}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    backgroundColor: colors.brandLight,
+                    borderWidth: 1,
+                    borderColor: `${colors.brand}35`,
+                    borderRadius: 12,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <Camera size={15} color={colors.brand} />
+                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.brand }}>
+                    Cámara
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  testID="scan-receipt-gallery-button"
+                  onPress={() => handleScanReceipt('gallery')}
+                  activeOpacity={0.8}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    backgroundColor: colors.bgInput,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 12,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <ImageIcon size={15} color={colors.textSecondary} />
+                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.textPrimary }}>
+                    Galería
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {ocrNotice && (
+              <Text
+                style={{
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 11,
+                  color: colors.brand,
+                  marginTop: 10,
+                }}
+              >
+                {ocrNotice}
+              </Text>
+            )}
+          </View>
+        )}
 
         {/* Type Selector */}
         <View style={{ marginHorizontal: 20, marginBottom: 16, flexDirection: 'row', backgroundColor: colors.bgCard, padding: 6, borderRadius: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 }}>
@@ -715,6 +979,27 @@ export const AddTransactionScreen: React.FC = () => {
             />
           )}
         </View>
+
+        {/* Desglose de elementos */}
+        {type === 'EXPENSE' && (
+          <ExpenseItemsEditor
+            items={items}
+            onChange={setItems}
+            currencySymbol={
+              rateOption === 'ARS' ? '$' : activeRateMeta.symbol
+            }
+            expenseTotal={
+              rateOption === 'ARS'
+                ? convertedArsAmount
+                : convertedForeignAmount
+            }
+            onSyncTotal={(itemsSum) => {
+              setInputInArs(false);
+              setAmount(formatNumberToAmountInput(itemsSum));
+            }}
+            containerStyle={{ ...cardStyle, padding: 18 }}
+          />
+        )}
 
         {/* Notes */}
         <View style={{ ...cardStyle, padding: 18 }}>

@@ -9,6 +9,7 @@ import { SplitModule } from './split/split.module';
 import { MailModule } from './mail/mail.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { BillingModule } from './billing/billing.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { BillingModule } from './billing/billing.module';
     MailModule,
     NotificationsModule,
     BillingModule,
+    IntegrationsModule,
   ],
   providers: [
     {

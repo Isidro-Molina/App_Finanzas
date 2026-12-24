@@ -1,4 +1,5 @@
 import {
+  ArrayMaxSize,
   IsArray,
   IsDateString,
   IsIn,
@@ -12,6 +13,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsPositiveDecimal } from 'src/common/validators/is-positive-decimal.decorator';
+import { ExpenseItemDto } from 'src/common/dto/expense-item.dto';
 import {
   SUPPORTED_CURRENCIES,
   SUPPORTED_RATE_TYPES,
@@ -65,8 +67,8 @@ export class AddExpenseDto {
 
   /**
    * splits: define cuánto le toca a cada miembro.
-   * - Si se manda → división personalizada.
-   * - Si NO se manda → el servicio divide en partes iguales entre todos los miembros.
+   * - Si se manda -> división personalizada.
+   * - Si NO se manda -> el servicio divide en partes iguales entre todos los miembros.
    * La suma de splits debe ser igual al amount total (validado en el servicio).
    */
   @IsOptional()
@@ -74,4 +76,16 @@ export class AddExpenseDto {
   @ValidateNested({ each: true })
   @Type(() => SplitItemDto)
   splits?: SplitItemDto[];
+
+  /**
+   * items: desglose opcional de elementos individuales que componen el gasto grupal.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100, {
+    message: 'Un gasto grupal puede tener hasta 100 ítems desglosados',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => ExpenseItemDto)
+  items?: ExpenseItemDto[];
 }

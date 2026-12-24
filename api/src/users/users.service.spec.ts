@@ -281,6 +281,7 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
           planTier: 'FREE',
           proExpiresAt: null,
           revenueCatAppUserId: null,
+          shortcutTokenHash: null,
           isDeleted: true,
         },
       });

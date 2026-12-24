@@ -23,6 +23,8 @@ import {
   Landmark,
   Coins,
   Crown,
+  Upload,
+  Zap,
 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { HelpCenterModal, TermsPrivacyModal } from '../../components/settings/SupportSheets';
@@ -295,6 +297,32 @@ export const SettingsScreen = () => {
           <SectionTitle label="Categorías y Datos" />
           <View style={cardStyle}>
             <Row icon={Tag} label="Gestionar categorías" onPress={() => navigation.navigate('ManageCategories')} />
+            <Row
+              icon={Upload}
+              label="Importar resumen (PDF / CSV)"
+              right={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {!isPro && (
+                    <View style={{ backgroundColor: colors.brandLight, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                      <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: colors.brand }}>Pro</Text>
+                    </View>
+                  )}
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </View>
+              }
+              onPress={() => {
+                if (!isPro) {
+                  openPaywall('pdf_import');
+                } else {
+                  navigation.navigate('ImportStatements');
+                }
+              }}
+            />
+            <Row
+              icon={Zap}
+              label="Atajos de iOS (Shortcuts)"
+              onPress={() => navigation.navigate('ShortcutsSettings')}
+            />
             <Row
               icon={BarChart2}
               label="Exportar datos (CSV)"

@@ -690,6 +690,7 @@ export class UsersService {
             planTier: 'FREE',
             proExpiresAt: null,
             revenueCatAppUserId: null,
+            shortcutTokenHash: null,
             isDeleted: true,
           },
         });

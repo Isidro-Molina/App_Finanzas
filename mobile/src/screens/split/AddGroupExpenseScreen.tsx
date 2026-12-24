@@ -19,6 +19,12 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { formatCurrency } from '../../utils/currency';
 import { Spinner } from '../../components/Spinner';
+import {
+  DraftExpenseItem,
+  ExpenseItemsEditor,
+  calculateItemsSum,
+  serializeDraftItems,
+} from '../../components/ExpenseItemsEditor';
 import { awaitGroupDetailRefresh } from '../../utils/syncEvents';
 import { getCategoryColor } from '../../utils/categoryColors';
 import {
@@ -91,6 +97,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
 
   const [splitEqual, setSplitEqual] = useState(true);
   const [participants, setParticipants] = useState<ParticipantSplit[]>([]);
+  const [items, setItems] = useState<DraftExpenseItem[]>([]);
 
   const formattedDate = selectedDate.toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' });
   const formattedTime = selectedDate.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -236,6 +243,28 @@ export const AddGroupExpenseScreen: React.FC = () => {
       return;
     }
 
+    const serializedItems = serializeDraftItems(items);
+    if (items.length > 0 && serializedItems.length !== items.length) {
+      await showAlert({
+        title: 'Ítems incompletos',
+        message: 'Completá nombre y precio unitario mayor a cero en todos los ítems o eliminá los vacíos.',
+      });
+      return;
+    }
+
+    const expectedItemsTotal =
+      rateOption === 'ARS' ? totalParsed : convertedForeignAmount;
+    if (serializedItems.length > 0) {
+      const itemsSum = calculateItemsSum(items);
+      if (Math.abs(itemsSum - expectedItemsTotal) > 0.05) {
+        await showAlert({
+          title: 'Total de ítems distinto',
+          message: `La suma del desglose (${formatNumberToAmountInput(itemsSum)}) no coincide con el monto del gasto (${formatNumberToAmountInput(expectedItemsTotal)}). Tocá "Usar total" en el desglose o ajustá los montos.`,
+        });
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       const includedList = participants.filter((p) => p.included);
@@ -253,6 +282,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
         date: selectedDate.toISOString(),
         categoryId: selectedCategoryId || undefined,
         splits,
+        ...(serializedItems.length > 0 ? { items: serializedItems } : {}),
       });
       await awaitGroupDetailRefresh(groupId);
       navigation.goBack();
@@ -622,6 +652,21 @@ export const AddGroupExpenseScreen: React.FC = () => {
             />
           )}
         </View>
+
+        {/* Desglose de elementos */}
+        <ExpenseItemsEditor
+          items={items}
+          onChange={setItems}
+          currencySymbol={rateOption === 'ARS' ? '$' : activeRateMeta.symbol}
+          expenseTotal={
+            rateOption === 'ARS' ? totalParsed : convertedForeignAmount
+          }
+          onSyncTotal={(itemsSum) => {
+            setInputInArs(false);
+            setAmount(formatNumberToAmountInput(itemsSum));
+          }}
+          containerStyle={cardStyle}
+        />
 
         {/* Participants */}
         <View style={cardStyle}>

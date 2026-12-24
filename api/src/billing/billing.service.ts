@@ -332,6 +332,32 @@ export class BillingService {
     };
   }
 
+  async assertCanImportStatements(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<void> {
+    if (await this.isUserPro(userId, now)) return;
+
+    throw new ForbiddenException({
+      code: PLAN_LIMIT_CODES.PDF_IMPORT,
+      message:
+        'El importador de resúmenes bancarios PDF y CSV está disponible en Plan Pro y Plan Viaje.',
+    });
+  }
+
+  async assertCanUseProShortcuts(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<void> {
+    if (await this.isUserPro(userId, now)) return;
+
+    throw new ForbiddenException({
+      code: PLAN_LIMIT_CODES.SHORTCUTS_PRO,
+      message:
+        'Las automatizaciones de Apple Pay y mails bancarios están disponibles en Plan Pro y Plan Viaje. El atajo manual es siempre gratis.',
+    });
+  }
+
   // ─── Webhook de RevenueCat ──────────────────────────────────────────────────
 
   private verifyWebhookAuthorization(authorizationHeader?: string): boolean {

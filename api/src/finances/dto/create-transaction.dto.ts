@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
   IsEnum,
   IsIn,
@@ -8,9 +10,12 @@ import {
   IsUUID,
   MaxLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { TransactionType } from '@prisma/client';
 import { IsPositiveDecimal } from 'src/common/validators/is-positive-decimal.decorator';
+import { ExpenseItemDto } from 'src/common/dto/expense-item.dto';
 import {
   SUPPORTED_CURRENCIES,
   SUPPORTED_RATE_TYPES,
@@ -57,4 +62,13 @@ export class CreateTransactionDto {
   @IsOptional()
   @IsDateString({}, { message: 'La fecha debe ser un string ISO 8601 válido' })
   date?: string; // Si no se manda, usa now() por defecto
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100, {
+    message: 'Un gasto puede tener hasta 100 ítems desglosados',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => ExpenseItemDto)
+  items?: ExpenseItemDto[];
 }

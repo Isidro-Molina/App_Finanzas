@@ -26,6 +26,8 @@ import { ChangePasswordScreen } from '../screens/settings/ChangePasswordScreen';
 import { DeleteAccountScreen } from '../screens/settings/DeleteAccountScreen';
 import { PaymentSettingsScreen } from '../screens/settings/PaymentSettingsScreen';
 import { VisibleCurrenciesScreen } from '../screens/settings/VisibleCurrenciesScreen';
+import { ShortcutsSettingsScreen } from '../screens/settings/ShortcutsSettingsScreen';
+import { ImportStatementsScreen } from '../screens/finances/ImportStatementsScreen';
 import { OnboardingScreen } from '../screens/onboarding/OnboardingScreen';
 import { SettleDebtScreen } from '../screens/split/SettleDebtScreen';
 
@@ -238,6 +240,16 @@ export const RootNavigator = () => {
             <RootStack.Screen
               name="VisibleCurrencies"
               component={VisibleCurrenciesScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="ShortcutsSettings"
+              component={ShortcutsSettingsScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="ImportStatements"
+              component={ImportStatementsScreen}
               options={{ animation: 'slide_from_bottom' }}
             />
             <RootStack.Screen

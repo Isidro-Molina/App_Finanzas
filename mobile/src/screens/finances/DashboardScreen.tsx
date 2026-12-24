@@ -16,7 +16,8 @@ import { SpendingChart } from '../../components/SpendingChart';
 import { BudgetsSection, BudgetItem } from '../../components/BudgetsSection';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../context/ThemeContext';
-import { Info, X, ChevronLeft, ChevronRight, ChevronDown, AlertCircle, RefreshCw, Search } from 'lucide-react-native';
+import { useSubscription } from '../../context/SubscriptionContext';
+import { Info, X, ChevronLeft, ChevronRight, ChevronDown, AlertCircle, RefreshCw, Search, Upload, ScanLine, List } from 'lucide-react-native';
 import { formatCurrency, formatAmount } from '../../utils/currency';
 import { getRateMeta, formatForeignAmount } from '../../utils/exchangeRates';
 import { getCategoryColor } from '../../utils/categoryColors';
@@ -42,6 +43,14 @@ interface SummaryData {
   }>;
 }
 
+interface TransactionItemRow {
+  id: string;
+  name: string;
+  quantity: string | number;
+  unitPrice: string | number;
+  total: string | number;
+}
+
 interface Transaction {
   id: string;
   amount: string;
@@ -56,6 +65,7 @@ interface Transaction {
     name: string;
     icon: string | null; // used to store color hex
   };
+  items?: TransactionItemRow[];
 }
 
 interface Budget {
@@ -85,6 +95,7 @@ const Skeleton = ({ width, height, borderRadius, marginBottom = 0, style = {} }:
 export const DashboardScreen = () => {
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
+  const { isPro, openPaywall } = useSubscription();
 
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -246,11 +257,66 @@ export const DashboardScreen = () => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />
         }
       >
-        {/* Top bar — month navigation only, no avatar */}
+        {/* Top bar — month navigation + quick actions */}
         <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16 }}>
-          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 22, color: colors.textPrimary, marginBottom: 8 }}>
-            Mis Finanzas
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 22, color: colors.textPrimary }}>
+              Mis Finanzas
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  if (!isPro) {
+                    openPaywall('pdf_import');
+                  } else {
+                    navigation.navigate('ImportStatements');
+                  }
+                }}
+                activeOpacity={0.8}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgCard,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <Upload size={14} color={colors.brand} />
+                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textPrimary }}>
+                  Importar
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() =>
+                  navigation.navigate('AddTransaction', {
+                    initialMonth: currentMonth,
+                    initialYear: currentYear,
+                  })
+                }
+                activeOpacity={0.8}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  borderRadius: 10,
+                  backgroundColor: colors.brandLight,
+                  borderWidth: 1,
+                  borderColor: `${colors.brand}30`,
+                }}
+              >
+                <ScanLine size={14} color={colors.brand} />
+                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.brand }}>
+                  Ticket
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
           {/* Month navigator */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <TouchableOpacity onPress={goToPrevMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -487,6 +553,7 @@ export const DashboardScreen = () => {
               const isIncome = tx.type === 'INCOME';
               const catColor = getCategoryColor(tx.category?.icon, tx.category?.name);
               const hasDescription = Boolean(tx.description && tx.description.trim());
+              const itemsCount = tx.items?.length ?? 0;
               const isForeign = Boolean(tx.currency && tx.currency !== 'ARS' && tx.originalAmount);
               const rateMeta = isForeign ? getRateMeta(tx.rateType, tx.currency) : null;
 
@@ -539,7 +606,18 @@ export const DashboardScreen = () => {
                           </Text>
                         </View>
                       )}
-                      {hasDescription && (
+                      {itemsCount > 0 && (
+                        <TouchableOpacity
+                          onPress={() => setTooltipTx(tx)}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.bgSubtle, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}
+                        >
+                          <List size={10} color={colors.textSecondary} />
+                          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: colors.textSecondary }}>
+                            {itemsCount} {itemsCount === 1 ? 'ítem' : 'ítems'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      {(hasDescription || itemsCount > 0) && (
                         <TouchableOpacity onPress={() => setTooltipTx(tx)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                           <Info size={14} color={colors.textMuted} />
                         </TouchableOpacity>
@@ -628,9 +706,30 @@ export const DashboardScreen = () => {
                 <X size={20} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
-            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: colors.textSecondary, lineHeight: 20 }}>
-              {tooltipTx?.description}
-            </Text>
+            {tooltipTx?.description ? (
+              <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: colors.textSecondary, lineHeight: 20 }}>
+                {tooltipTx.description}
+              </Text>
+            ) : null}
+            {tooltipTx?.items && tooltipTx.items.length > 0 && (
+              <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.borderSubtle, gap: 6 }}>
+                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  Desglose ({tooltipTx.items.length})
+                </Text>
+                {tooltipTx.items.map((it) => (
+                  <View key={it.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: colors.textPrimary, flex: 1 }} numberOfLines={1}>
+                      {Number(it.quantity) !== 1 ? `${Number(it.quantity)}x ` : ''}{it.name}
+                    </Text>
+                    <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: colors.textSecondary }}>
+                      {tooltipTx.currency && tooltipTx.currency !== 'ARS'
+                        ? formatForeignAmount(it.total, tooltipTx.currency)
+                        : formatCurrency(it.total)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
             <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted, marginTop: 12 }}>
               {tooltipTx ? new Date(tooltipTx.date).toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' }) : ''}
             </Text>
