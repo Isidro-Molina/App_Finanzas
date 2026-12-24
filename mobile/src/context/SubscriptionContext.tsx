@@ -413,23 +413,24 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const rcConfiguredRef = useRef(false);
   const currentOfferingRef = useRef<any>(null);
   const lastRefreshAtRef = useRef(0);
+  const backendStatusRef = useRef<{ isPro: boolean; expiresAt: string | null }>({
+    isPro: false,
+    expiresAt: null,
+  });
+  const lastAutoSyncKeyRef = useRef<string | null>(null);
 
   const isPro = backendIsPro || sdkIsPro;
   const planTier: PlanTier = isPro ? 'PRO' : 'FREE';
   const expiresAt = backendExpiresAt || sdkExpiresAt;
 
-  const applySdkCustomerInfo = useCallback((customerInfo: any) => {
-    const parsed = extractSdkEntitlement(customerInfo);
-    setSdkIsPro(parsed.isPro);
-    setSdkExpiresAt(parsed.expiresAt);
-    setActiveProductId(parsed.activeProductId);
-    return parsed.isPro;
-  }, []);
-
   const applyStatusResponse = useCallback((data: any) => {
     if (!data) return;
-    setBackendIsPro(Boolean(data.isPro));
-    setBackendExpiresAt(typeof data.expiresAt === 'string' ? data.expiresAt : null);
+    const nextIsPro = Boolean(data.isPro);
+    const nextExpiresAt =
+      typeof data.expiresAt === 'string' ? data.expiresAt : null;
+    backendStatusRef.current = { isPro: nextIsPro, expiresAt: nextExpiresAt };
+    setBackendIsPro(nextIsPro);
+    setBackendExpiresAt(nextExpiresAt);
     if (data.limits) {
       setLimits({
         groupsUsed: Number(data.limits.groupsUsed ?? 0),
@@ -446,6 +447,56 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
+  const syncWithBackend = useCallback(
+    async (revenueCatAppUserId?: string) => {
+      const res = await apiClient.post('/billing/sync', {
+        ...(revenueCatAppUserId ? { revenueCatAppUserId } : {}),
+      });
+      applyStatusResponse(res.data);
+      return Boolean(res.data?.isPro);
+    },
+    [applyStatusResponse],
+  );
+
+  const applySdkCustomerInfo = useCallback(
+    (customerInfo: any, autoReconcile = true) => {
+      const parsed = extractSdkEntitlement(customerInfo);
+      setSdkIsPro(parsed.isPro);
+      setSdkExpiresAt(parsed.expiresAt);
+      setActiveProductId(parsed.activeProductId);
+
+      if (autoReconcile && user && token && parsed.isPro) {
+        const backend = backendStatusRef.current;
+        const sdkExpMs = parsed.expiresAt
+          ? new Date(parsed.expiresAt).getTime()
+          : null;
+        const backendExpMs = backend.expiresAt
+          ? new Date(backend.expiresAt).getTime()
+          : null;
+        const needsSync =
+          !backend.isPro ||
+          (sdkExpMs !== null &&
+            backendExpMs !== null &&
+            sdkExpMs > backendExpMs + 60_000);
+
+        if (needsSync) {
+          const syncKey = `${user.id}|${parsed.expiresAt ?? 'lifetime'}`;
+          if (lastAutoSyncKeyRef.current !== syncKey) {
+            lastAutoSyncKeyRef.current = syncKey;
+            const rcUserId = customerInfo?.originalAppUserId || user.id;
+            void syncWithBackend(rcUserId).catch(() => {
+              // Permitir reintento futuro si fallo por red
+              lastAutoSyncKeyRef.current = null;
+            });
+          }
+        }
+      }
+
+      return parsed.isPro;
+    },
+    [user, token, syncWithBackend],
+  );
+
   const refreshStatus = useCallback(async () => {
     if (!token || !user) return;
     lastRefreshAtRef.current = Date.now();
@@ -459,7 +510,12 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         if (typeof Purchases?.getCustomerInfo === 'function') {
           try {
             const info = await Purchases.getCustomerInfo();
-            applySdkCustomerInfo(info);
+            const sdkActive = applySdkCustomerInfo(info, false);
+            if (sdkActive && !Boolean(res.data?.isPro)) {
+              await syncWithBackend(info?.originalAppUserId || user.id).catch(
+                () => {},
+              );
+            }
           } catch {
             // Ignorar error transitorio del SDK si backend respondio
           }
@@ -497,6 +553,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const initBilling = async () => {
       if (!user || !token) {
+        backendStatusRef.current = { isPro: false, expiresAt: null };
+        lastAutoSyncKeyRef.current = null;
         setBackendIsPro(false);
         setBackendExpiresAt(null);
         setSdkIsPro(false);
@@ -637,17 +695,6 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     setPaywallVisible(false);
   }, []);
 
-  const syncWithBackend = useCallback(
-    async (revenueCatAppUserId?: string) => {
-      const res = await apiClient.post('/billing/sync', {
-        ...(revenueCatAppUserId ? { revenueCatAppUserId } : {}),
-      });
-      applyStatusResponse(res.data);
-      return Boolean(res.data?.isPro);
-    },
-    [applyStatusResponse],
-  );
-
   const purchasePackage = useCallback(
     async (packageId: string): Promise<boolean> => {
       setPaywallFeedback(null);
@@ -667,7 +714,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       setPurchasing(true);
       try {
         const result = await Purchases.purchasePackage(selected.rcPackage);
-        const sdkActiveNow = applySdkCustomerInfo(result?.customerInfo);
+        const sdkActiveNow = applySdkCustomerInfo(result?.customerInfo, false);
         const rcUserId = result?.customerInfo?.originalAppUserId || user?.id;
 
         let backendActiveNow = false;
@@ -716,7 +763,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (sdkConfigured && Purchases?.restorePurchases) {
         const customerInfo = await Purchases.restorePurchases();
-        sdkActiveNow = applySdkCustomerInfo(customerInfo);
+        sdkActiveNow = applySdkCustomerInfo(customerInfo, false);
         rcUserId = customerInfo?.originalAppUserId || user?.id;
       }
 

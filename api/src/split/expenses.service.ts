@@ -8,6 +8,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
 import { BudgetsService } from 'src/finances/budgets.service';
 import { BillingService } from 'src/billing/billing.service';
+import { normalizeAndValidateExpenseItems } from 'src/common/dto/expense-item.dto';
 import type { CurrencyCode } from 'src/users/user-preferences.constants';
 import { AddExpenseDto } from './dto/add-expense.dto';
 
@@ -38,6 +39,7 @@ export class ExpensesService {
           },
         },
         splits: { include: { user: { select: { id: true, name: true } } } },
+        items: { orderBy: { position: 'asc' } },
       },
       orderBy: { date: 'desc' },
     });
@@ -160,6 +162,15 @@ export class ExpensesService {
         ? parseFloat(dto.exchangeRate)
         : null;
 
+    const expectedItemsTotal =
+      isForeignCurrency && dto.originalAmount
+        ? parseFloat(dto.originalAmount)
+        : totalAmount;
+    const normalizedItems = normalizeAndValidateExpenseItems(
+      dto.items,
+      expectedItemsTotal,
+    );
+
     const expenseDate = dto.date ? new Date(dto.date) : new Date();
     let createdPayerPersonalTx = false;
 
@@ -192,10 +203,14 @@ export class ExpensesService {
                   : null,
             })),
           },
+          ...(normalizedItems.length > 0
+            ? { items: { create: normalizedItems } }
+            : {}),
         },
         include: {
           paidBy: { select: { id: true, name: true } },
           splits: { include: { user: { select: { id: true, name: true } } } },
+          items: { orderBy: { position: 'asc' } },
         },
       });
 

@@ -10,7 +10,6 @@ import {
   Lock,
   Mail,
   Bell,
-  Fingerprint,
   Moon,
   Tag,
   BarChart2,
@@ -23,10 +22,11 @@ import {
   Landmark,
   Coins,
   Crown,
+  Upload,
+  Zap,
 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { HelpCenterModal, TermsPrivacyModal } from '../../components/settings/SupportSheets';
-import { ExportCsvModal } from '../../components/settings/ExportCsvModal';
 import { RateAppModal } from '../../components/settings/RateAppModal';
 
 const Toggle = ({ on, onToggle }: { on: boolean; onToggle: () => void }) => (
@@ -60,46 +60,15 @@ const Toggle = ({ on, onToggle }: { on: boolean; onToggle: () => void }) => (
 );
 
 export const SettingsScreen = () => {
-  const { user, logout, biometricEnabled, enableBiometric, disableBiometric, isBiometricAvailable } = useAuth();
+  const { user, logout } = useAuth();
   const { colors, isDark, toggleTheme } = useTheme();
-  const { showAlert, toast } = useDialog();
+  const { toast } = useDialog();
   const { notificationsEnabled, toggleNotifications } = useNotificationPrefs();
   const { isPro, openPaywall } = useSubscription();
   const navigation = useNavigation<any>();
   const [helpVisible, setHelpVisible] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
-  const [exportVisible, setExportVisible] = useState(false);
   const [rateVisible, setRateVisible] = useState(false);
-
-  const handleToggleBiometric = async () => {
-    if (biometricEnabled) {
-      await disableBiometric();
-      await showAlert({
-        title: 'Biometría desactivada',
-        message: 'El acceso biométrico fue desactivado.',
-        icon: <Fingerprint size={22} color={colors.brand} />,
-      });
-    } else {
-      const available = await isBiometricAvailable();
-      if (!available) {
-        await showAlert({
-          title: 'No disponible',
-          message: 'Tu dispositivo no soporta o no tiene configurada la autenticación biométrica (Face ID / Huella).',
-          icon: <Fingerprint size={22} color={colors.brand} />,
-        });
-        return;
-      }
-      const success = await enableBiometric();
-      if (success) {
-        await showAlert({
-          title: 'Acceso biométrico activo',
-          message: 'El inicio de sesión biométrico fue activado correctamente.',
-          icon: <Fingerprint size={22} color="#059669" />,
-          iconBgColor: '#ECFDF5',
-        });
-      }
-    }
-  };
 
   const handleToggleNotifications = async () => {
     const next = await toggleNotifications();
@@ -116,7 +85,7 @@ export const SettingsScreen = () => {
   };
 
   const handleExportCsv = () => {
-    setExportVisible(true);
+    navigation.navigate('ExportData');
   };
 
   const handleHelpCenter = () => {
@@ -285,7 +254,6 @@ export const SettingsScreen = () => {
               onPress={() => navigation.navigate('VisibleCurrencies')}
             />
             <Row icon={Bell} label="Notificaciones" right={<Toggle on={notificationsEnabled} onToggle={handleToggleNotifications} />} />
-            <Row icon={Fingerprint} label="Face ID / Huella" right={<Toggle on={biometricEnabled} onToggle={handleToggleBiometric} />} />
             <Row icon={Moon} label="Modo oscuro" border={false} right={<Toggle on={isDark} onToggle={toggleTheme} />} />
           </View>
         </View>
@@ -296,8 +264,34 @@ export const SettingsScreen = () => {
           <View style={cardStyle}>
             <Row icon={Tag} label="Gestionar categorías" onPress={() => navigation.navigate('ManageCategories')} />
             <Row
+              icon={Upload}
+              label="Importar resumen"
+              right={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {!isPro && (
+                    <View style={{ backgroundColor: colors.brandLight, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                      <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: colors.brand }}>Pro</Text>
+                    </View>
+                  )}
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </View>
+              }
+              onPress={() => {
+                if (!isPro) {
+                  openPaywall('pdf_import');
+                } else {
+                  navigation.navigate('ImportStatements');
+                }
+              }}
+            />
+            <Row
+              icon={Zap}
+              label="Atajos de iOS"
+              onPress={() => navigation.navigate('ShortcutsSettings')}
+            />
+            <Row
               icon={BarChart2}
-              label="Exportar datos (CSV)"
+              label="Exportar datos"
               border={false}
               onPress={handleExportCsv}
             />
@@ -345,7 +339,6 @@ export const SettingsScreen = () => {
 
       <HelpCenterModal visible={helpVisible} onClose={() => setHelpVisible(false)} />
       <TermsPrivacyModal visible={termsVisible} onClose={() => setTermsVisible(false)} />
-      <ExportCsvModal visible={exportVisible} onClose={() => setExportVisible(false)} />
       <RateAppModal visible={rateVisible} onClose={() => setRateVisible(false)} />
     </View>
   );

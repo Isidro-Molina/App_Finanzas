@@ -5,7 +5,6 @@ import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Fingerprint } from 'lucide-react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 import apiClient from '../../api/client';
@@ -20,7 +19,7 @@ const GOOGLE_ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_I
 const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '';
 
 export const LoginScreen = () => {
-  const { login, register, loginWithToken, biometricEnabled, loginWithBiometric, isBiometricAvailable } = useAuth();
+  const { login, register, loginWithToken } = useAuth();
   const { colors } = useTheme();
   const navigation = useNavigation<any>();
 
@@ -30,9 +29,7 @@ export const LoginScreen = () => {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [bioLoading, setBioLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [showBioButton, setShowBioButton] = useState(false);
 
   const redirectUri = AuthSession.makeRedirectUri();
 
@@ -49,24 +46,11 @@ export const LoginScreen = () => {
   });
 
   useEffect(() => {
-    checkBioAvailability();
-  }, [biometricEnabled]);
-
-  useEffect(() => {
     if (response?.type === 'success') {
       const { id_token } = response.params;
       if (id_token) handleGoogleToken(id_token);
     }
   }, [response]);
-
-  async function checkBioAvailability() {
-    if (!biometricEnabled) {
-      setShowBioButton(false);
-      return;
-    }
-    const available = await isBiometricAvailable();
-    setShowBioButton(available && biometricEnabled);
-  }
 
   const handleGoogleToken = async (idToken: string) => {
     setGoogleLoading(true);
@@ -101,18 +85,6 @@ export const LoginScreen = () => {
       setErrorMsg(Array.isArray(msg) ? msg[0] : msg);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleBiometricLogin = async () => {
-    setBioLoading(true);
-    try {
-      const success = await loginWithBiometric();
-      if (!success) setErrorMsg('Autenticación biométrica fallida. Usá tu contraseña.');
-    } catch {
-      setErrorMsg('Error en autenticación biométrica.');
-    } finally {
-      setBioLoading(false);
     }
   };
 
@@ -212,20 +184,6 @@ export const LoginScreen = () => {
           <TouchableOpacity onPress={handleSubmit} disabled={loading} activeOpacity={0.8} style={{ marginTop: 8, backgroundColor: colors.brand, borderRadius: 14, paddingVertical: 17, alignItems: 'center', justifyContent: 'center', shadowColor: colors.brand, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 16, elevation: 4 }}>
             {loading ? <Spinner size={18} color="#fff" /> : <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 16, color: '#fff' }}>{isRegisterMode ? 'Crear Cuenta' : 'Iniciar Sesión'}</Text>}
           </TouchableOpacity>
-
-          {/* Biometric */}
-          {!isRegisterMode && showBioButton && (
-            <TouchableOpacity onPress={handleBiometricLogin} disabled={bioLoading} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.brandLight, borderWidth: 1.5, borderColor: colors.brand, borderRadius: 14, paddingVertical: 14 }}>
-              {bioLoading ? (
-                <Spinner size={18} color={colors.brand} />
-              ) : (
-                <>
-                  <Fingerprint size={20} color={colors.brand} />
-                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 15, color: colors.brand }}>Entrar con Face ID / Huella</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          )}
 
           {/* Mode switch */}
           <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 8 }}>

@@ -177,6 +177,117 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
         }),
       );
     });
+
+    it('debe crear una transacción con desglose de ítems cuando la suma coincide con el total', async () => {
+      mockPrisma.category.findFirst.mockResolvedValue({
+        id: 'cat-1',
+        name: 'Comida',
+        type: 'EXPENSE',
+        isDeleted: false,
+      });
+      mockPrisma.transaction.create.mockResolvedValue({
+        id: 'tx-items-1',
+        amount: '1500.00',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        items: [
+          {
+            id: 'it-1',
+            name: 'Café',
+            quantity: '2.00',
+            unitPrice: '500.00',
+            total: '1000.00',
+            position: 0,
+          },
+          {
+            id: 'it-2',
+            name: 'Medialunas',
+            quantity: '1.00',
+            unitPrice: '500.00',
+            total: '500.00',
+            position: 1,
+          },
+        ],
+      });
+
+      const res = await service.create('user-1', {
+        amount: '1500.00',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        items: [
+          { name: 'Café', quantity: 2, unitPrice: '500.00' },
+          { name: 'Medialunas', quantity: 1, unitPrice: '500.00' },
+        ],
+      });
+
+      expect(res.items).toHaveLength(2);
+      expect(mockPrisma.transaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            items: {
+              create: [
+                {
+                  name: 'Café',
+                  quantity: '2.00',
+                  unitPrice: '500.00',
+                  total: '1000.00',
+                  position: 0,
+                },
+                {
+                  name: 'Medialunas',
+                  quantity: '1.00',
+                  unitPrice: '500.00',
+                  total: '500.00',
+                  position: 1,
+                },
+              ],
+            },
+          }),
+        }),
+      );
+    });
+
+    it('debe permitir desglose parcial de ítems y rechazar ítems con nombre vacío', async () => {
+      mockPrisma.category.findFirst.mockResolvedValue({
+        id: 'cat-1',
+        name: 'Comida',
+        type: 'EXPENSE',
+        isDeleted: false,
+      });
+      mockPrisma.transaction.create.mockResolvedValue({
+        id: 'tx-partial',
+        amount: '2000.00',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        items: [
+          {
+            id: 'it-1',
+            name: 'Café',
+            quantity: '1.00',
+            unitPrice: '500.00',
+            total: '500.00',
+            position: 0,
+          },
+        ],
+      });
+
+      const partial = await service.create('user-1', {
+        amount: '2000.00',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        items: [{ name: 'Café', quantity: 1, unitPrice: '500.00' }],
+      });
+      expect(partial.items).toHaveLength(1);
+
+      await expect(
+        service.create('user-1', {
+          amount: '2000.00',
+          type: 'EXPENSE',
+          categoryId: 'cat-1',
+          items: [{ name: '   ', quantity: 1, unitPrice: '500.00' }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('getSummary - Cálculo de balances y categorías', () => {

@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { BillingService } from 'src/billing/billing.service';
+import { normalizeAndValidateExpenseItems } from 'src/common/dto/expense-item.dto';
 import { BudgetsService } from './budgets.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
@@ -72,6 +73,7 @@ export class TransactionsService {
       where,
       include: {
         category: { select: { id: true, name: true, icon: true, type: true } },
+        items: { orderBy: { position: 'asc' } },
       },
       orderBy: { date: 'desc' },
     });
@@ -154,31 +156,36 @@ export class TransactionsService {
       dto.currency,
     );
 
+    const isForeign = Boolean(dto.currency && dto.currency !== 'ARS');
+    const expectedItemsTotal =
+      isForeign && dto.originalAmount
+        ? parseFloat(dto.originalAmount)
+        : parseFloat(dto.amount);
+    const normalizedItems = normalizeAndValidateExpenseItems(
+      dto.items,
+      expectedItemsTotal,
+    );
+
     const txDate = dto.date ? new Date(dto.date) : new Date();
     const created = await this.prisma.transaction.create({
       data: {
         userId,
         amount: dto.amount,
         currency: dto.currency || 'ARS',
-        originalAmount:
-          dto.currency && dto.currency !== 'ARS'
-            ? (dto.originalAmount ?? null)
-            : null,
-        exchangeRate:
-          dto.currency && dto.currency !== 'ARS'
-            ? (dto.exchangeRate ?? null)
-            : null,
-        rateType:
-          dto.currency && dto.currency !== 'ARS'
-            ? (dto.rateType ?? null)
-            : null,
+        originalAmount: isForeign ? (dto.originalAmount ?? null) : null,
+        exchangeRate: isForeign ? (dto.exchangeRate ?? null) : null,
+        rateType: isForeign ? (dto.rateType ?? null) : null,
         type: dto.type,
         categoryId: dto.categoryId,
         description: dto.description,
         date: txDate,
+        ...(normalizedItems.length > 0
+          ? { items: { create: normalizedItems } }
+          : {}),
       },
       include: {
         category: { select: { id: true, name: true, icon: true, type: true } },
+        items: { orderBy: { position: 'asc' } },
       },
     });
 
@@ -228,6 +235,26 @@ export class TransactionsService {
       }
     }
 
+    let normalizedItems: ReturnType<
+      typeof normalizeAndValidateExpenseItems
+    > | null = null;
+    if (dto.items !== undefined) {
+      const effectiveCurrency = dto.currency ?? existing.currency ?? 'ARS';
+      const effectiveOriginal =
+        dto.originalAmount !== undefined
+          ? dto.originalAmount
+          : existing.originalAmount;
+      const effectiveAmount = dto.amount ?? existing.amount;
+      const expectedItemsTotal =
+        effectiveCurrency !== 'ARS' && effectiveOriginal
+          ? parseFloat(String(effectiveOriginal))
+          : parseFloat(String(effectiveAmount));
+      normalizedItems = normalizeAndValidateExpenseItems(
+        dto.items,
+        expectedItemsTotal,
+      );
+    }
+
     const updated = await this.prisma.transaction.update({
       where: { id },
       data: {
@@ -244,9 +271,20 @@ export class TransactionsService {
         ...(dto.categoryId && { categoryId: dto.categoryId }),
         ...(dto.description !== undefined && { description: dto.description }),
         ...(dto.date && { date: new Date(dto.date) }),
+        ...(normalizedItems !== null
+          ? {
+              items: {
+                deleteMany: {},
+                ...(normalizedItems.length > 0
+                  ? { create: normalizedItems }
+                  : {}),
+              },
+            }
+          : {}),
       },
       include: {
         category: { select: { id: true, name: true, icon: true, type: true } },
+        items: { orderBy: { position: 'asc' } },
       },
     });
 

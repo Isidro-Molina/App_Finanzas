@@ -205,6 +205,108 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
         }),
       );
     });
+
+    it('debe persistir el desglose de ítems en un gasto grupal y rechazar si no coincide el total', async () => {
+      mockPrisma.group.findUnique.mockResolvedValue({
+        id: 'group-1',
+        name: 'Asado',
+        members: [
+          { userId: 'user-1', status: 'ACTIVE' },
+          { userId: 'user-2', status: 'ACTIVE' },
+        ],
+      });
+      mockPrisma.category.findFirst.mockResolvedValue({
+        id: 'cat-otros',
+        name: 'Otros',
+        userId: null,
+        type: 'EXPENSE',
+        isDeleted: false,
+      });
+      mockPrisma.groupExpense.create.mockResolvedValue({
+        id: 'exp-items-1',
+        groupId: 'group-1',
+        paidById: 'user-1',
+        description: 'Asado completo',
+        amount: '30000.00',
+        splits: [
+          {
+            id: 's1',
+            userId: 'user-1',
+            amountOwed: '15000.00',
+            isPaid: true,
+            user: { id: 'user-1', name: 'Isidro' },
+          },
+          {
+            id: 's2',
+            userId: 'user-2',
+            amountOwed: '15000.00',
+            isPaid: false,
+            user: { id: 'user-2', name: 'Mateo' },
+          },
+        ],
+        items: [
+          {
+            id: 'gi-1',
+            name: 'Carne',
+            quantity: '1.00',
+            unitPrice: '22000.00',
+            total: '22000.00',
+            position: 0,
+          },
+          {
+            id: 'gi-2',
+            name: 'Carbón y bebidas',
+            quantity: '1.00',
+            unitPrice: '8000.00',
+            total: '8000.00',
+            position: 1,
+          },
+        ],
+      });
+      mockPrisma.transaction.create.mockResolvedValue({ id: 'tx-p1' });
+
+      await service.addExpense('user-1', 'group-1', {
+        description: 'Asado completo',
+        amount: '30000.00',
+        items: [
+          { name: 'Carne', quantity: 1, unitPrice: '22000.00' },
+          { name: 'Carbón y bebidas', quantity: 1, unitPrice: '8000.00' },
+        ],
+      });
+
+      expect(mockPrisma.groupExpense.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            items: {
+              create: [
+                {
+                  name: 'Carne',
+                  quantity: '1.00',
+                  unitPrice: '22000.00',
+                  total: '22000.00',
+                  position: 0,
+                },
+                {
+                  name: 'Carbón y bebidas',
+                  quantity: '1.00',
+                  unitPrice: '8000.00',
+                  total: '8000.00',
+                  position: 1,
+                },
+              ],
+            },
+          }),
+        }),
+      );
+
+      await expect(
+        service.addExpense('user-1', 'group-1', {
+          description: 'Asado con ítem vacío',
+          amount: '30000.00',
+          items: [{ name: '   ', quantity: 1, unitPrice: '10000.00' }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('remove', () => {

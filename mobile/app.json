@@ -45,12 +45,6 @@
       "expo-web-browser",
       "expo-sharing",
       [
-        "expo-local-authentication",
-        {
-          "faceIDPermission": "Permitir que Finova use Face ID para iniciar sesión de forma rápida y segura."
-        }
-      ],
-      [
         "expo-image-picker",
         {
           "photosPermission": "Permitir que Finova acceda a tus fotos para personalizar el ícono de tus grupos y escanear recibos desde la galería."

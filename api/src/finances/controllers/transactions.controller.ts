@@ -9,18 +9,38 @@ import {
   Query,
   UseGuards,
   Request,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { TransactionsService } from '../transactions.service';
+import {
+  ImportService,
+  MAX_IMPORT_FILE_BYTES,
+  type UploadedImportFile,
+} from '../import.service';
+import {
+  MAX_RECEIPT_IMAGE_BYTES,
+  ReceiptOcrService,
+  type UploadedReceiptFile,
+} from '../receipt-ocr.service';
 import { CreateTransactionDto } from '../dto/create-transaction.dto';
 import { UpdateTransactionDto } from '../dto/update-transaction.dto';
 import { TransactionQueryDto } from '../dto/transaction-query.dto';
 import { ExportCsvQueryDto } from '../dto/export-csv-query.dto';
+import { ConfirmImportDto } from '../dto/import-transactions.dto';
+import { ScanReceiptDto } from '../dto/scan-receipt.dto';
 
 @UseGuards(JwtAuthGuard)
 @Controller('transactions')
 export class TransactionsController {
-  constructor(private readonly transactionsService: TransactionsService) {}
+  constructor(
+    private readonly transactionsService: TransactionsService,
+    private readonly importService: ImportService,
+    private readonly receiptOcrService: ReceiptOcrService,
+  ) {}
 
   /**
    * GET /api/v1/transactions
@@ -38,8 +58,8 @@ export class TransactionsController {
   /**
    * GET /api/v1/transactions/summary?month=7&year=2026
    * Devuelve: { totalIncome, totalExpense, balance, byCategory[] }
-   * ⚠️ Esta ruta debe ir ANTES de :id para que NestJS no interprete
-   *    "summary" como un UUID de transacción.
+   * Esta ruta debe ir ANTES de :id para que NestJS no interprete
+   * "summary" como un UUID de transacción.
    */
   @Get('summary')
   getSummary(
@@ -64,6 +84,59 @@ export class TransactionsController {
     @Query() query: ExportCsvQueryDto,
   ) {
     return this.transactionsService.exportCsv(req.user.userId, query);
+  }
+
+  /**
+   * POST /api/v1/transactions/import/preview
+   * Recibe un PDF o CSV bancario (máximo 5 MB) y devuelve movimientos previsualizados con duplicados y categoría sugerida.
+   */
+  @Post('import/preview')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_IMPORT_FILE_BYTES },
+    }),
+  )
+  previewImport(
+    @Request() req: { user: { userId: string } },
+    @UploadedFile() file?: UploadedImportFile,
+  ) {
+    return this.importService.preview(req.user.userId, file);
+  }
+
+  /**
+   * POST /api/v1/transactions/import/confirm
+   * Confirma e inserta atómicamente los movimientos seleccionados del importador.
+   */
+  @Post('import/confirm')
+  confirmImport(
+    @Request() req: { user: { userId: string } },
+    @Body() dto: ConfirmImportDto,
+  ) {
+    return this.importService.confirm(req.user.userId, dto);
+  }
+
+  /**
+   * POST /api/v1/transactions/scan-receipt
+   * Recibe una foto de ticket (máximo 3 MB), controla cupo mensual (3/mes Gratis, ilimitado Pro) y devuelve borrador OCR.
+   */
+  @Post('scan-receipt')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_RECEIPT_IMAGE_BYTES },
+    }),
+  )
+  scanReceipt(
+    @Request() req: { user: { userId: string } },
+    @UploadedFile() file?: UploadedReceiptFile,
+    @Body() body?: ScanReceiptDto,
+  ) {
+    return this.receiptOcrService.scanReceipt(
+      req.user.userId,
+      file,
+      body?.hintText,
+    );
   }
 
   /** POST /api/v1/transactions */

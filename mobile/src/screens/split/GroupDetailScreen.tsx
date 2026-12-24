@@ -36,6 +36,7 @@ import {
   Clock,
   Eye,
   Wallet,
+  List,
 } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -77,6 +78,14 @@ interface SplitItem {
   user: { id: string; name: string; email?: string };
 }
 
+interface GroupExpenseItemRow {
+  id: string;
+  name: string;
+  quantity: string | number;
+  unitPrice: string | number;
+  total: string | number;
+}
+
 interface Expense {
   id: string;
   description: string;
@@ -95,6 +104,7 @@ interface Expense {
     paymentMethods?: PaymentMethod[];
   };
   splits?: SplitItem[];
+  items?: GroupExpenseItemRow[];
 }
 
 interface DebtTransaction {
@@ -719,18 +729,28 @@ export const GroupDetailScreen = () => {
                       </View>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>
-                        {isMe ? (
-                          <Text style={{ fontFamily: 'Inter_700Bold', color: colors.brand }}>Pagaste vos</Text>
-                        ) : (
-                          <>
-                            Pagó{' '}
-                            <Text style={{ fontFamily: 'Inter_600SemiBold', color: colors.textSecondary }}>{exp.paidBy.name}</Text>
-                          </>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                        <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>
+                          {isMe ? (
+                            <Text style={{ fontFamily: 'Inter_700Bold', color: colors.brand }}>Pagaste vos</Text>
+                          ) : (
+                            <>
+                              Pagó{' '}
+                              <Text style={{ fontFamily: 'Inter_600SemiBold', color: colors.textSecondary }}>{exp.paidBy.name}</Text>
+                            </>
+                          )}
+                          {' · '}
+                          {new Date(exp.date).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' })}
+                        </Text>
+                        {exp.items && exp.items.length > 0 && (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.bgSubtle, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                            <List size={10} color={colors.textSecondary} />
+                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: colors.textSecondary }}>
+                              {exp.items.length}
+                            </Text>
+                          </View>
                         )}
-                        {' · '}
-                        {new Date(exp.date).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' })}
-                      </Text>
+                      </View>
                       <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 11, color: colors.brand }}>
                         Ver detalle →
                       </Text>
@@ -1040,6 +1060,38 @@ export const GroupDetailScreen = () => {
                     </View>
                   ) : null}
                 </View>
+
+                {/* Desglose de elementos del gasto grupal */}
+                {selectedExpense.items && selectedExpense.items.length > 0 && (
+                  <View
+                    style={{
+                      backgroundColor: colors.bgInput,
+                      borderRadius: 14,
+                      padding: 12,
+                      marginBottom: 14,
+                      gap: 6,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                      <List size={13} color={colors.brand} />
+                      <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.textSecondary }}>
+                        Desglose de ítems ({selectedExpense.items.length})
+                      </Text>
+                    </View>
+                    {selectedExpense.items.map((it) => (
+                      <View key={it.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textPrimary, flex: 1 }} numberOfLines={1}>
+                          {Number(it.quantity) !== 1 ? `${Number(it.quantity)}x ` : ''}{it.name}
+                        </Text>
+                        <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.textSecondary }}>
+                          {selectedExpense.currency && selectedExpense.currency !== 'ARS'
+                            ? formatForeignAmount(it.total, selectedExpense.currency)
+                            : formatCurrency(it.total)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
 
                 <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: colors.textSecondary, marginBottom: 10 }}>
                   División entre participantes ({selectedExpense.splits?.length || 0})
