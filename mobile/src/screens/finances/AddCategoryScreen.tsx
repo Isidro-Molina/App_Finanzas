@@ -12,15 +12,18 @@ import { ArrowLeft } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
+import { useSubscription } from '../../context/SubscriptionContext';
 import { Spinner } from '../../components/Spinner';
 import { ColorPicker } from '../../components/ColorPicker';
 import { CATEGORY_PRESET_COLORS } from '../../utils/categoryColors';
+import { extractPlanLimitFeature } from '../../utils/billingErrors';
 
 export const AddCategoryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
   const { showAlert } = useDialog();
   const { refreshCategories } = useCategories();
+  const { openPaywall, refreshStatus } = useSubscription();
 
   const [name, setName] = useState('');
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
@@ -41,8 +44,14 @@ export const AddCategoryScreen: React.FC = () => {
         icon: selectedColor, // guardamos el color hex en el campo icon
       });
       await refreshCategories();
+      void refreshStatus();
       navigation.goBack();
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        openPaywall(limitFeature);
+        return;
+      }
       const msg = e.response?.data?.message || 'Error al guardar la categoría';
       await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {

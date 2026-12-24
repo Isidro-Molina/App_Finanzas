@@ -8,6 +8,7 @@ import { CategoriesService } from './categories.service';
 describe('CategoriesService - Integridad de tipos, permisos y visibilidad', () => {
   let service: CategoriesService;
   let mockPrisma: any;
+  let mockBilling: any;
 
   beforeEach(() => {
     mockPrisma = {
@@ -31,7 +32,10 @@ describe('CategoriesService - Integridad de tipos, permisos y visibilidad', () =
         count: jest.fn().mockResolvedValue(0),
       },
     };
-    service = new CategoriesService(mockPrisma);
+    mockBilling = {
+      assertCanCreateCategory: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new CategoriesService(mockPrisma, mockBilling);
   });
 
   it('debe impedir cambiar el tipo de una categoría si ya tiene transacciones asociadas', async () => {
@@ -129,5 +133,18 @@ describe('CategoriesService - Integridad de tipos, permisos y visibilidad', () =
     await expect(
       service.setVisibility('user-1', 'cat-other', true),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('create debe propagar 403 ForbiddenException al superar el limite de 3 categorias propias', async () => {
+    mockBilling.assertCanCreateCategory.mockRejectedValueOnce(
+      new ForbiddenException({
+        code: 'PLAN_LIMIT_CATEGORIES',
+        message: 'Límite alcanzado',
+      }),
+    );
+
+    await expect(
+      service.create('user-free', { name: 'Cuarta', type: 'EXPENSE' }),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

@@ -37,4 +37,12 @@ describe('exchangeRates utils', () => {
     const opts = getVisibleRateOptions(['ARS', 'USD'], 'AR', 'BRL');
     expect(opts.some((o) => o.code === 'BRL')).toBe(true);
   });
+
+  it('incluye principales monedas mundiales como GBP y JPY y resuelve su metadata', () => {
+    expect(getRateMeta('GBP', 'GBP').label).toBe('Libra Esterlina');
+    expect(getRateMeta(null, 'JPY').code).toBe('JPY');
+    expect(getRateMeta(null, 'CHF').code).toBe('CHF');
+    const opts = getVisibleRateOptions(['ARS', 'GBP', 'JPY'], 'AR');
+    expect(opts.map((o) => o.code)).toEqual(['ARS', 'GBP', 'JPY']);
+  });
 });

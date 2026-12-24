@@ -8,13 +8,15 @@ import {
   TextInput,
   ScrollView,
 } from 'react-native';
-import { Plus, Trash2, X } from 'lucide-react-native';
+import { Plus, Trash2, X, Lock } from 'lucide-react-native';
 import apiClient from '../api/client';
 import { useTheme } from '../context/ThemeContext';
 import { useDialog } from '../context/DialogContext';
 import { useCategories } from '../context/CategoriesContext';
+import { useSubscription } from '../context/SubscriptionContext';
 import { formatCurrency } from '../utils/currency';
 import { formatAmountInput, parseAmountInput } from '../utils/amountInput';
+import { extractPlanLimitFeature } from '../utils/billingErrors';
 import { Spinner } from './Spinner';
 
 export interface BudgetItem {
@@ -44,6 +46,7 @@ export const BudgetsSection: React.FC<Props> = ({ budgets, month, year, onChange
   const { colors, isDark } = useTheme();
   const { showAlert, showConfirm } = useDialog();
   const { categories: allCategories, refreshCategories } = useCategories();
+  const { isPro, limits, openPaywall, refreshStatus } = useSubscription();
 
   const [isOpen, setIsOpen] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -52,8 +55,14 @@ export const BudgetsSection: React.FC<Props> = ({ budgets, month, year, onChange
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const categories = allCategories.filter((c) => c.type === 'EXPENSE' && !c.isHidden);
+  const atBudgetLimit =
+    !isPro && limits.budgetsMax !== null && budgets.length >= limits.budgetsMax;
 
   const openModal = () => {
+    if (atBudgetLimit) {
+      openPaywall('budgets');
+      return;
+    }
     setCategoryId(null);
     setAmount('');
     setIsOpen(true);
@@ -76,8 +85,15 @@ export const BudgetsSection: React.FC<Props> = ({ budgets, month, year, onChange
     try {
       await apiClient.post('/budgets', { categoryId, amount: value.toFixed(2), month, year });
       await Promise.resolve(onChanged());
+      void refreshStatus();
       setIsOpen(false);
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        setIsOpen(false);
+        openPaywall(limitFeature);
+        return;
+      }
       const msg = e.response?.data?.message || 'No se pudo guardar el presupuesto';
       await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
@@ -98,6 +114,7 @@ export const BudgetsSection: React.FC<Props> = ({ budgets, month, year, onChange
     try {
       await apiClient.delete(`/budgets/${b.id}`);
       await Promise.resolve(onChanged());
+      void refreshStatus();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'No se pudo eliminar el presupuesto';
       await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
@@ -116,7 +133,7 @@ export const BudgetsSection: React.FC<Props> = ({ budgets, month, year, onChange
           onPress={openModal}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.brandLight }}
         >
-          <Plus size={14} color={colors.brand} />
+          {atBudgetLimit ? <Lock size={13} color={colors.brand} /> : <Plus size={14} color={colors.brand} />}
           <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.brand }}>Definir límite</Text>
         </TouchableOpacity>
       </View>

@@ -64,12 +64,31 @@ describe('ExchangeRatesService - Cotizaciones (Dólar Tarjeta, Blue, MEP, Oficia
             venta: 215,
             fechaActualizacion: '2026-11-07T14:00:00Z',
           }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            result: 'success',
+            rates: {
+              GBP: 0.78,
+              JPY: 150,
+              CHF: 0.88,
+              CAD: 1.4,
+              AUD: 1.54,
+              CLP: 950,
+              UYU: 42,
+              MXN: 20,
+              COP: 4200,
+              PEN: 3.7,
+            },
+          }),
       });
 
     const result = await service.getRates();
 
     expect(result.source).toBe('live');
-    expect(result.rates).toHaveLength(6);
+    expect(result.rates).toHaveLength(16);
     expect(result.rates.find((r) => r.rateType === 'TARJETA')?.sell).toBe(1450);
     expect(result.rates.find((r) => r.rateType === 'BLUE')?.sell).toBe(1220);
     expect(result.rates.find((r) => r.rateType === 'EUR')?.currency).toBe(
@@ -79,6 +98,12 @@ describe('ExchangeRatesService - Cotizaciones (Dólar Tarjeta, Blue, MEP, Oficia
       'BRL',
     );
     expect(result.rates.find((r) => r.rateType === 'BRL')?.sell).toBe(215);
+    expect(result.rates.find((r) => r.rateType === 'GBP')?.currency).toBe(
+      'GBP',
+    );
+    expect(result.rates.find((r) => r.rateType === 'JPY')?.currency).toBe(
+      'JPY',
+    );
   });
 
   it('debe retornar cotizaciones de respaldo si la API externa falla', async () => {
@@ -89,5 +114,7 @@ describe('ExchangeRatesService - Cotizaciones (Dólar Tarjeta, Blue, MEP, Oficia
     expect(result.source).toBe('fallback');
     expect(result.rates.some((r) => r.rateType === 'TARJETA')).toBe(true);
     expect(result.rates.some((r) => r.rateType === 'BRL')).toBe(true);
+    expect(result.rates.some((r) => r.rateType === 'GBP')).toBe(true);
+    expect(result.rates.some((r) => r.rateType === 'JPY')).toBe(true);
   });
 });

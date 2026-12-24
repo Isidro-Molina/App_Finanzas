@@ -1,4 +1,6 @@
-export type PaymentMethodCurrency = 'ALL' | 'ARS' | 'USD' | 'EUR' | 'BRL';
+import type { CurrencyCode } from './exchangeRates';
+
+export type PaymentMethodCurrency = 'ALL' | CurrencyCode;
 
 export interface PaymentMethod {
   id: string;

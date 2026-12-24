@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Post,
   Patch,
   Delete,
   Body,
@@ -14,6 +15,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
+import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { Throttle } from '@nestjs/throttler';
 
@@ -89,6 +91,19 @@ export class UsersController {
     @Body() dto: ChangePasswordDto,
   ) {
     return this.usersService.changePassword(req.user.userId, dto);
+  }
+
+  /**
+   * POST /api/v1/users/me/feedback
+   * Guarda sugerencias del usuario desde el Sentiment Gate y notifica a soporte.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('me/feedback')
+  submitFeedback(
+    @Request() req: { user: { userId: string } },
+    @Body() dto: CreateFeedbackDto,
+  ) {
+    return this.usersService.submitFeedback(req.user.userId, dto);
   }
 
   /**

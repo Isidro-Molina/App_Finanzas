@@ -50,12 +50,25 @@ jest.mock('expo-local-authentication', () => ({
   authenticateAsync: jest.fn().mockResolvedValue({ success: true }),
 }));
 
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { extra: {} } },
+}));
+
+jest.mock('../../../context/SubscriptionContext', () => ({
+  useSubscription: () => ({
+    isPro: false,
+  }),
+}));
+
 jest.mock('lucide-react-native', () => ({
   ArrowLeft: () => null,
   AlertTriangle: () => null,
   ShieldAlert: () => null,
   Trash2: () => null,
   Lock: () => null,
+  CreditCard: () => null,
+  ExternalLink: () => null,
 }));
 
 jest.mock('../../../components/Spinner', () => ({
@@ -82,6 +95,8 @@ describe('DeleteAccountScreen', () => {
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('ELIMINAR')).toBeTruthy();
+      expect(screen.getByTestId('delete-account-subscription-notice')).toBeTruthy();
+      expect(screen.getByTestId('manage-subscriptions-button')).toBeTruthy();
     });
 
     const deleteBtn = screen.getByText('Eliminar cuenta permanentemente');

@@ -9,14 +9,19 @@ import {
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { BillingService } from 'src/billing/billing.service';
+import { MailService } from 'src/mail/mail.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import {
+  PAYMENT_METHOD_CURRENCIES,
   PaymentMethodDto,
+  PaymentMethodCurrency,
   StoredPaymentMethod,
 } from './dto/payment-method.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
+import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import {
   CurrencyCode,
   FREE_MAX_VISIBLE_CURRENCIES,
@@ -35,6 +40,8 @@ export const SAFE_USER_SELECT = {
   paymentBank: true,
   paymentMethods: true,
   visibleCurrencies: true,
+  planTier: true,
+  proExpiresAt: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -58,11 +65,11 @@ export function parseStoredPaymentMethods(
         bank: typeof item.bank === 'string' ? item.bank.trim() : '',
         alias: typeof item.alias === 'string' ? item.alias.trim() : '',
         currency:
-          item.currency === 'ARS' ||
-          item.currency === 'USD' ||
-          item.currency === 'EUR' ||
-          item.currency === 'BRL'
-            ? item.currency
+          typeof item.currency === 'string' &&
+          (PAYMENT_METHOD_CURRENCIES as readonly string[]).includes(
+            item.currency,
+          )
+            ? (item.currency as PaymentMethodCurrency)
             : 'ALL',
         isDefault: Boolean(item.isDefault),
       }))
@@ -86,7 +93,11 @@ export function parseStoredPaymentMethods(
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private billingService: BillingService,
+    private mailService: MailService,
+  ) {}
 
   /**
    * Busca el perfil público de un usuario.
@@ -186,6 +197,8 @@ export class UsersService {
         user.visibleCurrencies.length > 0
           ? user.visibleCurrencies
           : ['ARS', 'USD', 'EUR'],
+      planTier: user.planTier ?? 'FREE',
+      proExpiresAt: user.proExpiresAt ?? null,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
@@ -270,9 +283,14 @@ export class UsersService {
       }
     }
 
+    const isPro =
+      dto.visibleCurrencies !== undefined
+        ? await this.billingService.isUserPro(id)
+        : false;
+
     const visibleCurrencies =
       dto.visibleCurrencies !== undefined
-        ? this.normalizeVisibleCurrencies(dto.visibleCurrencies, false)
+        ? this.normalizeVisibleCurrencies(dto.visibleCurrencies, isPro)
         : undefined;
 
     let nextPaymentMethods: StoredPaymentMethod[] | undefined;
@@ -342,8 +360,12 @@ export class UsersService {
   async completeOnboarding(id: string, dto: CompleteOnboardingDto) {
     await this.findById(id);
 
+    const isPro = dto.visibleCurrencies
+      ? await this.billingService.isUserPro(id)
+      : false;
+
     const visibleCurrencies = dto.visibleCurrencies
-      ? this.normalizeVisibleCurrencies(dto.visibleCurrencies, false)
+      ? this.normalizeVisibleCurrencies(dto.visibleCurrencies, isPro)
       : getDefaultCurrenciesForRegion(dto.regionCode);
 
     const initialMethods: StoredPaymentMethod[] =
@@ -371,6 +393,39 @@ export class UsersService {
       },
       select: SAFE_USER_SELECT,
     });
+  }
+
+  /**
+   * Registra feedback de mejora del usuario desde el Sentiment Gate y notifica a soporte.
+   */
+  async submitFeedback(userId: string, dto: CreateFeedbackDto) {
+    const user = await this.findById(userId);
+
+    const created = await this.prisma.appFeedback.create({
+      data: {
+        userId,
+        message: dto.message,
+        platform: dto.platform ?? null,
+      },
+      select: {
+        id: true,
+        message: true,
+        platform: true,
+        createdAt: true,
+      },
+    });
+
+    void this.mailService.sendAppFeedback({
+      userEmail: user.email,
+      userName: user.name,
+      message: dto.message,
+      platform: dto.platform ?? null,
+    });
+
+    return {
+      ...created,
+      status: 'received',
+    };
   }
 
   /**
@@ -527,10 +582,12 @@ export class UsersService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      // 2. Notificaciones y tokens
+      // 2. Notificaciones, tokens, logros, uso de escaneos y feedback
       await tx.notification.deleteMany({ where: { userId: id } });
       await tx.passwordResetToken.deleteMany({ where: { userId: id } });
       await tx.userAchievement.deleteMany({ where: { userId: id } });
+      await tx.receiptScanUsage.deleteMany({ where: { userId: id } });
+      await tx.appFeedback.deleteMany({ where: { userId: id } });
 
       // 3. Finanzas personales: desvincular splits de transacciones personales, borrar presupuestos, transacciones y categorías propias
       await tx.expenseSplit.updateMany({
@@ -621,7 +678,7 @@ export class UsersService {
         ]);
 
       if (paidExpensesCount > 0 || splitsCount > 0 || createdGroupsCount > 0) {
-        // Anonimizar credenciales y liberar email preservando el registro histórico en los grupos
+        // Anonimizar credenciales y campos personales liberando email y preservando historial grupal
         await tx.user.update({
           where: { id },
           data: {
@@ -630,6 +687,9 @@ export class UsersService {
             paymentAlias: null,
             paymentBank: null,
             paymentMethods: [],
+            planTier: 'FREE',
+            proExpiresAt: null,
+            revenueCatAppUserId: null,
             isDeleted: true,
           },
         });

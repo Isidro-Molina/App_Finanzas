@@ -13,8 +13,10 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
-import { Users, Plus, X } from 'lucide-react-native';
+import { useSubscription } from '../../context/SubscriptionContext';
+import { Users, Plus, X, Lock } from 'lucide-react-native';
 import { Spinner } from '../../components/Spinner';
+import { extractPlanLimitFeature } from '../../utils/billingErrors';
 
 interface Group {
   id: string;
@@ -83,6 +85,7 @@ export const GroupsScreen = () => {
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
+  const { isPro, limits, openPaywall, refreshStatus } = useSubscription();
 
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,6 +113,18 @@ export const GroupsScreen = () => {
     }, []),
   );
 
+  const activeGroupsCount = groups.filter((g) => !g.isSettled).length;
+  const atGroupLimit =
+    !isPro && limits.groupsMax !== null && activeGroupsCount >= limits.groupsMax;
+
+  const handleOpenCreateModal = () => {
+    if (atGroupLimit) {
+      openPaywall('groups');
+      return;
+    }
+    setIsCreateModalOpen(true);
+  };
+
   const handleCreateGroup = async () => {
     if (!newGroupName.trim()) {
       await showAlert({ title: 'Nombre requerido', message: 'Por favor ingresá un nombre para el grupo.' });
@@ -122,8 +137,15 @@ export const GroupsScreen = () => {
       setNewGroupName('');
       setIsCreateModalOpen(false);
       fetchGroups();
+      void refreshStatus();
       navigation.navigate('GroupDetail', { groupId: res.data.id });
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        setIsCreateModalOpen(false);
+        openPaywall(limitFeature);
+        return;
+      }
       const msg = e.response?.data?.message || 'Error al crear el grupo';
       await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {
@@ -166,7 +188,7 @@ export const GroupsScreen = () => {
             Grupos
           </Text>
           <TouchableOpacity
-            onPress={() => setIsCreateModalOpen(true)}
+            onPress={handleOpenCreateModal}
             style={{
               width: 38,
               height: 38,
@@ -181,7 +203,7 @@ export const GroupsScreen = () => {
               elevation: 4,
             }}
           >
-            <Plus size={20} color="#fff" />
+            {atGroupLimit ? <Lock size={17} color="#fff" /> : <Plus size={20} color="#fff" />}
           </TouchableOpacity>
         </View>
 
@@ -203,7 +225,9 @@ export const GroupsScreen = () => {
                 Grupos activos
               </Text>
               <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 20, color: colors.brand }}>
-                {groups.length}
+                {!isPro && limits.groupsMax !== null
+                  ? `${activeGroupsCount} / ${limits.groupsMax}`
+                  : activeGroupsCount}
               </Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>

@@ -9,6 +9,7 @@ import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { DialogProvider } from './src/context/DialogContext';
 import { CategoriesProvider } from './src/context/CategoriesContext';
 import { NotificationPrefsProvider } from './src/context/NotificationPrefsContext';
+import { SubscriptionProvider } from './src/context/SubscriptionContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
 import {
@@ -32,10 +33,12 @@ function AppInner() {
         <NotificationPrefsProvider>
           <CategoriesProvider>
             <DialogProvider>
-              <NavigationContainer>
-                <StatusBar style={isDark ? 'light' : 'dark'} />
-                <RootNavigator />
-              </NavigationContainer>
+              <SubscriptionProvider>
+                <NavigationContainer>
+                  <StatusBar style={isDark ? 'light' : 'dark'} />
+                  <RootNavigator />
+                </NavigationContainer>
+              </SubscriptionProvider>
             </DialogProvider>
           </CategoriesProvider>
         </NotificationPrefsProvider>

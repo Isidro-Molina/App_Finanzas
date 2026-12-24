@@ -1,9 +1,30 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { CurrencyCode } from 'src/users/user-preferences.constants';
+
+export type LiveRateType =
+  | 'TARJETA'
+  | 'BLUE'
+  | 'MEP'
+  | 'OFICIAL'
+  | 'EUR'
+  | 'BRL'
+  | 'GBP'
+  | 'JPY'
+  | 'CHF'
+  | 'CAD'
+  | 'AUD'
+  | 'CLP'
+  | 'UYU'
+  | 'MXN'
+  | 'COP'
+  | 'PEN';
+
+export type ForeignCurrencyCode = Exclude<CurrencyCode, 'ARS'>;
 
 export interface ExchangeRateItem {
-  rateType: 'TARJETA' | 'BLUE' | 'MEP' | 'OFICIAL' | 'EUR' | 'BRL';
+  rateType: LiveRateType;
   label: string;
-  currency: 'USD' | 'EUR' | 'BRL';
+  currency: ForeignCurrencyCode;
   buy: number;
   sell: number;
   updatedAt: string;
@@ -17,6 +38,29 @@ interface DolarApiQuote {
   venta?: number;
   fechaActualizacion?: string;
 }
+
+interface OpenErApiResponse {
+  result?: string;
+  time_last_update_utc?: string;
+  rates?: Record<string, number>;
+}
+
+const WORLD_CURRENCY_SPECS: Array<{
+  code: Exclude<ForeignCurrencyCode, 'USD'>;
+  label: string;
+  fallbackSellArs: number;
+}> = [
+  { code: 'GBP', label: 'Libra Esterlina', fallbackSellArs: 1400 },
+  { code: 'JPY', label: 'Yen Japonés', fallbackSellArs: 7.2 },
+  { code: 'CHF', label: 'Franco Suizo', fallbackSellArs: 1240 },
+  { code: 'CAD', label: 'Dólar Canadiense', fallbackSellArs: 780 },
+  { code: 'AUD', label: 'Dólar Australiano', fallbackSellArs: 710 },
+  { code: 'CLP', label: 'Peso Chileno', fallbackSellArs: 1.15 },
+  { code: 'UYU', label: 'Peso Uruguayo', fallbackSellArs: 26 },
+  { code: 'MXN', label: 'Peso Mexicano', fallbackSellArs: 55 },
+  { code: 'COP', label: 'Peso Colombiano', fallbackSellArs: 0.26 },
+  { code: 'PEN', label: 'Sol Peruano', fallbackSellArs: 295 },
+];
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
 
@@ -39,7 +83,7 @@ export class ExchangeRatesService {
     const timeout = setTimeout(() => controller.abort(), 6000);
 
     try {
-      const [dolaresRes, euroRes, brlRes] = await Promise.all([
+      const [dolaresRes, euroRes, brlRes, worldRes] = await Promise.all([
         fetch('https://dolarapi.com/v1/dolares', {
           signal: controller.signal,
         }),
@@ -47,6 +91,9 @@ export class ExchangeRatesService {
           signal: controller.signal,
         }).catch(() => null),
         fetch('https://dolarapi.com/v1/cotizaciones/brl', {
+          signal: controller.signal,
+        }).catch(() => null),
+        fetch('https://open.er-api.com/v6/latest/USD', {
           signal: controller.signal,
         }).catch(() => null),
       ]);
@@ -62,6 +109,10 @@ export class ExchangeRatesService {
           : null;
       const brl =
         brlRes && brlRes.ok ? ((await brlRes.json()) as DolarApiQuote) : null;
+      const world =
+        worldRes && worldRes.ok
+          ? ((await worldRes.json()) as OpenErApiResponse)
+          : null;
 
       const findCasa = (casa: string) =>
         dolares.find((d) => d.casa?.toLowerCase() === casa.toLowerCase());
@@ -118,6 +169,14 @@ export class ExchangeRatesService {
         });
       }
 
+      const usdBaseSell = Number(
+        oficial?.venta || mep?.venta || blue?.venta || 1090,
+      );
+      const usdBaseBuy = Number(
+        oficial?.compra || mep?.compra || blue?.compra || usdBaseSell,
+      );
+      const worldRates = world?.rates ?? null;
+
       if (euro?.venta) {
         rates.push({
           rateType: 'EUR',
@@ -126,6 +185,15 @@ export class ExchangeRatesService {
           buy: Number(euro.compra || euro.venta),
           sell: Number(euro.venta),
           updatedAt: euro.fechaActualizacion || nowIso,
+        });
+      } else if (worldRates?.EUR && worldRates.EUR > 0) {
+        rates.push({
+          rateType: 'EUR',
+          label: 'Euro',
+          currency: 'EUR',
+          buy: +(usdBaseBuy / worldRates.EUR).toFixed(4),
+          sell: +(usdBaseSell / worldRates.EUR).toFixed(4),
+          updatedAt: nowIso,
         });
       }
 
@@ -138,6 +206,33 @@ export class ExchangeRatesService {
           sell: Number(brl.venta),
           updatedAt: brl.fechaActualizacion || nowIso,
         });
+      } else if (worldRates?.BRL && worldRates.BRL > 0) {
+        rates.push({
+          rateType: 'BRL',
+          label: 'Real Brasileño',
+          currency: 'BRL',
+          buy: +(usdBaseBuy / worldRates.BRL).toFixed(4),
+          sell: +(usdBaseSell / worldRates.BRL).toFixed(4),
+          updatedAt: nowIso,
+        });
+      }
+
+      if (worldRates) {
+        for (const spec of WORLD_CURRENCY_SPECS) {
+          const perUsd = worldRates[spec.code];
+          if (typeof perUsd === 'number' && perUsd > 0) {
+            const sell = +(usdBaseSell / perUsd).toFixed(4);
+            const buy = +(usdBaseBuy / perUsd).toFixed(4);
+            rates.push({
+              rateType: spec.code,
+              label: spec.label,
+              currency: spec.code,
+              buy,
+              sell,
+              updatedAt: nowIso,
+            });
+          }
+        }
       }
 
       if (rates.length > 0) {
@@ -214,6 +309,14 @@ export class ExchangeRatesService {
         sell: 215,
         updatedAt: nowIso,
       },
+      ...WORLD_CURRENCY_SPECS.map((spec) => ({
+        rateType: spec.code,
+        label: spec.label,
+        currency: spec.code,
+        buy: +(spec.fallbackSellArs * 0.97).toFixed(4),
+        sell: spec.fallbackSellArs,
+        updatedAt: nowIso,
+      })),
     ];
   }
 }

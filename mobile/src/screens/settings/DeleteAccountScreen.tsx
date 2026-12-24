@@ -7,15 +7,26 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Linking,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { ArrowLeft, AlertTriangle, ShieldAlert, Trash2, Lock } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  AlertTriangle,
+  ShieldAlert,
+  Trash2,
+  Lock,
+  CreditCard,
+  ExternalLink,
+} from 'lucide-react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { useSubscription } from '../../context/SubscriptionContext';
 import { Spinner } from '../../components/Spinner';
+import { getManageSubscriptionsUrl } from '../../utils/legalLinks';
 
 interface DeletionBlocker {
   groupId: string;
@@ -29,6 +40,7 @@ export const DeleteAccountScreen: React.FC = () => {
   const { logout, disableBiometric, biometricEnabled, isBiometricAvailable } = useAuth();
   const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
+  const { isPro } = useSubscription();
 
   const [checking, setChecking] = useState(true);
   const [canDelete, setCanDelete] = useState(false);
@@ -210,6 +222,72 @@ export const DeleteAccountScreen: React.FC = () => {
             <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 18, color: colors.textMuted, marginTop: 10 }}>
               El historial de gastos compartidos en grupos con otros miembros activos se conservará para no alterar sus cuentas.
             </Text>
+          </View>
+
+          {/* Aviso obligatorio sobre suscripciones activas en Apple App Store / Google Play */}
+          <View
+            testID="delete-account-subscription-notice"
+            style={{
+              backgroundColor: isDark ? '#1E293B' : '#FFFBEB',
+              borderRadius: 18,
+              padding: 16,
+              borderWidth: 1,
+              borderColor: isPro ? '#F59E0B' : colors.border,
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  backgroundColor: isDark ? '#78350F' : '#FEF3C7',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <CreditCard size={17} color="#D97706" />
+              </View>
+              <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.textPrimary, flex: 1 }}>
+                {isPro
+                  ? 'Tenés una suscripción o pase Pro activo'
+                  : 'Aviso sobre suscripciones activas'}
+              </Text>
+            </View>
+            <Text
+              style={{
+                fontFamily: 'Inter_400Regular',
+                fontSize: 12,
+                lineHeight: 18,
+                color: colors.textSecondary,
+              }}
+            >
+              Eliminar tu cuenta de Finova no cancela automáticamente una suscripción activa en Apple App Store o Google Play. Para evitar cobros futuros, cancelala primero desde los ajustes de suscripciones de tu dispositivo.
+            </Text>
+            <TouchableOpacity
+              testID="manage-subscriptions-button"
+              onPress={() => {
+                Linking.openURL(getManageSubscriptionsUrl(Platform.OS)).catch(() => {});
+              }}
+              activeOpacity={0.8}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                backgroundColor: colors.bgCard,
+                borderRadius: 12,
+                paddingVertical: 10,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+            >
+              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: colors.brand }}>
+                Gestionar suscripciones en {Platform.OS === 'android' ? 'Google Play' : 'iOS'}
+              </Text>
+              <ExternalLink size={14} color={colors.brand} />
+            </TouchableOpacity>
           </View>
 
           {/* Bloqueadores si existen */}

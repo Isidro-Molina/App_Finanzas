@@ -34,6 +34,8 @@ const mapSafeUser = (user: {
   paymentBank?: string | null;
   paymentMethods?: unknown;
   visibleCurrencies?: string[];
+  planTier?: string;
+  proExpiresAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }) => ({
@@ -53,6 +55,8 @@ const mapSafeUser = (user: {
     Array.isArray(user.visibleCurrencies) && user.visibleCurrencies.length > 0
       ? user.visibleCurrencies
       : ['ARS', 'USD', 'EUR'],
+  planTier: user.planTier ?? 'FREE',
+  proExpiresAt: user.proExpiresAt ?? null,
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
 });

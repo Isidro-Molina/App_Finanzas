@@ -12,6 +12,10 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsPositiveDecimal } from 'src/common/validators/is-positive-decimal.decorator';
+import {
+  SUPPORTED_CURRENCIES,
+  SUPPORTED_RATE_TYPES,
+} from 'src/users/user-preferences.constants';
 
 class SplitItemDto {
   @IsUUID()
@@ -33,7 +37,7 @@ export class AddExpenseDto {
   amount: string; // Monto total del gasto en ARS
 
   @IsOptional()
-  @IsIn(['ARS', 'USD', 'EUR', 'BRL'])
+  @IsIn(SUPPORTED_CURRENCIES)
   currency?: string;
 
   @IsOptional()
@@ -48,7 +52,7 @@ export class AddExpenseDto {
 
   @IsOptional()
   @ValidateIf((_, val) => val !== null && val !== undefined)
-  @IsIn(['TARJETA', 'BLUE', 'MEP', 'OFICIAL', 'EUR', 'BRL', 'CUSTOM'])
+  @IsIn(SUPPORTED_RATE_TYPES)
   rateType?: string | null;
 
   @IsOptional()

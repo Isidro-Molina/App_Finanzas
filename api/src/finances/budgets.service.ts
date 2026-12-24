@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
+import { BillingService } from 'src/billing/billing.service';
 import { CreateBudgetDto } from './dto/create-budget.dto';
 
 @Injectable()
@@ -16,6 +17,7 @@ export class BudgetsService {
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
+    private billingService: BillingService,
   ) {}
 
   /**
@@ -91,6 +93,13 @@ export class BudgetsService {
         'Los presupuestos solo pueden asignarse a categorías de tipo EXPENSE',
       );
     }
+
+    await this.billingService.assertCanUpsertBudget(
+      userId,
+      dto.categoryId,
+      dto.month,
+      dto.year,
+    );
 
     return this.prisma.budget.upsert({
       where: {

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useNotificationPrefs } from '../../context/NotificationPrefsContext';
+import { useSubscription } from '../../context/SubscriptionContext';
 import {
   User,
   Lock,
@@ -21,12 +22,12 @@ import {
   Trash2,
   Landmark,
   Coins,
+  Crown,
 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
-import * as StoreReview from 'expo-store-review';
-import Constants from 'expo-constants';
 import { HelpCenterModal, TermsPrivacyModal } from '../../components/settings/SupportSheets';
 import { ExportCsvModal } from '../../components/settings/ExportCsvModal';
+import { RateAppModal } from '../../components/settings/RateAppModal';
 
 const Toggle = ({ on, onToggle }: { on: boolean; onToggle: () => void }) => (
   <TouchableOpacity
@@ -63,10 +64,12 @@ export const SettingsScreen = () => {
   const { colors, isDark, toggleTheme } = useTheme();
   const { showAlert, toast } = useDialog();
   const { notificationsEnabled, toggleNotifications } = useNotificationPrefs();
+  const { isPro, openPaywall } = useSubscription();
   const navigation = useNavigation<any>();
   const [helpVisible, setHelpVisible] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
   const [exportVisible, setExportVisible] = useState(false);
+  const [rateVisible, setRateVisible] = useState(false);
 
   const handleToggleBiometric = async () => {
     if (biometricEnabled) {
@@ -120,30 +123,8 @@ export const SettingsScreen = () => {
     setHelpVisible(true);
   };
 
-  const handleRateApp = async () => {
-    try {
-      const canReview = await StoreReview.hasAction();
-      if (canReview) {
-        await StoreReview.requestReview();
-        return;
-      }
-    } catch {
-      // Fallback a link de App Store si esta disponible
-    }
-
-    const appStoreId = Constants.expoConfig?.extra?.appStoreId as string | undefined;
-    if (appStoreId) {
-      const url = `itms-apps://apps.apple.com/app/id${appStoreId}?action=write-review`;
-      await Linking.openURL(url).catch(() => {});
-      return;
-    }
-
-    await showAlert({
-      title: 'Calificar Finova',
-      message: '¡Gracias por usar Finova! La calificación directa en el App Store va a estar disponible después del lanzamiento.',
-      icon: <Star size={22} color="#F59E0B" />,
-      iconBgColor: '#FEF3C7',
-    });
+  const handleRateApp = () => {
+    setRateVisible(true);
   };
 
   const handleTerms = () => {
@@ -213,6 +194,42 @@ export const SettingsScreen = () => {
           <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 22, color: colors.textPrimary }}>
             Ajustes
           </Text>
+        </View>
+
+        {/* Suscripción */}
+        <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+          <SectionTitle label="Suscripción" />
+          <View style={cardStyle}>
+            <Row
+              icon={Crown}
+              label="Plan actual"
+              border={false}
+              right={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View
+                    style={{
+                      backgroundColor: isPro ? '#ECFDF5' : colors.brandLight,
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 11,
+                        color: isPro ? '#059669' : colors.brand,
+                      }}
+                    >
+                      {isPro ? 'Pro activo' : 'Gratis'}
+                    </Text>
+                  </View>
+                  <ChevronRight size={16} color={colors.textMuted} />
+                </View>
+              }
+              onPress={() => openPaywall('general')}
+            />
+          </View>
         </View>
 
         {/* Cuenta */}
@@ -329,6 +346,7 @@ export const SettingsScreen = () => {
       <HelpCenterModal visible={helpVisible} onClose={() => setHelpVisible(false)} />
       <TermsPrivacyModal visible={termsVisible} onClose={() => setTermsVisible(false)} />
       <ExportCsvModal visible={exportVisible} onClose={() => setExportVisible(false)} />
+      <RateAppModal visible={rateVisible} onClose={() => setRateVisible(false)} />
     </View>
   );
 };

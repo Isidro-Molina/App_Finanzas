@@ -14,7 +14,9 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
+import { useSubscription } from '../../context/SubscriptionContext';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { formatCurrency } from '../../utils/currency';
 import { Spinner } from '../../components/Spinner';
 import { awaitDashboardRefresh } from '../../utils/syncEvents';
@@ -48,6 +50,7 @@ export const AddTransactionScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
   const { showAlert, showConfirm } = useDialog();
+  const { openPaywall } = useSubscription();
 
   const transaction = route.params?.transaction;
   const isEditing = Boolean(transaction?.id);
@@ -55,13 +58,11 @@ export const AddTransactionScreen: React.FC = () => {
   const rawInitialRateCode: RateOptionCode =
     transaction?.rateType && RATE_OPTIONS.some((r) => r.code === transaction.rateType)
       ? (transaction.rateType as RateOptionCode)
-      : transaction?.currency === 'EUR'
-        ? 'EUR'
-        : transaction?.currency === 'BRL'
-          ? 'BRL'
-          : transaction?.currency === 'USD'
-            ? (user?.regionCode && user.regionCode !== 'AR' ? 'OFICIAL' : 'TARJETA')
-            : 'ARS';
+      : transaction?.currency === 'USD'
+        ? (user?.regionCode && user.regionCode !== 'AR' ? 'OFICIAL' : 'TARJETA')
+        : transaction?.currency
+          ? getRateMeta(null, transaction.currency).code
+          : 'ARS';
 
   const visibleRateOptions = useMemo(
     () =>
@@ -264,6 +265,11 @@ export const AddTransactionScreen: React.FC = () => {
       await awaitDashboardRefresh();
       navigation.goBack();
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        openPaywall(limitFeature);
+        return;
+      }
       const msg = e.response?.data?.message || 'Error al guardar la transacción';
       await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
     } finally {

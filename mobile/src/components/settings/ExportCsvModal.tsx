@@ -9,13 +9,15 @@ import {
   Platform,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { X, Calendar, Download } from 'lucide-react-native';
+import { X, Calendar, Download, Lock } from 'lucide-react-native';
 import { Paths, File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { useSubscription } from '../../context/SubscriptionContext';
 import { Spinner } from '../Spinner';
+import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import {
   ExportCsvType,
   buildCsvFileName,
@@ -71,12 +73,21 @@ function getPresetRange(preset: PresetKey): { from: Date; to: Date } {
   }
 }
 
+function isDateInCurrentMonth(date: Date): boolean {
+  const now = new Date();
+  return (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth()
+  );
+}
+
 export const ExportCsvModal: React.FC<{
   visible: boolean;
   onClose: () => void;
 }> = ({ visible, onClose }) => {
   const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
+  const { isPro, openPaywall } = useSubscription();
 
   const [preset, setPreset] = useState<PresetKey>('THIS_MONTH');
   const [exportType, setExportType] = useState<ExportCsvType>('ALL');
@@ -132,10 +143,15 @@ export const ExportCsvModal: React.FC<{
         if (cancelled) return;
         setPreviewCount(typeof res.data?.count === 'number' ? res.data.count : 0);
         setCachedCsv(res.data?.csv || '');
-      } catch {
+      } catch (e: any) {
         if (!cancelled) {
           setPreviewCount(null);
           setCachedCsv('');
+          const limitFeature = extractPlanLimitFeature(e);
+          if (limitFeature) {
+            onClose();
+            openPaywall(limitFeature);
+          }
         }
       } finally {
         if (!cancelled) setCounting(false);
@@ -146,9 +162,14 @@ export const ExportCsvModal: React.FC<{
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [visible, fromDate, toDate, exportType, rangeValidationError]);
+  }, [visible, fromDate, toDate, exportType, rangeValidationError, onClose, openPaywall]);
 
   const handleSelectPreset = (key: PresetKey) => {
+    if (!isPro && key !== 'THIS_MONTH') {
+      onClose();
+      openPaywall('csv_range');
+      return;
+    }
     setPreset(key);
     setPickerTarget(null);
     if (key !== 'CUSTOM') {
@@ -274,6 +295,7 @@ export const ExportCsvModal: React.FC<{
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
               {PRESETS.map((p) => {
                 const selected = preset === p.key;
+                const locked = !isPro && p.key !== 'THIS_MONTH';
                 return (
                   <TouchableOpacity
                     key={p.key}
@@ -286,8 +308,13 @@ export const ExportCsvModal: React.FC<{
                       borderWidth: 1.5,
                       borderColor: selected ? colors.brand : colors.border,
                       backgroundColor: selected ? colors.brandLight : colors.bgInput,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                      opacity: locked ? 0.78 : 1,
                     }}
                   >
+                    {locked ? <Lock size={11} color={colors.textMuted} /> : null}
                     <Text style={{ fontFamily: selected ? 'Inter_600SemiBold' : 'Inter_400Regular', fontSize: 12, color: selected ? colors.brand : colors.textSecondary }}>
                       {p.label}
                     </Text>
@@ -364,6 +391,12 @@ export const ExportCsvModal: React.FC<{
                   onChange={(_event, date) => {
                     if (Platform.OS !== 'ios') setPickerTarget(null);
                     if (date) {
+                      if (!isPro && !isDateInCurrentMonth(date)) {
+                        setPickerTarget(null);
+                        onClose();
+                        openPaywall('csv_range');
+                        return;
+                      }
                       if (pickerTarget === 'FROM') setFromDate(date);
                       else setToDate(date);
                     }
