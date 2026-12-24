@@ -26,7 +26,7 @@ describe('ImportService - Importador PDF y CSV bancario', () => {
       },
       transaction: {
         findMany: jest.fn().mockResolvedValue([]),
-        create: jest.fn(),
+        createMany: jest.fn(),
       },
       $transaction: jest.fn((cb: (tx: any) => unknown) => cb(mockPrisma)),
     };
@@ -176,6 +176,29 @@ describe('ImportService - Importador PDF y CSV bancario', () => {
       );
     });
 
+    it('debe decodificar nombres con %20 y respetar la columna Categoría del CSV exportado', async () => {
+      const csvContent = [
+        'Fecha,Tipo,Categoría,Descripción,Monto (ARS),Moneda',
+        '2026-12-20,Gasto,"Salidas","Cena con amigos",18000.00,ARS',
+      ].join('\n');
+
+      const preview = await service.preview('user-pro', {
+        originalname: 'Movimientos%2001-12-2026%20-%2024-12-2026.csv',
+        mimetype: 'text/csv',
+        size: Buffer.byteLength(csvContent),
+        buffer: Buffer.from(csvContent, 'utf-8'),
+      });
+
+      expect(preview.fileName).toBe('Movimientos 01-12-2026 - 24-12-2026.csv');
+      expect(preview.items[0]).toEqual(
+        expect.objectContaining({
+          description: 'Cena con amigos',
+          suggestedCategoryId: 'cat-salidas',
+          suggestedCategoryName: 'Salidas',
+        }),
+      );
+    });
+
     it('debe parsear líneas extraídas de texto PDF ignorando saldos totales', () => {
       const pdfText = [
         'RESUMEN TARJETA VISA',
@@ -206,19 +229,12 @@ describe('ImportService - Importador PDF y CSV bancario', () => {
     });
   });
 
-  describe('confirm - Inserción atómica y alertas de presupuesto', () => {
-    it('debe insertar movimientos en una transacción Prisma y verificar alertas de presupuesto', async () => {
+  describe('confirm - Inserción masiva atómica y alertas de presupuesto', () => {
+    it('debe insertar movimientos en bloque con createMany y verificar alertas de presupuesto', async () => {
       mockPrisma.category.findMany.mockResolvedValue([
         { id: 'cat-comida', type: 'EXPENSE' },
       ]);
-      mockPrisma.transaction.create.mockImplementation(
-        ({ data }: { data: any }) =>
-          Promise.resolve({
-            id: `tx-${Math.random().toString(36).slice(2, 6)}`,
-            ...data,
-            category: { id: 'cat-comida', name: 'Comida', type: 'EXPENSE' },
-          }),
-      );
+      mockPrisma.transaction.createMany.mockResolvedValue({ count: 2 });
 
       const res = await service.confirm('user-pro', {
         items: [
@@ -242,8 +258,21 @@ describe('ImportService - Importador PDF y CSV bancario', () => {
       });
 
       expect(res.importedCount).toBe(2);
-      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.transaction.create).toHaveBeenCalledTimes(2);
+      expect(mockPrisma.transaction.createMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.transaction.createMany).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            userId: 'user-pro',
+            amount: '15230.50',
+            description: 'Carrefour Express',
+          }),
+          expect.objectContaining({
+            userId: 'user-pro',
+            amount: '8200.00',
+            description: 'Verduleria',
+          }),
+        ]),
+      });
       // Ambas en la misma categoría y mismo mes -> 1 sola verificación de alerta
       expect(mockBudgets.checkAndNotifyBudgetAlert).toHaveBeenCalledTimes(1);
     });

@@ -51,6 +51,15 @@ const KEYWORD_RULES: KeywordRule[] = [
       'grido',
       'havanna',
       'freddo',
+      'cena',
+      'almuerzo',
+      'desayuno',
+      'merienda',
+      'comida',
+      'delivery',
+      'pizza',
+      'asado',
+      'bebidas',
     ],
   },
   {
@@ -80,6 +89,12 @@ const KEYWORD_RULES: KeywordRule[] = [
       'icloud',
       'apple.com/bill',
       'google *',
+      'google ',
+      'linkedin',
+      'iibb',
+      'iva rg',
+      'db.rg',
+      'renaper',
       'openai',
       'chatgpt',
       'expensas',
@@ -105,6 +120,7 @@ const KEYWORD_RULES: KeywordRule[] = [
     preferredCategoryNames: ['Transporte', 'Viajes', 'Servicios', 'Otros'],
     keywords: [
       'uber',
+      'ubr ',
       'cabify',
       'didi',
       'sube',
@@ -187,7 +203,7 @@ export function sanitizeTextField(value: string, maxLength = 200): string {
   const withoutControls = Array.from(value)
     .map((ch) => {
       const code = ch.charCodeAt(0);
-      return code < 32 || code === 127 ? ' ' : ch;
+      return code < 32 || code === 127 || code === 0xfffd ? ' ' : ch;
     })
     .join('');
   const cleaned = withoutControls

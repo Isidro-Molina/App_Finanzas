@@ -19,7 +19,6 @@ import {
   CreditCard,
   ExternalLink,
 } from 'lucide-react-native';
-import * as LocalAuthentication from 'expo-local-authentication';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -37,7 +36,7 @@ interface DeletionBlocker {
 
 export const DeleteAccountScreen: React.FC = () => {
   const navigation = useNavigation<any>();
-  const { logout, disableBiometric, biometricEnabled, isBiometricAvailable } = useAuth();
+  const { logout } = useAuth();
   const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
   const { isPro } = useSubscription();
@@ -98,19 +97,6 @@ export const DeleteAccountScreen: React.FC = () => {
   const handleConfirmDelete = async () => {
     if (!buttonEnabled) return;
 
-    if (!hasPassword) {
-      const bioAvailable = biometricEnabled || (await isBiometricAvailable());
-      if (bioAvailable) {
-        const auth = await LocalAuthentication.authenticateAsync({
-          promptMessage: 'Confirmá tu identidad para eliminar tu cuenta',
-          cancelLabel: 'Cancelar',
-        });
-        if (!auth.success) {
-          return;
-        }
-      }
-    }
-
     setDeleting(true);
     try {
       await apiClient.delete('/users/me', {
@@ -119,7 +105,6 @@ export const DeleteAccountScreen: React.FC = () => {
           ...(hasPassword ? { password } : {}),
         },
       });
-      await disableBiometric();
       await logout();
     } catch (e: any) {
       const msg = e.response?.data?.message || 'No se pudo eliminar la cuenta';
@@ -393,7 +378,7 @@ export const DeleteAccountScreen: React.FC = () => {
                   </View>
                 ) : (
                   <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>
-                    Tu cuenta usa inicio de sesión con Google. Se validará tu identidad antes de completar la baja.
+                    Tu cuenta usa inicio de sesión con Google y no requiere contraseña adicional.
                   </Text>
                 )}
               </View>

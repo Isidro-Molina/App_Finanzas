@@ -65,7 +65,7 @@ describe('ExpenseItemsEditor', () => {
       />,
     );
 
-    expect(screen.getByText('Desglose de ítems (1)')).toBeTruthy();
+    expect(screen.getByText('Desglose de ítems · 1')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('expense-items-sync-total'));
     expect(onSyncTotal).toHaveBeenCalledWith(12000);
 

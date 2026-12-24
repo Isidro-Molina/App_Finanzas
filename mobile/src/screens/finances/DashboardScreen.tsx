@@ -17,7 +17,7 @@ import { BudgetsSection, BudgetItem } from '../../components/BudgetsSection';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../context/ThemeContext';
 import { useSubscription } from '../../context/SubscriptionContext';
-import { Info, X, ChevronLeft, ChevronRight, ChevronDown, AlertCircle, RefreshCw, Search, Upload, ScanLine, List } from 'lucide-react-native';
+import { Info, X, ChevronLeft, ChevronRight, ChevronDown, AlertCircle, RefreshCw, Search, Upload, List } from 'lucide-react-native';
 import { formatCurrency, formatAmount } from '../../utils/currency';
 import { getRateMeta, formatForeignAmount } from '../../utils/exchangeRates';
 import { getCategoryColor } from '../../utils/categoryColors';
@@ -263,59 +263,32 @@ export const DashboardScreen = () => {
             <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 22, color: colors.textPrimary }}>
               Mis Finanzas
             </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TouchableOpacity
-                onPress={() => {
-                  if (!isPro) {
-                    openPaywall('pdf_import');
-                  } else {
-                    navigation.navigate('ImportStatements');
-                  }
-                }}
-                activeOpacity={0.8}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 5,
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
-                  borderRadius: 10,
-                  backgroundColor: colors.bgCard,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                }}
-              >
-                <Upload size={14} color={colors.brand} />
-                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textPrimary }}>
-                  Importar
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() =>
-                  navigation.navigate('AddTransaction', {
-                    initialMonth: currentMonth,
-                    initialYear: currentYear,
-                  })
+            <TouchableOpacity
+              onPress={() => {
+                if (!isPro) {
+                  openPaywall('pdf_import');
+                } else {
+                  navigation.navigate('ImportStatements');
                 }
-                activeOpacity={0.8}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 5,
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
-                  borderRadius: 10,
-                  backgroundColor: colors.brandLight,
-                  borderWidth: 1,
-                  borderColor: `${colors.brand}30`,
-                }}
-              >
-                <ScanLine size={14} color={colors.brand} />
-                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.brand }}>
-                  Ticket
-                </Text>
-              </TouchableOpacity>
-            </View>
+              }}
+              activeOpacity={0.8}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+                borderRadius: 10,
+                backgroundColor: colors.bgCard,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+            >
+              <Upload size={14} color={colors.brand} />
+              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textPrimary }}>
+                Importar
+              </Text>
+            </TouchableOpacity>
           </View>
           {/* Month navigator */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

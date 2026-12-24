@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity } from 'react-native';
-import { ChevronDown, ChevronUp, List, Plus, Trash2, Check } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, List, Plus, Trash2 } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import {
   formatAmountInput,
@@ -61,12 +61,17 @@ export function mapApiItemsToDraft(
   }>,
 ): DraftExpenseItem[] {
   if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
-  return rawItems.map((it, idx) => ({
-    id: it.id || `item-${idx + 1}-${Date.now()}`,
-    name: it.name || '',
-    quantity: formatNumberToAmountInput(Number(it.quantity ?? 1)),
-    unitPrice: formatNumberToAmountInput(Number(it.unitPrice ?? 0)),
-  }));
+  return rawItems.map((it, idx) => {
+    const qty = Number(it.quantity ?? 1);
+    const unit = Number(it.unitPrice ?? 0);
+    const total = qty > 1 ? +(qty * unit).toFixed(2) : unit;
+    return {
+      id: it.id || `item-${idx + 1}-${Date.now()}`,
+      name: qty > 1 ? `${qty}x ${it.name || ''}`.trim() : it.name || '',
+      quantity: '1',
+      unitPrice: formatNumberToAmountInput(total),
+    };
+  });
 }
 
 interface ExpenseItemsEditorProps {
@@ -91,7 +96,8 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
 
   const itemsSum = calculateItemsSum(items);
   const hasItems = items.length > 0;
-  const sumMatches = !hasItems || Math.abs(itemsSum - expenseTotal) <= 0.05;
+  const hasExpenseTotal = expenseTotal > 0;
+  const diff = +(expenseTotal - itemsSum).toFixed(2);
 
   const handleAddItem = () => {
     setExpanded(true);
@@ -108,14 +114,22 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
 
   const handleUpdate = (
     id: string,
-    field: 'name' | 'quantity' | 'unitPrice',
+    field: 'name' | 'unitPrice',
     value: string,
   ) => {
-    const nextValue =
-      field === 'name' ? value : formatAmountInput(value);
-    onChange(
-      items.map((it) => (it.id === id ? { ...it, [field]: nextValue } : it)),
+    const nextValue = field === 'name' ? value : formatAmountInput(value);
+    const nextItems = items.map((it) =>
+      it.id === id ? { ...it, [field]: nextValue, quantity: '1' } : it,
     );
+    onChange(nextItems);
+
+    // Solo autocompletar el monto principal si todavía estaba vacío (nunca pisar un monto ya ingresado)
+    if (field === 'unitPrice' && !hasExpenseTotal) {
+      const nextSum = calculateItemsSum(nextItems);
+      if (nextSum > 0) {
+        onSyncTotal(nextSum);
+      }
+    }
   };
 
   const handleRemove = (id: string) => {
@@ -144,19 +158,19 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
                 color: colors.textPrimary,
               }}
             >
-              Desglose de ítems {hasItems ? `(${items.length})` : '(opcional)'}
+              {hasItems ? `Desglose de ítems · ${items.length}` : 'Desglose de ítems'}
             </Text>
-            <Text
-              style={{
-                fontFamily: 'Inter_400Regular',
-                fontSize: 11,
-                color: colors.textMuted,
-              }}
-            >
-              {hasItems
-                ? `Subtotal desglosado: ${currencySymbol} ${formatNumberToAmountInput(itemsSum)}`
-                : 'Detallá productos o conceptos individuales'}
-            </Text>
+            {!expanded && (
+              <Text
+                style={{
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 11,
+                  color: colors.textMuted,
+                }}
+              >
+                Detallá qué incluía este gasto
+              </Text>
+            )}
           </View>
         </View>
         {expanded ? (
@@ -167,178 +181,112 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
       </TouchableOpacity>
 
       {expanded && (
-        <View style={{ marginTop: 14, gap: 10 }}>
-          {items.map((item, idx) => {
-            const qty = parseAmountInput(item.quantity || '1');
-            const unit = parseAmountInput(item.unitPrice || '0');
-            const rowTotal = qty > 0 && unit > 0 ? +(qty * unit).toFixed(2) : 0;
-
-            return (
-              <View
-                key={item.id}
-                testID={`expense-item-row-${idx}`}
+        <View style={{ marginTop: 12, gap: 8 }}>
+          {items.map((item, idx) => (
+            <View
+              key={item.id}
+              testID={`expense-item-row-${idx}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+            >
+              <TextInput
+                testID={`expense-item-name-${idx}`}
+                value={item.name}
+                onChangeText={(text) => handleUpdate(item.id, 'name', text)}
+                placeholder={`Ítem ${idx + 1}`}
+                placeholderTextColor={colors.textMuted}
+                maxLength={120}
                 style={{
+                  flex: 1,
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 13,
+                  color: colors.textPrimary,
                   backgroundColor: colors.bgInput,
-                  borderRadius: 12,
-                  padding: 10,
                   borderWidth: 1,
-                  borderColor: colors.borderSubtle,
-                  gap: 8,
+                  borderColor: colors.border,
+                  borderRadius: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 9,
+                }}
+              />
+
+              <View
+                style={{
+                  width: 112,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: colors.bgInput,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 9,
                 }}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <TextInput
-                    testID={`expense-item-name-${idx}`}
-                    value={item.name}
-                    onChangeText={(text) => handleUpdate(item.id, 'name', text)}
-                    placeholder={`Ítem #${idx + 1} (ej: Café, Pan, Gaseosa)`}
-                    placeholderTextColor={colors.textMuted}
-                    maxLength={120}
-                    style={{
-                      flex: 1,
-                      fontFamily: 'Inter_500Medium',
-                      fontSize: 13,
-                      color: colors.textPrimary,
-                      backgroundColor: colors.bgCard,
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      borderRadius: 9,
-                      paddingHorizontal: 10,
-                      paddingVertical: 8,
-                    }}
-                  />
-                  <TouchableOpacity
-                    testID={`expense-item-remove-${idx}`}
-                    onPress={() => handleRemove(item.id)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 9,
-                      backgroundColor: '#FEF2F2',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Trash2 size={15} color="#EF4444" />
-                  </TouchableOpacity>
-                </View>
-
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <View style={{ width: 72 }}>
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_500Medium',
-                        fontSize: 10,
-                        color: colors.textMuted,
-                        marginBottom: 3,
-                      }}
-                    >
-                      Cant.
-                    </Text>
-                    <TextInput
-                      testID={`expense-item-qty-${idx}`}
-                      value={item.quantity}
-                      onChangeText={(text) =>
-                        handleUpdate(item.id, 'quantity', text)
-                      }
-                      keyboardType="decimal-pad"
-                      placeholder="1"
-                      placeholderTextColor={colors.textMuted}
-                      style={{
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 13,
-                        color: colors.textPrimary,
-                        backgroundColor: colors.bgCard,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        borderRadius: 9,
-                        paddingHorizontal: 10,
-                        paddingVertical: 7,
-                        textAlign: 'center',
-                      }}
-                    />
-                  </View>
-
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_500Medium',
-                        fontSize: 10,
-                        color: colors.textMuted,
-                        marginBottom: 3,
-                      }}
-                    >
-                      Precio unitario ({currencySymbol})
-                    </Text>
-                    <TextInput
-                      testID={`expense-item-price-${idx}`}
-                      value={item.unitPrice}
-                      onChangeText={(text) =>
-                        handleUpdate(item.id, 'unitPrice', text)
-                      }
-                      keyboardType="decimal-pad"
-                      placeholder="0,00"
-                      placeholderTextColor={colors.textMuted}
-                      style={{
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 13,
-                        color: colors.textPrimary,
-                        backgroundColor: colors.bgCard,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        borderRadius: 9,
-                        paddingHorizontal: 10,
-                        paddingVertical: 7,
-                        textAlign: 'right',
-                      }}
-                    />
-                  </View>
-
-                  <View style={{ alignItems: 'flex-end', minWidth: 74 }}>
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_500Medium',
-                        fontSize: 10,
-                        color: colors.textMuted,
-                        marginBottom: 3,
-                      }}
-                    >
-                      Subtotal
-                    </Text>
-                    <Text
-                      style={{
-                        fontFamily: 'Outfit_700Bold',
-                        fontSize: 13,
-                        color: colors.brand,
-                      }}
-                    >
-                      {currencySymbol} {formatNumberToAmountInput(rowTotal)}
-                    </Text>
-                  </View>
-                </View>
+                <Text
+                  style={{
+                    fontFamily: 'Inter_500Medium',
+                    fontSize: 12,
+                    color: colors.textMuted,
+                    marginRight: 4,
+                  }}
+                >
+                  {currencySymbol}
+                </Text>
+                <TextInput
+                  testID={`expense-item-price-${idx}`}
+                  value={item.unitPrice}
+                  onChangeText={(text) =>
+                    handleUpdate(item.id, 'unitPrice', text)
+                  }
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor={colors.textMuted}
+                  style={{
+                    flex: 1,
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 13,
+                    color: colors.textPrimary,
+                    textAlign: 'right',
+                    padding: 0,
+                  }}
+                />
               </View>
-            );
-          })}
+
+              <TouchableOpacity
+                testID={`expense-item-remove-${idx}`}
+                onPress={() => handleRemove(item.id)}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                style={{
+                  width: 30,
+                  height: 36,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Trash2 size={15} color="#EF4444" />
+              </TouchableOpacity>
+            </View>
+          ))}
 
           <TouchableOpacity
             testID="expense-items-add-button"
             onPress={handleAddItem}
             activeOpacity={0.8}
             style={{
+              marginTop: 2,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
               gap: 6,
-              paddingVertical: 10,
+              paddingVertical: 9,
               borderRadius: 10,
               borderWidth: 1.5,
               borderStyle: 'dashed',
-              borderColor: `${colors.brand}60`,
+              borderColor: `${colors.brand}55`,
               backgroundColor: colors.brandLight,
             }}
           >
-            <Plus size={15} color={colors.brand} />
+            <Plus size={14} color={colors.brand} />
             <Text
               style={{
                 fontFamily: 'Inter_600SemiBold',
@@ -350,71 +298,45 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
             </Text>
           </TouchableOpacity>
 
-          {hasItems && (
+          {hasItems && itemsSum > 0 && hasExpenseTotal && (
             <View
               style={{
                 marginTop: 2,
-                padding: 10,
-                borderRadius: 10,
-                backgroundColor: sumMatches ? '#ECFDF5' : '#FEF3C7',
-                borderWidth: 1,
-                borderColor: sumMatches ? '#A7F3D0' : '#FCD34D',
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 8,
+                paddingHorizontal: 4,
               }}
             >
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontFamily: 'Inter_600SemiBold',
-                    fontSize: 12,
-                    color: sumMatches ? '#065F46' : '#92400E',
-                  }}
+              <Text
+                style={{
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 11,
+                  color: Math.abs(diff) <= 0.05 ? '#059669' : colors.textMuted,
+                }}
+              >
+                {Math.abs(diff) <= 0.05
+                  ? 'Desglose completo'
+                  : diff > 0
+                    ? `Detallado: ${currencySymbol} ${formatNumberToAmountInput(itemsSum)} · Sin detallar: ${currencySymbol} ${formatNumberToAmountInput(diff)}`
+                    : `Los ítems suman ${currencySymbol} ${formatNumberToAmountInput(itemsSum)}`}
+              </Text>
+
+              {diff < -0.05 && (
+                <TouchableOpacity
+                  testID="expense-items-sync-total"
+                  onPress={() => onSyncTotal(itemsSum)}
                 >
-                  {sumMatches
-                    ? 'El desglose coincide con el total'
-                    : `Suma ítems: ${currencySymbol} ${formatNumberToAmountInput(itemsSum)}`}
-                </Text>
-                {!sumMatches && (
                   <Text
                     style={{
-                      fontFamily: 'Inter_400Regular',
+                      fontFamily: 'Inter_600SemiBold',
                       fontSize: 11,
-                      color: '#92400E',
+                      color: colors.brand,
                     }}
                   >
-                    El total del gasto debe coincidir con los ítems.
+                    Usar como total
                   </Text>
-                )}
-              </View>
-
-              {sumMatches ? (
-                <Check size={16} color="#059669" />
-              ) : (
-                itemsSum > 0 && (
-                  <TouchableOpacity
-                    testID="expense-items-sync-total"
-                    onPress={() => onSyncTotal(itemsSum)}
-                    style={{
-                      backgroundColor: '#D97706',
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
-                      borderRadius: 8,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 11,
-                        color: '#FFFFFF',
-                      }}
-                    >
-                      Usar total
-                    </Text>
-                  </TouchableOpacity>
-                )
+                </TouchableOpacity>
               )}
             </View>
           )}

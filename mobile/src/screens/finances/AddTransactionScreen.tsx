@@ -23,7 +23,6 @@ import { Spinner } from '../../components/Spinner';
 import {
   DraftExpenseItem,
   ExpenseItemsEditor,
-  calculateItemsSum,
   mapApiItemsToDraft,
   serializeDraftItems,
 } from '../../components/ExpenseItemsEditor';
@@ -142,6 +141,46 @@ export const AddTransactionScreen: React.FC = () => {
       ? Math.max(0, limits.scansMax - limits.scansUsed)
       : null;
 
+  const applyScannedReceiptData = (data: any) => {
+    setType('EXPENSE');
+    if (data?.amount && Number(data.amount) > 0) {
+      setAmount(formatNumberToAmountInput(Number(data.amount)));
+    }
+    if (data?.description || data?.merchant) {
+      setDescription(data.description || data.merchant);
+    }
+    if (data?.date) {
+      const parsedDate = new Date(data.date);
+      if (!isNaN(parsedDate.getTime())) {
+        setSelectedDate(parsedDate);
+      }
+    }
+    if (data?.suggestedCategoryId) {
+      setSelectedCategoryId(data.suggestedCategoryId);
+    }
+    if (data?.currency && data.currency !== 'ARS') {
+      const matchingOpt = visibleRateOptions.find(
+        (o) => o.currency === data.currency,
+      );
+      if (matchingOpt) {
+        handleSelectRateOption(matchingOpt.code);
+      }
+    } else {
+      setRateOption('ARS');
+    }
+    if (Array.isArray(data?.items) && data.items.length > 0) {
+      setItems(mapApiItemsToDraft(data.items));
+    }
+
+    setOcrNotice(
+      data?.isFallback
+        ? 'Borrador de prueba cargado. Revisá los datos antes de guardar.'
+        : 'Datos extraídos del ticket. Revisá y confirmá antes de guardar.',
+    );
+    toast('Ticket escaneado correctamente');
+    void refreshStatus();
+  };
+
   const handleScanReceipt = async (source: 'camera' | 'gallery') => {
     if (!isPro && limits.scansMax !== null && limits.scansUsed >= limits.scansMax) {
       openPaywall('receipt_scans');
@@ -169,12 +208,12 @@ export const AddTransactionScreen: React.FC = () => {
         source === 'camera'
           ? await ImagePicker.launchCameraAsync({
               mediaTypes: ['images'],
-              quality: 0.65,
+              quality: 0.5,
               allowsEditing: false,
             })
           : await ImagePicker.launchImageLibraryAsync({
               mediaTypes: ['images'],
-              quality: 0.65,
+              quality: 0.5,
               allowsEditing: false,
             });
 
@@ -202,44 +241,7 @@ export const AddTransactionScreen: React.FC = () => {
         timeout: 30000,
       });
 
-      const data = res.data;
-      setType('EXPENSE');
-      if (data?.amount && Number(data.amount) > 0) {
-        setAmount(formatNumberToAmountInput(Number(data.amount)));
-      }
-      if (data?.description || data?.merchant) {
-        setDescription(data.description || data.merchant);
-      }
-      if (data?.date) {
-        const parsedDate = new Date(data.date);
-        if (!isNaN(parsedDate.getTime())) {
-          setSelectedDate(parsedDate);
-        }
-      }
-      if (data?.suggestedCategoryId) {
-        setSelectedCategoryId(data.suggestedCategoryId);
-      }
-      if (data?.currency && data.currency !== 'ARS') {
-        const matchingOpt = visibleRateOptions.find(
-          (o) => o.currency === data.currency,
-        );
-        if (matchingOpt) {
-          handleSelectRateOption(matchingOpt.code);
-        }
-      } else {
-        setRateOption('ARS');
-      }
-      if (Array.isArray(data?.items) && data.items.length > 0) {
-        setItems(mapApiItemsToDraft(data.items));
-      }
-
-      setOcrNotice(
-        data?.isFallback
-          ? 'Borrador generado en modo desarrollo OCR. Revisá los datos antes de guardar.'
-          : 'Datos extraídos del ticket. Revisá y confirmá antes de guardar.',
-      );
-      toast('Ticket escaneado correctamente');
-      void refreshStatus();
+      applyScannedReceiptData(res.data);
     } catch (e: any) {
       const limitFeature = extractPlanLimitFeature(e);
       if (limitFeature) {
@@ -380,24 +382,9 @@ export const AddTransactionScreen: React.FC = () => {
     if (items.length > 0 && serializedItems.length !== items.length) {
       await showAlert({
         title: 'Ítems incompletos',
-        message: 'Completá nombre y precio unitario mayor a cero en todos los ítems o eliminá los vacíos.',
+        message: 'Completá el ítem y un monto mayor a cero o eliminá las filas vacías.',
       });
       return;
-    }
-
-    const expectedItemsTotal =
-      rateOption === 'ARS'
-        ? finalArsAmount
-        : Number(finalForeignAmount ?? finalArsAmount);
-    if (serializedItems.length > 0) {
-      const itemsSum = calculateItemsSum(items);
-      if (Math.abs(itemsSum - expectedItemsTotal) > 0.05) {
-        await showAlert({
-          title: 'Total de ítems distinto',
-          message: `La suma del desglose (${formatNumberToAmountInput(itemsSum)}) no coincide con el monto del gasto (${formatNumberToAmountInput(expectedItemsTotal)}). Tocá "Usar total" en el desglose o ajustá los montos.`,
-        });
-        return;
-      }
     }
 
     setLoading(true);
@@ -489,7 +476,7 @@ export const AddTransactionScreen: React.FC = () => {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <ScanLine size={17} color={colors.brand} />
                 <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.textPrimary }}>
-                  Escanear ticket (OCR)
+                  Escanear ticket
                 </Text>
               </View>
               <View
@@ -508,7 +495,7 @@ export const AddTransactionScreen: React.FC = () => {
                   }}
                 >
                   {isPro
-                    ? 'Ilimitado Pro'
+                    ? 'Ilimitado'
                     : `${remainingScans ?? 0} de ${limits.scansMax ?? 3} este mes`}
                 </Text>
               </View>

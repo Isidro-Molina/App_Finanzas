@@ -247,20 +247,44 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
       );
     });
 
-    it('debe rechazar con BadRequestException si la suma de ítems no coincide con el monto del gasto', async () => {
+    it('debe permitir desglose parcial de ítems y rechazar ítems con nombre vacío', async () => {
       mockPrisma.category.findFirst.mockResolvedValue({
         id: 'cat-1',
         name: 'Comida',
         type: 'EXPENSE',
         isDeleted: false,
       });
+      mockPrisma.transaction.create.mockResolvedValue({
+        id: 'tx-partial',
+        amount: '2000.00',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        items: [
+          {
+            id: 'it-1',
+            name: 'Café',
+            quantity: '1.00',
+            unitPrice: '500.00',
+            total: '500.00',
+            position: 0,
+          },
+        ],
+      });
+
+      const partial = await service.create('user-1', {
+        amount: '2000.00',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        items: [{ name: 'Café', quantity: 1, unitPrice: '500.00' }],
+      });
+      expect(partial.items).toHaveLength(1);
 
       await expect(
         service.create('user-1', {
           amount: '2000.00',
           type: 'EXPENSE',
           categoryId: 'cat-1',
-          items: [{ name: 'Café', quantity: 1, unitPrice: '500.00' }],
+          items: [{ name: '   ', quantity: 1, unitPrice: '500.00' }],
         }),
       ).rejects.toThrow(BadRequestException);
     });

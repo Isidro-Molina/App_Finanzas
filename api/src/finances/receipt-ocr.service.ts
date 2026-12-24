@@ -15,7 +15,7 @@ import {
   sanitizeTextField,
 } from './utils/category-matcher.util';
 
-export const MAX_RECEIPT_IMAGE_BYTES = 3 * 1024 * 1024; // 3 MB
+export const MAX_RECEIPT_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB
 
 export interface UploadedReceiptFile {
   originalname: string;
@@ -92,7 +92,7 @@ export class ReceiptOcrService {
       file.buffer.length > MAX_RECEIPT_IMAGE_BYTES
     ) {
       throw new PayloadTooLargeException(
-        'La imagen del ticket supera el límite máximo permitido de 3 MB',
+        'La imagen del ticket supera el límite máximo permitido de 15 MB',
       );
     }
 
@@ -286,7 +286,7 @@ export class ReceiptOcrService {
           {
             role: 'system',
             content:
-              'Extrae los datos de este ticket o factura en JSON estricto con claves: merchant (string), amount (number), currency (codigo ISO como ARS/USD/EUR), date (YYYY-MM-DD), categoryHint (string opcional: Comida, Servicios, Salidas, Otros), items (array opcional de { name, quantity, unitPrice }).',
+              'Extrae los datos de este ticket o factura en JSON estricto con claves: merchant (nombre comercial limpio en español UTF-8, capitalización normal), amount (number total final pagado descontando ahorros/descuentos), currency (codigo ISO como ARS/USD/EUR), date (YYYY-MM-DD), categoryHint (string opcional: Comida, Servicios, Salidas, Otros), items (array opcional de { name, quantity, unitPrice }). Corregí errores de impresoras fiscales donde Ñ/ñ o tildes (á, é, í, ó, ú) aparecen como "?" o caracteres rotos (ej: "PA?UELOS" -> "Pañuelos"). Nunca devuelvas "?" ni símbolos rotos dentro de palabras.',
           },
           {
             role: 'user',
@@ -322,47 +322,79 @@ export class ReceiptOcrService {
     mimeType: string,
   ): Promise<ReceiptOcrRawResult> {
     const apiKey = process.env.GEMINI_API_KEY!.trim();
-    const model = process.env.GEMINI_OCR_MODEL?.trim() || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: 'Extrae los datos de este ticket en JSON estricto con claves: merchant (string), amount (number), currency (ARS/USD/EUR), date (YYYY-MM-DD), categoryHint (string), items (array de { name, quantity, unitPrice }).',
+    const model =
+      process.env.GEMINI_OCR_MODEL?.trim() || 'gemini-3.5-flash-lite';
+    const body = JSON.stringify({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: 'Analiza esta foto de ticket o factura (puede estar rotada). Extrae los datos en JSON estricto en español UTF-8 con las claves: merchant (nombre comercial limpio con capitalización normal, sin razón social larga), amount (numero total final pagado, descontando ahorros/descuentos), currency (codigo ISO como ARS, USD, EUR), date (YYYY-MM-DD), categoryHint (Comida, Servicios, Salidas u Otros), items (array de objetos { name, quantity, unitPrice } con cada producto positivo y nombre limpio en español con capitalización normal). IMPORTANTE: las impresoras fiscales suelen imprimir Ñ/ñ o vocales con tilde (á, é, í, ó, ú) como "?" o símbolos rotos (ej: "PA?UELOS" -> "Pañuelos"); corregí siempre esas palabras al español correcto en UTF-8 y nunca dejes "?" ni caracteres rotos en nombres.',
+            },
+            {
+              inlineData: {
+                mimeType,
+                data: buffer.toString('base64'),
               },
-              {
-                inlineData: {
-                  mimeType,
-                  data: buffer.toString('base64'),
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: { responseMimeType: 'application/json' },
-      }),
+            },
+          ],
+        },
+      ],
+      generationConfig: { responseMimeType: 'application/json' },
     });
 
-    if (!res.ok) {
-      throw new Error(`Gemini OCR respondió estado ${res.status}`);
+    const endpoints: Array<{ url: string; headers: Record<string, string> }> =
+      apiKey.startsWith('AQ.')
+        ? [
+            {
+              url: `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+              headers: { 'Content-Type': 'application/json' },
+            },
+            {
+              url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+              },
+            },
+          ]
+        : [
+            {
+              url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+              },
+            },
+          ];
+
+    let lastError = 'Gemini OCR no respondió';
+    for (const ep of endpoints) {
+      const res = await fetch(ep.url, {
+        method: 'POST',
+        headers: ep.headers,
+        body,
+      });
+
+      if (res.ok) {
+        const payload = (await res.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+          }>;
+        };
+        const rawContent = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawContent) {
+          throw new Error('Gemini OCR devolvió una respuesta vacía');
+        }
+        return this.parseProviderJson(rawContent, 'gemini');
+      }
+
+      const errBody = await res.text().catch(() => '');
+      lastError = `Gemini OCR respondió estado ${res.status}${errBody ? `: ${errBody.slice(0, 200)}` : ''}`;
     }
 
-    const payload = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const rawContent = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawContent) {
-      throw new Error('Gemini OCR devolvió una respuesta vacía');
-    }
-
-    return this.parseProviderJson(rawContent, 'gemini');
+    throw new Error(lastError);
   }
 
   private async extractWithHttpEndpoint(
@@ -475,7 +507,7 @@ export class ReceiptOcrService {
     const baseMerchant =
       hintText && hintText.trim().length > 0
         ? sanitizeTextField(hintText.split(/\n/)[0], 80)
-        : 'Supermercado (borrador OCR)';
+        : 'Supermercado';
 
     return {
       merchant: baseMerchant || 'Ticket escaneado',

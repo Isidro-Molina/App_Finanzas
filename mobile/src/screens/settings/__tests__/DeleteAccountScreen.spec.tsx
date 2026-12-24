@@ -18,9 +18,6 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../../../context/AuthContext', () => ({
   useAuth: () => ({
     logout: jest.fn(),
-    disableBiometric: jest.fn(),
-    biometricEnabled: false,
-    isBiometricAvailable: jest.fn().mockResolvedValue(false),
   }),
 }));
 
@@ -44,10 +41,6 @@ jest.mock('../../../context/DialogContext', () => ({
   useDialog: () => ({
     showAlert: jest.fn().mockResolvedValue(undefined),
   }),
-}));
-
-jest.mock('expo-local-authentication', () => ({
-  authenticateAsync: jest.fn().mockResolvedValue({ success: true }),
 }));
 
 jest.mock('expo-constants', () => ({

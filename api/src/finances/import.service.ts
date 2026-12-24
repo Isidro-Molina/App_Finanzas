@@ -9,6 +9,7 @@ import { PDFParse } from 'pdf-parse';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { BillingService } from 'src/billing/billing.service';
 import { BudgetsService } from './budgets.service';
+import { ExchangeRatesService } from './exchange-rates.service';
 import { ConfirmImportDto } from './dto/import-transactions.dto';
 import {
   MatchableCategory,
@@ -57,6 +58,7 @@ interface RawParsedMovement {
   amount: number;
   currency: string;
   type: TransactionType;
+  categoryHint?: string | null;
 }
 
 const PDF_MAGIC = Buffer.from('%PDF-', 'ascii');
@@ -77,6 +79,7 @@ export class ImportService {
     private readonly prisma: PrismaService,
     private readonly billingService: BillingService,
     private readonly budgetsService: BudgetsService,
+    private readonly exchangeRatesService?: ExchangeRatesService,
   ) {}
 
   async preview(
@@ -140,17 +143,26 @@ export class ImportService {
         originalAmount: true,
         type: true,
         description: true,
+        categoryId: true,
+        category: { select: { id: true, name: true } },
       },
     });
 
-    const existingSignatures = new Set<string>();
+    const existingBySignature = new Map<
+      string,
+      { categoryId: string; categoryName: string }
+    >();
     for (const tx of existingTransactions) {
       const dayKey = this.toDayKey(tx.date);
       const amtKey = Math.abs(Number(tx.amount)).toFixed(2);
-      existingSignatures.add(`${dayKey}|${amtKey}|${tx.type}`);
+      const catInfo = {
+        categoryId: tx.category?.id ?? tx.categoryId,
+        categoryName: tx.category?.name ?? 'Sin categoría',
+      };
+      existingBySignature.set(`${dayKey}|${amtKey}|${tx.type}`, catInfo);
       if (tx.originalAmount != null) {
         const origKey = Math.abs(Number(tx.originalAmount)).toFixed(2);
-        existingSignatures.add(`${dayKey}|${origKey}|${tx.type}`);
+        existingBySignature.set(`${dayKey}|${origKey}|${tx.type}`, catInfo);
       }
     }
 
@@ -158,26 +170,29 @@ export class ImportService {
     let duplicatesCount = 0;
 
     const items: ImportPreviewItem[] = boundedMovements.map((mov, index) => {
-      const matchedCategory = matchCategoryForText(
-        mov.description,
-        mov.type,
-        categories,
-      );
       const dayKey = this.toDayKey(mov.date);
       const amountStr = mov.amount.toFixed(2);
       const signature = `${dayKey}|${amountStr}|${mov.type}`;
       const fileSignature = `${signature}|${normalizeSearchText(mov.description)}`;
 
+      const existingMatch = existingBySignature.get(signature);
       let isDuplicate = false;
       let duplicateReason: string | null = null;
 
-      if (existingSignatures.has(signature)) {
+      if (existingMatch) {
         isDuplicate = true;
         duplicateReason = 'Ya existe un movimiento con la misma fecha y monto';
       } else if (seenInFile.has(fileSignature)) {
         isDuplicate = true;
         duplicateReason = 'Movimiento repetido dentro del mismo archivo';
       }
+
+      const matchedCategory = matchCategoryForText(
+        mov.description,
+        mov.type,
+        categories,
+        mov.categoryHint ?? existingMatch?.categoryName,
+      );
 
       seenInFile.add(fileSignature);
       if (isDuplicate) duplicatesCount += 1;
@@ -189,8 +204,12 @@ export class ImportService {
         amount: amountStr,
         currency: mov.currency,
         type: mov.type,
-        suggestedCategoryId: matchedCategory?.id ?? null,
-        suggestedCategoryName: matchedCategory?.name ?? 'Sin categoría',
+        suggestedCategoryId:
+          matchedCategory?.id ?? existingMatch?.categoryId ?? null,
+        suggestedCategoryName:
+          matchedCategory?.name ??
+          existingMatch?.categoryName ??
+          'Sin categoría',
         isDuplicate,
         duplicateReason,
       };
@@ -198,7 +217,10 @@ export class ImportService {
 
     return {
       format,
-      fileName: sanitizeTextField(file.originalname || 'resumen', 120),
+      fileName: sanitizeTextField(
+        this.decodeFileName(file.originalname || 'resumen'),
+        120,
+      ),
       totalDetected: items.length,
       duplicatesCount,
       items,
@@ -237,43 +259,85 @@ export class ImportService {
       }
     }
 
-    const createdTransactions = await this.prisma.$transaction(async (tx) => {
-      const results = [];
-      for (const item of dto.items) {
-        const cleanDesc =
-          sanitizeTextField(item.description, 200) || 'Movimiento importado';
-        const txDate = new Date(item.date);
-        if (isNaN(txDate.getTime())) {
-          throw new BadRequestException(
-            `Fecha inválida en movimiento: ${item.date}`,
-          );
-        }
-
-        const currency = (item.currency || 'ARS').toUpperCase();
-        const isForeign = currency !== 'ARS';
-
-        const created = await tx.transaction.create({
-          data: {
-            userId,
-            amount: item.amount,
-            currency,
-            originalAmount: isForeign ? (item.originalAmount ?? null) : null,
-            exchangeRate: isForeign ? (item.exchangeRate ?? null) : null,
-            rateType: isForeign ? (item.rateType ?? null) : null,
-            type: item.type,
-            categoryId: item.categoryId,
-            description: cleanDesc,
-            date: txDate,
-          },
-          include: {
-            category: {
-              select: { id: true, name: true, icon: true, type: true },
-            },
-          },
-        });
-        results.push(created);
+    let liveRates: Array<{
+      rateType: string;
+      currency: string;
+      sell: number;
+    }> = [];
+    const hasForeignItems = dto.items.some(
+      (i) => (i.currency || 'ARS').toUpperCase() !== 'ARS',
+    );
+    if (hasForeignItems && this.exchangeRatesService) {
+      try {
+        const fetched = await this.exchangeRatesService.getRates();
+        liveRates = fetched.rates;
+      } catch {
+        // Fallback 1:1 si no hay cotización en vivo
       }
-      return results;
+    }
+
+    const rowsToInsert: Array<{
+      userId: string;
+      amount: string;
+      currency: string;
+      originalAmount: string | null;
+      exchangeRate: string | null;
+      rateType: string | null;
+      type: TransactionType;
+      categoryId: string;
+      description: string;
+      date: Date;
+    }> = [];
+
+    for (const item of dto.items) {
+      const cleanDesc =
+        sanitizeTextField(item.description, 200) || 'Movimiento importado';
+      const txDate = new Date(item.date);
+      if (isNaN(txDate.getTime())) {
+        throw new BadRequestException(
+          `Fecha inválida en movimiento: ${item.date}`,
+        );
+      }
+
+      const currency = (item.currency || 'ARS').toUpperCase();
+      const isForeign = currency !== 'ARS';
+
+      let amountArs = item.amount;
+      let originalAmount = isForeign ? (item.originalAmount ?? null) : null;
+      let exchangeRate = isForeign ? (item.exchangeRate ?? null) : null;
+      let rateType = isForeign ? (item.rateType ?? null) : null;
+
+      if (isForeign && !originalAmount) {
+        const foreignNum = parseFloat(item.amount);
+        const matchedRate =
+          currency === 'USD'
+            ? (liveRates.find((r) => r.rateType === 'TARJETA') ??
+              liveRates.find((r) => r.currency === 'USD'))
+            : liveRates.find((r) => r.currency === currency);
+        const sellRate = matchedRate?.sell ?? 1;
+        originalAmount = foreignNum.toFixed(2);
+        exchangeRate = sellRate.toFixed(2);
+        rateType =
+          matchedRate?.rateType ?? (currency === 'USD' ? 'TARJETA' : currency);
+        amountArs = (foreignNum * sellRate).toFixed(2);
+      }
+
+      rowsToInsert.push({
+        userId,
+        amount: amountArs,
+        currency,
+        originalAmount,
+        exchangeRate,
+        rateType,
+        type: item.type,
+        categoryId: item.categoryId,
+        description: cleanDesc,
+        date: txDate,
+      });
+    }
+
+    const insertResult = await this.prisma.transaction.createMany({
+      data: rowsToInsert,
     });
 
     // Verificar alertas de presupuesto por cada (categoría, mes, año) afectado
@@ -281,25 +345,29 @@ export class ImportService {
       string,
       { categoryId: string; date: Date }
     >();
-    for (const tx of createdTransactions) {
-      if (tx.type !== 'EXPENSE') continue;
-      const key = `${tx.categoryId}|${tx.date.getFullYear()}-${tx.date.getMonth()}`;
+    for (const row of rowsToInsert) {
+      if (row.type !== 'EXPENSE') continue;
+      const key = `${row.categoryId}|${row.date.getFullYear()}-${row.date.getMonth()}`;
       if (!budgetCheckKeys.has(key)) {
-        budgetCheckKeys.set(key, { categoryId: tx.categoryId, date: tx.date });
+        budgetCheckKeys.set(key, {
+          categoryId: row.categoryId,
+          date: row.date,
+        });
       }
     }
 
-    for (const entry of budgetCheckKeys.values()) {
-      await this.budgetsService.checkAndNotifyBudgetAlert(
-        userId,
-        entry.categoryId,
-        entry.date,
-      );
-    }
+    await Promise.all(
+      Array.from(budgetCheckKeys.values()).map((entry) =>
+        this.budgetsService.checkAndNotifyBudgetAlert(
+          userId,
+          entry.categoryId,
+          entry.date,
+        ),
+      ),
+    );
 
     return {
-      importedCount: createdTransactions.length,
-      transactions: createdTransactions,
+      importedCount: insertResult.count,
     };
   }
 
@@ -417,8 +485,11 @@ export class ImportService {
         lower.includes('saldo anterior') ||
         lower.includes('saldo actual') ||
         lower.includes('total a pagar') ||
+        lower.includes('total consumos') ||
         lower.includes('pago minimo') ||
-        lower.includes('limite de compra')
+        lower.includes('limite de compra') ||
+        lower.includes('su pago en') ||
+        lower.includes('pago de resumen')
       ) {
         continue;
       }
@@ -434,10 +505,15 @@ export class ImportService {
       if (parsedAmount === null || Math.abs(parsedAmount) <= 0) continue;
 
       const currency = this.detectCurrencyInText(`${rawDesc} ${rawAmountPart}`);
-      const description = sanitizeTextField(rawDesc, 200);
+      const description = this.cleanPdfDescription(rawDesc);
       if (!description || description.length < 2) continue;
 
+      const isCreditCardRefund =
+        parsedAmount < 0 ||
+        lower.includes('dev.imp') ||
+        lower.includes('devolucion');
       const isIncome =
+        isCreditCardRefund ||
         this.looksLikeIncome(description) ||
         rawAmountPart.trim().startsWith('+');
 
@@ -451,6 +527,18 @@ export class ImportService {
     }
 
     return movements;
+  }
+
+  private cleanPdfDescription(rawDesc: string): string {
+    let text = rawDesc.trim();
+    text = text.replace(/^(?:[*KF])\s+/i, '');
+    text = text.replace(/\s+\d{6}\s*$/, '');
+    text = text.replace(/(?:USD|EUR|BRL)\s*\d[\d.,]*\s*$/i, '');
+    text = text.replace(/\s+[A-Za-z0-9]{7,12}\*?$/i, (m) =>
+      /[0-9]/.test(m) && /[A-Za-z]/.test(m) ? '' : m,
+    );
+    text = text.replace(/\*+$/, '').trim();
+    return sanitizeTextField(text, 200);
   }
 
   // ─── Extracción de CSV ──────────────────────────────────────────────────────
@@ -488,6 +576,7 @@ export class ImportService {
     let creditCol = -1;
     let typeCol = -1;
     let currencyCol = -1;
+    let categoryCol = -1;
     let startIndex = 0;
 
     if (hasHeader) {
@@ -523,6 +612,9 @@ export class ImportService {
       currencyCol = firstRowNorm.findIndex(
         (c) => c.includes('moneda') || c === 'currency',
       );
+      categoryCol = firstRowNorm.findIndex(
+        (c) => c.includes('categoria') || c === 'category',
+      );
 
       if (dateCol < 0) dateCol = 0;
       if (descCol < 0) descCol = Math.min(1, rows[0].length - 1);
@@ -541,8 +633,13 @@ export class ImportService {
       const date = parseFlexibleDate(rawDate);
       if (!date) continue;
 
+      const rawCategory = categoryCol >= 0 ? (cols[categoryCol] ?? '') : '';
+      const categoryHint = rawCategory
+        ? sanitizeTextField(rawCategory, 60)
+        : null;
+
       const rawDesc = cols[descCol] ?? '';
-      const description = sanitizeTextField(rawDesc, 200);
+      const description = sanitizeTextField(rawDesc, 200) || categoryHint || '';
       if (!description) continue;
 
       let signedAmount: number | null = null;
@@ -603,6 +700,7 @@ export class ImportService {
         amount: +Math.abs(signedAmount).toFixed(2),
         currency,
         type,
+        categoryHint,
       });
     }
 
@@ -651,6 +749,7 @@ export class ImportService {
       if (code === 'ARS') continue;
       if (
         new RegExp(`\\b${code}\\b`).test(upper) ||
+        new RegExp(`${code}\\s*\\d`).test(upper) ||
         (code === 'USD' && (upper.includes('U$S') || upper.includes('US$'))) ||
         (code === 'EUR' && upper.includes('€')) ||
         (code === 'BRL' && upper.includes('R$'))
@@ -676,5 +775,13 @@ export class ImportService {
 
   private toDayKey(date: Date): string {
     return date.toISOString().slice(0, 10);
+  }
+
+  private decodeFileName(rawName: string): string {
+    try {
+      return decodeURIComponent(rawName);
+    } catch {
+      return rawName.replace(/%20/g, ' ');
+    }
   }
 }

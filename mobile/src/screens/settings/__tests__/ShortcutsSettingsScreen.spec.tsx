@@ -15,6 +15,16 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ goBack: mockGoBack }),
 }));
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn().mockResolvedValue(null),
+  setItem: jest.fn().mockResolvedValue(undefined),
+  removeItem: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('../../../context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'user-1', name: 'Isidro' } }),
+}));
+
 jest.mock('../../../api/client', () => ({
   __esModule: true,
   API_URL: 'http://localhost:3000/api/v1',
@@ -83,7 +93,11 @@ jest.mock('lucide-react-native', () => ({
   Lock: () => null,
   ExternalLink: () => null,
   Play: () => null,
-  ShieldCheck: () => null,
+  Check: () => null,
+  X: () => null,
+  ChevronRight: () => null,
+  ChevronDown: () => null,
+  ChevronUp: () => null,
 }));
 
 describe('ShortcutsSettingsScreen', () => {
@@ -95,7 +109,7 @@ describe('ShortcutsSettingsScreen', () => {
     });
   });
 
-  it('genera, copia y revoca el token personal y bloquea Apple Pay / Mails en Gratis', async () => {
+  it('abre el flujo guiado de Gasto rapido, genera y copia clave automaticamente, bloquea Pro y permite desconectar', async () => {
     (apiClient.post as jest.Mock).mockResolvedValueOnce({
       data: { token: 'sc_generated_token_1234567890abcdef' },
     });
@@ -106,16 +120,24 @@ describe('ShortcutsSettingsScreen', () => {
     await render(<ShortcutsSettingsScreen />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('shortcut-rotate-token-button')).toBeTruthy();
+      expect(screen.getByTestId('shortcut-card-manual')).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByTestId('shortcut-rotate-token-button'));
+    // En Gratis, Apple Pay y Mails abren Paywall
+    await fireEvent.press(screen.getByTestId('shortcut-card-applePay'));
+    expect(mockOpenPaywall).toHaveBeenCalledWith('shortcuts');
+
+    await fireEvent.press(screen.getByTestId('shortcut-card-email'));
+    expect(mockOpenPaywall).toHaveBeenCalledTimes(2);
+
+    // Abrir configuracion guiada de Gasto rapido -> genera token automaticamente
+    await fireEvent.press(screen.getByTestId('shortcut-card-manual'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('shortcut-visible-token')).toBeTruthy();
-      expect(
-        screen.getByText('sc_generated_token_1234567890abcdef'),
-      ).toBeTruthy();
+      expect(screen.getByText('Configurar Gasto rápido')).toBeTruthy();
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/integrations/shortcut-token/rotate',
+      );
     });
 
     await fireEvent.press(screen.getByTestId('shortcut-copy-token-button'));
@@ -123,20 +145,14 @@ describe('ShortcutsSettingsScreen', () => {
       'sc_generated_token_1234567890abcdef',
     );
 
-    // En plan Gratis, Apple Pay y Mails abren el Paywall
-    await fireEvent.press(screen.getByTestId('shortcut-install-apple-pay-button'));
-    expect(mockOpenPaywall).toHaveBeenCalledWith('shortcuts');
-
-    await fireEvent.press(screen.getByTestId('shortcut-install-email-button'));
-    expect(mockOpenPaywall).toHaveBeenCalledTimes(2);
-
-    // Revocar token
+    // Cerrar modal y desconectar desde tarjeta de conexion
+    await fireEvent.press(screen.getByTestId('shortcut-modal-close'));
     await fireEvent.press(screen.getByTestId('shortcut-revoke-token-button'));
+
     await waitFor(() => {
       expect(apiClient.delete).toHaveBeenCalledWith(
         '/integrations/shortcut-token',
       );
-      expect(screen.queryByTestId('shortcut-visible-token')).toBeNull();
     });
   });
 });

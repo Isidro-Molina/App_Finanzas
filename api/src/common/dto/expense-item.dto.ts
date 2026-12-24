@@ -44,8 +44,9 @@ export interface NormalizedExpenseItem {
 
 export function normalizeAndValidateExpenseItems(
   items: ExpenseItemDto[] | undefined,
-  expectedTotal: number,
+  _expectedTotal?: number,
 ): NormalizedExpenseItem[] {
+  void _expectedTotal;
   if (!items || items.length === 0) return [];
 
   const normalized: NormalizedExpenseItem[] = items.map((item, idx) => {
@@ -79,13 +80,6 @@ export function normalizeAndValidateExpenseItems(
       position: idx,
     };
   });
-
-  const sum = normalized.reduce((acc, it) => acc + parseFloat(it.total), 0);
-  if (Math.abs(sum - expectedTotal) > 0.05) {
-    throw new BadRequestException(
-      `La suma de los ítems (${sum.toFixed(2)}) debe coincidir con el monto total del gasto (${expectedTotal.toFixed(2)})`,
-    );
-  }
 
   return normalized;
 }

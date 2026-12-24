@@ -27,6 +27,7 @@ import { useSubscription } from '../../context/SubscriptionContext';
 import { Spinner } from '../../components/Spinner';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { formatCurrency } from '../../utils/currency';
+import { formatForeignAmount } from '../../utils/exchangeRates';
 import { getCategoryColor } from '../../utils/categoryColors';
 import { awaitDashboardRefresh } from '../../utils/syncEvents';
 
@@ -47,6 +48,14 @@ interface ReviewItem extends PreviewMovement {
   selected: boolean;
   categoryId: string | null;
   categoryName: string;
+}
+
+function safeDecodeFileName(name: string): string {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name.replace(/%20/g, ' ');
+  }
 }
 
 export const ImportStatementsScreen: React.FC = () => {
@@ -73,6 +82,16 @@ export const ImportStatementsScreen: React.FC = () => {
     [items],
   );
 
+  const selectionMode = useMemo<'NONE' | 'ALL' | 'NEW' | 'CUSTOM'>(() => {
+    if (items.length === 0) return 'NONE';
+    const selectedCount = selectedItems.length;
+    if (selectedCount === 0) return 'NONE';
+    if (selectedCount === items.length) return 'ALL';
+    const matchesOnlyNew = items.every((it) => it.selected === !it.isDuplicate);
+    if (matchesOnlyNew) return 'NEW';
+    return 'CUSTOM';
+  }, [items, selectedItems]);
+
   const selectedExpenseTotal = useMemo(
     () =>
       selectedItems
@@ -80,6 +99,24 @@ export const ImportStatementsScreen: React.FC = () => {
         .reduce((acc, it) => acc + Number(it.amount || 0), 0),
     [selectedItems],
   );
+
+  const applyPreviewResponse = (data: any, fallbackName: string) => {
+    const previewItems: PreviewMovement[] = data?.items ?? [];
+    setFileMeta({
+      fileName: safeDecodeFileName(data?.fileName || fallbackName),
+      format: data?.format === 'PDF' ? 'PDF' : 'CSV',
+      duplicatesCount: Number(data?.duplicatesCount ?? 0),
+    });
+
+    setItems(
+      previewItems.map((it) => ({
+        ...it,
+        selected: !it.isDuplicate,
+        categoryId: it.suggestedCategoryId,
+        categoryName: it.suggestedCategoryName,
+      })),
+    );
+  };
 
   const handlePickFile = async () => {
     if (!isPro) {
@@ -125,21 +162,7 @@ export const ImportStatementsScreen: React.FC = () => {
         timeout: 30000,
       });
 
-      const previewItems: PreviewMovement[] = res.data?.items ?? [];
-      setFileMeta({
-        fileName: res.data?.fileName || asset.name || 'Resumen',
-        format: res.data?.format === 'PDF' ? 'PDF' : 'CSV',
-        duplicatesCount: Number(res.data?.duplicatesCount ?? 0),
-      });
-
-      setItems(
-        previewItems.map((it) => ({
-          ...it,
-          selected: !it.isDuplicate,
-          categoryId: it.suggestedCategoryId,
-          categoryName: it.suggestedCategoryName,
-        })),
-      );
+      applyPreviewResponse(res.data, asset.name || 'Resumen');
     } catch (e: any) {
       const limitFeature = extractPlanLimitFeature(e);
       if (limitFeature) {
@@ -288,7 +311,7 @@ export const ImportStatementsScreen: React.FC = () => {
               color: colors.textPrimary,
             }}
           >
-            Importar Resumen
+            Importar resumen
           </Text>
           <Text
             style={{
@@ -297,7 +320,7 @@ export const ImportStatementsScreen: React.FC = () => {
               color: colors.textMuted,
             }}
           >
-            Resúmenes bancarios en PDF o CSV (máx. 5 MB)
+            Subí el resumen de tu banco o tarjeta
           </Text>
         </View>
       </View>
@@ -430,9 +453,7 @@ export const ImportStatementsScreen: React.FC = () => {
                       color: colors.textPrimary,
                     }}
                   >
-                    {fileMeta
-                      ? 'Elegir otro archivo PDF o CSV'
-                      : 'Seleccionar resumen PDF o CSV'}
+                    {fileMeta ? 'Elegir otro archivo' : 'Elegir archivo PDF o CSV'}
                   </Text>
                   <Text
                     style={{
@@ -442,7 +463,7 @@ export const ImportStatementsScreen: React.FC = () => {
                       textAlign: 'center',
                     }}
                   >
-                    Límite 5 MB. Detectamos fechas, montos, categorías sugeridas y posibles duplicados.
+                    Hasta 5 MB. Detectamos fechas, montos, categorías y posibles duplicados.
                   </Text>
                 </>
               )}
@@ -491,57 +512,87 @@ export const ImportStatementsScreen: React.FC = () => {
 
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                   <TouchableOpacity
+                    testID="import-filter-new"
                     onPress={selectOnlyNew}
                     style={{
                       paddingHorizontal: 10,
                       paddingVertical: 6,
                       borderRadius: 8,
-                      backgroundColor: colors.brandLight,
+                      backgroundColor:
+                        selectionMode === 'NEW'
+                          ? colors.brandLight
+                          : colors.bgSubtle,
+                      borderWidth: 1,
+                      borderColor:
+                        selectionMode === 'NEW' ? colors.brand : 'transparent',
                     }}
                   >
                     <Text
                       style={{
                         fontFamily: 'Inter_600SemiBold',
                         fontSize: 11,
-                        color: colors.brand,
+                        color:
+                          selectionMode === 'NEW'
+                            ? colors.brand
+                            : colors.textSecondary,
                       }}
                     >
                       Solo nuevos
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
+                    testID="import-filter-all"
                     onPress={selectAll}
                     style={{
                       paddingHorizontal: 10,
                       paddingVertical: 6,
                       borderRadius: 8,
-                      backgroundColor: colors.bgSubtle,
+                      backgroundColor:
+                        selectionMode === 'ALL'
+                          ? colors.brandLight
+                          : colors.bgSubtle,
+                      borderWidth: 1,
+                      borderColor:
+                        selectionMode === 'ALL' ? colors.brand : 'transparent',
                     }}
                   >
                     <Text
                       style={{
                         fontFamily: 'Inter_600SemiBold',
                         fontSize: 11,
-                        color: colors.textSecondary,
+                        color:
+                          selectionMode === 'ALL'
+                            ? colors.brand
+                            : colors.textSecondary,
                       }}
                     >
                       Todos
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
+                    testID="import-filter-none"
                     onPress={clearSelection}
                     style={{
                       paddingHorizontal: 10,
                       paddingVertical: 6,
                       borderRadius: 8,
-                      backgroundColor: colors.bgSubtle,
+                      backgroundColor:
+                        selectionMode === 'NONE'
+                          ? colors.brandLight
+                          : colors.bgSubtle,
+                      borderWidth: 1,
+                      borderColor:
+                        selectionMode === 'NONE' ? colors.brand : 'transparent',
                     }}
                   >
                     <Text
                       style={{
                         fontFamily: 'Inter_600SemiBold',
                         fontSize: 11,
-                        color: colors.textSecondary,
+                        color:
+                          selectionMode === 'NONE'
+                            ? colors.brand
+                            : colors.textSecondary,
                       }}
                     >
                       Ninguno
@@ -628,7 +679,9 @@ export const ImportStatementsScreen: React.FC = () => {
                         }}
                       >
                         {isIncome ? '+' : '-'}
-                        {formatCurrency(item.amount)}
+                        {item.currency && item.currency !== 'ARS'
+                          ? formatForeignAmount(item.amount, item.currency)
+                          : formatCurrency(item.amount)}
                       </Text>
                     </View>
 

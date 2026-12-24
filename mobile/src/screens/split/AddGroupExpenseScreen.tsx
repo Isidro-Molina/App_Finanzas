@@ -22,7 +22,6 @@ import { Spinner } from '../../components/Spinner';
 import {
   DraftExpenseItem,
   ExpenseItemsEditor,
-  calculateItemsSum,
   serializeDraftItems,
 } from '../../components/ExpenseItemsEditor';
 import { awaitGroupDetailRefresh } from '../../utils/syncEvents';
@@ -247,22 +246,9 @@ export const AddGroupExpenseScreen: React.FC = () => {
     if (items.length > 0 && serializedItems.length !== items.length) {
       await showAlert({
         title: 'Ítems incompletos',
-        message: 'Completá nombre y precio unitario mayor a cero en todos los ítems o eliminá los vacíos.',
+        message: 'Completá el ítem y un monto mayor a cero o eliminá las filas vacías.',
       });
       return;
-    }
-
-    const expectedItemsTotal =
-      rateOption === 'ARS' ? totalParsed : convertedForeignAmount;
-    if (serializedItems.length > 0) {
-      const itemsSum = calculateItemsSum(items);
-      if (Math.abs(itemsSum - expectedItemsTotal) > 0.05) {
-        await showAlert({
-          title: 'Total de ítems distinto',
-          message: `La suma del desglose (${formatNumberToAmountInput(itemsSum)}) no coincide con el monto del gasto (${formatNumberToAmountInput(expectedItemsTotal)}). Tocá "Usar total" en el desglose o ajustá los montos.`,
-        });
-        return;
-      }
     }
 
     setLoading(true);

@@ -301,9 +301,9 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
 
       await expect(
         service.addExpense('user-1', 'group-1', {
-          description: 'Asado inconsistente',
+          description: 'Asado con ítem vacío',
           amount: '30000.00',
-          items: [{ name: 'Carne', quantity: 1, unitPrice: '10000.00' }],
+          items: [{ name: '   ', quantity: 1, unitPrice: '10000.00' }],
         }),
       ).rejects.toThrow(BadRequestException);
     });
