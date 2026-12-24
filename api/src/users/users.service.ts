@@ -14,7 +14,9 @@ import { MailService } from 'src/mail/mail.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import {
+  PAYMENT_METHOD_CURRENCIES,
   PaymentMethodDto,
+  PaymentMethodCurrency,
   StoredPaymentMethod,
 } from './dto/payment-method.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -63,11 +65,11 @@ export function parseStoredPaymentMethods(
         bank: typeof item.bank === 'string' ? item.bank.trim() : '',
         alias: typeof item.alias === 'string' ? item.alias.trim() : '',
         currency:
-          item.currency === 'ARS' ||
-          item.currency === 'USD' ||
-          item.currency === 'EUR' ||
-          item.currency === 'BRL'
-            ? item.currency
+          typeof item.currency === 'string' &&
+          (PAYMENT_METHOD_CURRENCIES as readonly string[]).includes(
+            item.currency,
+          )
+            ? (item.currency as PaymentMethodCurrency)
             : 'ALL',
         isDefault: Boolean(item.isDefault),
       }))

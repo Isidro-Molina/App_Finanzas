@@ -19,6 +19,8 @@ import {
   ShieldCheck,
   ExternalLink,
   Sparkles,
+  Info,
+  AlertCircle,
 } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import {
@@ -48,7 +50,7 @@ const FEATURE_CONTEXT_COPY: Record<
   groups: {
     title: 'Creá grupos sin límites',
     subtitle:
-      'Alcanzaste el tope de 2 grupos activos del plan Gratis. Activá Plan Pro o Plan Viaje para organizar todos tus grupos.',
+      'Alcanzaste el tope de 3 grupos activos del plan Gratis. Activá Plan Pro o Plan Viaje para organizar todos tus grupos.',
     defaultTab: 'PRO',
   },
   categories: {
@@ -66,7 +68,7 @@ const FEATURE_CONTEXT_COPY: Record<
   currencies: {
     title: 'Usá todas las monedas a la vez',
     subtitle:
-      'En el plan Gratis podés elegir hasta 3 monedas visibles. Activá todas las monedas simultáneamente para tus viajes y gastos.',
+      'En el plan Gratis podés elegir hasta 3 monedas visibles. Activá todas las monedas del mundo simultáneamente para tus viajes y gastos.',
     defaultTab: 'TRAVEL',
   },
   csv_range: {
@@ -102,10 +104,10 @@ const FEATURE_CONTEXT_COPY: Record<
 };
 
 const BENEFITS: Array<{ title: string; freeNote: string }> = [
-  { title: 'Grupos activos ilimitados', freeNote: 'Gratis: hasta 2' },
+  { title: 'Grupos activos ilimitados', freeNote: 'Gratis: hasta 3' },
   { title: 'Categorías propias ilimitadas', freeNote: 'Gratis: hasta 3' },
   { title: 'Límites de presupuesto ilimitados', freeNote: 'Gratis: hasta 2/mes' },
-  { title: 'Todas las monedas visibles a la vez', freeNote: 'Gratis: hasta 3' },
+  { title: 'Todas las monedas mundiales a la vez', freeNote: 'Gratis: hasta 3' },
   { title: 'Exportación CSV con rango histórico completo', freeNote: 'Gratis: mes corriente' },
   { title: 'Escaneo de tickets y facturas ilimitado', freeNote: 'Gratis: hasta 3/mes' },
   { title: 'Importador de resúmenes PDF / CSV y Atajos Apple Pay / Mails', freeNote: 'Exclusivo Pro y Viaje' },
@@ -123,6 +125,8 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
     packages,
     purchasing,
     restoring,
+    paywallFeedback,
+    clearPaywallFeedback,
     purchasePackage,
     restorePurchases,
   } = useSubscription();
@@ -140,8 +144,9 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
   useEffect(() => {
     if (visible) {
       setActiveTab(contextCopy.defaultTab);
+      clearPaywallFeedback();
     }
-  }, [visible, contextCopy.defaultTab]);
+  }, [visible, contextCopy.defaultTab, clearPaywallFeedback]);
 
   useEffect(() => {
     if (visiblePackages.length > 0) {
@@ -200,6 +205,14 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
       })
     : null;
 
+  const ctaLabel = isPro
+    ? selectedPkg?.id === 'pro_annual'
+      ? 'Cambiar a Plan Pro Anual'
+      : `Cambiar o extender (${selectedPkg?.title ?? 'Plan Pro'})`
+    : activeTab === 'PRO'
+      ? `Continuar con ${selectedPkg?.title ?? 'Plan Pro'}`
+      : `Activar ${selectedPkg?.title ?? 'Plan Viaje'}`;
+
   return (
     <Modal
       visible={visible}
@@ -247,7 +260,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                   color: '#FFFFFF',
                 }}
               >
-                Finova Pro y Plan Viaje
+                {isPro ? 'Finova Pro Activo' : 'Finova Pro y Plan Viaje'}
               </Text>
             </View>
 
@@ -278,7 +291,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
               marginBottom: 6,
             }}
           >
-            {contextCopy.title}
+            {isPro ? 'Tu Plan Pro está activo' : contextCopy.title}
           </Text>
           <Text
             style={{
@@ -288,7 +301,9 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
               color: 'rgba(255,255,255,0.88)',
             }}
           >
-            {contextCopy.subtitle}
+            {isPro
+              ? 'Ya tenés acceso completo a todas las herramientas de Finova. Podés cambiar de plan, extender tu acceso o gestionar tu suscripción.'
+              : contextCopy.subtitle}
           </Text>
         </LinearGradient>
 
@@ -298,26 +313,45 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
         >
           {isPro ? (
             <View
+              testID="paywall-pro-active-card"
               style={{
                 backgroundColor: isDark ? '#064E3B' : '#ECFDF5',
                 borderRadius: 16,
                 padding: 16,
                 borderWidth: 1,
                 borderColor: '#10B981',
-                gap: 6,
+                gap: 8,
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <ShieldCheck size={18} color="#059669" />
-                <Text
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                  <ShieldCheck size={18} color="#059669" />
+                  <Text
+                    style={{
+                      fontFamily: 'Outfit_700Bold',
+                      fontSize: 15,
+                      color: isDark ? '#D1FAE5' : '#065F46',
+                    }}
+                  >
+                    Acceso Pro habilitado
+                  </Text>
+                </View>
+                <View
                   style={{
-                    fontFamily: 'Outfit_700Bold',
-                    fontSize: 15,
-                    color: isDark ? '#D1FAE5' : '#065F46',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    backgroundColor: '#10B981',
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 99,
                   }}
                 >
-                  Tu acceso Pro está activo
-                </Text>
+                  <Check size={11} color="#FFFFFF" />
+                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: '#FFFFFF' }}>
+                    Activo
+                  </Text>
+                </View>
               </View>
               <Text
                 style={{
@@ -332,10 +366,18 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
               </Text>
               <TouchableOpacity
                 onPress={handleManageSubscription}
+                activeOpacity={0.8}
                 style={{
-                  marginTop: 6,
+                  marginTop: 4,
+                  backgroundColor: isDark ? '#065F46' : '#FFFFFF',
+                  borderRadius: 12,
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  borderWidth: 1,
+                  borderColor: '#10B98150',
                   flexDirection: 'row',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: 6,
                 }}
               >
@@ -367,7 +409,10 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
           >
             <TouchableOpacity
               testID="paywall-tab-pro"
-              onPress={() => setActiveTab('PRO')}
+              onPress={() => {
+                setActiveTab('PRO');
+                clearPaywallFeedback();
+              }}
               activeOpacity={0.8}
               style={{
                 flex: 1,
@@ -397,7 +442,10 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
 
             <TouchableOpacity
               testID="paywall-tab-travel"
-              onPress={() => setActiveTab('TRAVEL')}
+              onPress={() => {
+                setActiveTab('TRAVEL');
+                clearPaywallFeedback();
+              }}
               activeOpacity={0.8}
               style={{
                 flex: 1,
@@ -457,7 +505,10 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                 <TouchableOpacity
                   key={pkg.id}
                   testID={`paywall-package-${pkg.id}`}
-                  onPress={() => setSelectedId(pkg.id)}
+                  onPress={() => {
+                    setSelectedId(pkg.id);
+                    clearPaywallFeedback();
+                  }}
                   activeOpacity={0.8}
                   style={{
                     backgroundColor: colors.bgCard,
@@ -540,7 +591,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                     <Text
                       style={{
                         fontFamily: 'Outfit_700Bold',
-                        fontSize: 14,
+                        fontSize: 13,
                         color: colors.textPrimary,
                       }}
                     >
@@ -561,6 +612,64 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
             })}
           </View>
 
+          {/* Inline feedback banner (evita bloqueo de doble Modal en iOS) */}
+          {paywallFeedback ? (
+            <View
+              testID="paywall-feedback-banner"
+              style={{
+                backgroundColor:
+                  paywallFeedback.type === 'error'
+                    ? isDark
+                      ? '#450A0A'
+                      : '#FEF2F2'
+                    : colors.brandLight,
+                borderRadius: 14,
+                padding: 14,
+                borderWidth: 1,
+                borderColor:
+                  paywallFeedback.type === 'error' ? '#EF4444' : `${colors.brand}40`,
+                flexDirection: 'row',
+                alignItems: 'flex-start',
+                gap: 10,
+              }}
+            >
+              {paywallFeedback.type === 'error' ? (
+                <AlertCircle size={18} color="#EF4444" />
+              ) : (
+                <Info size={18} color={colors.brand} />
+              )}
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 13,
+                    color:
+                      paywallFeedback.type === 'error'
+                        ? '#DC2626'
+                        : colors.textPrimary,
+                  }}
+                >
+                  {paywallFeedback.title}
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: 'Inter_400Regular',
+                    fontSize: 12,
+                    lineHeight: 17,
+                    color:
+                      paywallFeedback.type === 'error'
+                        ? isDark
+                          ? '#FECACA'
+                          : '#991B1B'
+                        : colors.textSecondary,
+                  }}
+                >
+                  {paywallFeedback.message}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
           {/* Benefits list */}
           <View
             style={{
@@ -572,16 +681,24 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
               gap: 10,
             }}
           >
-            <Text
-              style={{
-                fontFamily: 'Outfit_700Bold',
-                fontSize: 14,
-                color: colors.textPrimary,
-                marginBottom: 2,
-              }}
-            >
-              Qué incluye {activeTab === 'PRO' ? 'Plan Pro' : 'Plan Viaje'}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
+              <Text
+                style={{
+                  fontFamily: 'Outfit_700Bold',
+                  fontSize: 14,
+                  color: colors.textPrimary,
+                }}
+              >
+                Qué incluye {activeTab === 'PRO' ? 'Plan Pro' : 'Plan Viaje'}
+              </Text>
+              {isPro ? (
+                <View style={{ backgroundColor: '#ECFDF5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: '#059669' }}>
+                    Incluido en tu plan
+                  </Text>
+                </View>
+              ) : null}
+            </View>
             {BENEFITS.map((item) => (
               <View
                 key={item.title}
@@ -651,9 +768,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                   color: '#FFFFFF',
                 }}
               >
-                {activeTab === 'PRO'
-                  ? `Continuar con ${selectedPkg?.title ?? 'Plan Pro'}`
-                  : `Activar ${selectedPkg?.title ?? 'Plan Viaje'}`}
+                {ctaLabel}
               </Text>
             )}
           </TouchableOpacity>

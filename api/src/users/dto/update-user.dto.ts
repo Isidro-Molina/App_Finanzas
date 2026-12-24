@@ -86,7 +86,7 @@ export class UpdateUserDto {
   @ArrayUnique({ message: 'Las monedas visibles no pueden repetirse' })
   @IsIn(SUPPORTED_CURRENCIES, {
     each: true,
-    message: 'Cada moneda debe ser ARS, USD, EUR o BRL',
+    message: 'Una o más monedas seleccionadas no están soportadas',
   })
   visibleCurrencies?: CurrencyCode[];
 }

@@ -23,7 +23,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { Spinner } from '../../components/Spinner';
 import { formatCurrency } from '../../utils/currency';
-import { formatForeignAmount, getRateMeta } from '../../utils/exchangeRates';
+import { CurrencyCode, formatForeignAmount, getRateMeta } from '../../utils/exchangeRates';
 import { awaitGroupDetailRefresh } from '../../utils/syncEvents';
 import {
   getDebtorBankOptions,
@@ -36,7 +36,7 @@ export interface SettleSplitRef {
   splitId: string;
   description: string;
   amountOwed: number;
-  currency?: 'ARS' | 'USD' | 'EUR' | 'BRL';
+  currency?: CurrencyCode;
   exchangeRate?: number | null;
   rateType?: string | null;
 }
@@ -69,12 +69,12 @@ export const SettleDebtScreen: React.FC = () => {
   const { groupId, groupName, strictPayments = false, creditor, amountArs, splits = [] } = params;
 
   const singleSplit = splits.length === 1 ? splits[0] : null;
-  const expCurrency = (singleSplit?.currency || 'ARS') as 'ARS' | 'USD' | 'EUR' | 'BRL';
+  const expCurrency = (singleSplit?.currency || 'ARS') as CurrencyCode;
   const expRate = Number(singleSplit?.exchangeRate) || 0;
   const isForeignSingle = Boolean(singleSplit && expCurrency !== 'ARS' && expRate > 0);
   const foreignAmount = isForeignSingle ? Number((amountArs / expRate).toFixed(2)) : 0;
 
-  const [payCurrency, setPayCurrency] = useState<'ARS' | 'USD' | 'EUR' | 'BRL'>(
+  const [payCurrency, setPayCurrency] = useState<CurrencyCode>(
     isForeignSingle ? expCurrency : 'ARS',
   );
 

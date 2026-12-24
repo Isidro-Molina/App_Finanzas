@@ -41,6 +41,8 @@ export const RateAppModal: React.FC<RateAppModalProps> = ({ visible, onClose }) 
 
   const handlePositiveReview = async () => {
     onClose();
+    // Esperar el cierre del Modal en iOS antes de abrir el diálogo nativo de StoreKit
+    await new Promise<void>((resolve) => setTimeout(resolve, 300));
     try {
       const canReview = await StoreReview.hasAction();
       if (canReview) {

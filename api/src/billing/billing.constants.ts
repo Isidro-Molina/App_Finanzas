@@ -2,7 +2,7 @@ export const PLAN_TIERS = ['FREE', 'PRO'] as const;
 export type PlanTier = (typeof PLAN_TIERS)[number];
 
 export const FREE_LIMITS = {
-  maxActiveGroups: 2,
+  maxActiveGroups: 3,
   maxCustomCategories: 3,
   maxBudgetsPerMonth: 2,
   maxVisibleCurrencies: 3,

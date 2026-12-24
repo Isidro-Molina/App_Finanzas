@@ -58,13 +58,11 @@ export const AddTransactionScreen: React.FC = () => {
   const rawInitialRateCode: RateOptionCode =
     transaction?.rateType && RATE_OPTIONS.some((r) => r.code === transaction.rateType)
       ? (transaction.rateType as RateOptionCode)
-      : transaction?.currency === 'EUR'
-        ? 'EUR'
-        : transaction?.currency === 'BRL'
-          ? 'BRL'
-          : transaction?.currency === 'USD'
-            ? (user?.regionCode && user.regionCode !== 'AR' ? 'OFICIAL' : 'TARJETA')
-            : 'ARS';
+      : transaction?.currency === 'USD'
+        ? (user?.regionCode && user.regionCode !== 'AR' ? 'OFICIAL' : 'TARJETA')
+        : transaction?.currency
+          ? getRateMeta(null, transaction.currency).code
+          : 'ARS';
 
   const visibleRateOptions = useMemo(
     () =>

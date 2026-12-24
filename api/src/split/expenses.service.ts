@@ -8,6 +8,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
 import { BudgetsService } from 'src/finances/budgets.service';
 import { BillingService } from 'src/billing/billing.service';
+import type { CurrencyCode } from 'src/users/user-preferences.constants';
 import { AddExpenseDto } from './dto/add-expense.dto';
 
 @Injectable()
@@ -316,7 +317,7 @@ export class ExpensesService {
     groupId: string,
     expenseId: string,
     splitId: string,
-    paidCurrency?: 'ARS' | 'USD' | 'EUR' | 'BRL',
+    paidCurrency?: CurrencyCode,
   ) {
     await this.assertMember(userId, groupId);
 

@@ -7,13 +7,11 @@ import {
   MaxLength,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { SUPPORTED_CURRENCIES } from '../user-preferences.constants';
 
 export const PAYMENT_METHOD_CURRENCIES = [
   'ALL',
-  'ARS',
-  'USD',
-  'EUR',
-  'BRL',
+  ...SUPPORTED_CURRENCIES,
 ] as const;
 export type PaymentMethodCurrency = (typeof PAYMENT_METHOD_CURRENCIES)[number];
 
@@ -49,7 +47,7 @@ export class PaymentMethodDto {
 
   @IsOptional()
   @IsIn(PAYMENT_METHOD_CURRENCIES, {
-    message: 'currency debe ser ALL, ARS, USD, EUR o BRL',
+    message: 'Moneda de cuenta de cobro no soportada',
   })
   currency?: PaymentMethodCurrency;
 

@@ -41,7 +41,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { formatCurrency } from '../../utils/currency';
-import { getRateMeta, formatForeignAmount } from '../../utils/exchangeRates';
+import { getRateMeta, formatForeignAmount, CurrencyCode } from '../../utils/exchangeRates';
 import type { PaymentMethod } from '../../utils/paymentApps';
 
 interface Member {
@@ -73,7 +73,7 @@ interface SplitItem {
   userId: string;
   amountOwed: string;
   isPaid: boolean;
-  paidCurrency?: 'ARS' | 'USD' | 'EUR' | 'BRL' | null;
+  paidCurrency?: CurrencyCode | null;
   user: { id: string; name: string; email?: string };
 }
 
@@ -381,7 +381,7 @@ export const GroupDetailScreen = () => {
           splitId: split.id,
           description: expense.description,
           amountOwed: Number(split.amountOwed),
-          currency: (expense.currency || 'ARS') as 'ARS' | 'USD' | 'EUR' | 'BRL',
+          currency: (expense.currency || 'ARS') as CurrencyCode,
           exchangeRate: expense.exchangeRate ? Number(expense.exchangeRate) : null,
           rateType: expense.rateType ?? null,
         },
@@ -406,7 +406,7 @@ export const GroupDetailScreen = () => {
             splitId: s.id,
             description: exp.description,
             amountOwed: Number(s.amountOwed),
-            currency: (exp.currency || 'ARS') as 'ARS' | 'USD' | 'EUR' | 'BRL',
+            currency: (exp.currency || 'ARS') as CurrencyCode,
             exchangeRate: exp.exchangeRate ? Number(exp.exchangeRate) : null,
             rateType: exp.rateType ?? null,
           })),
@@ -428,7 +428,7 @@ export const GroupDetailScreen = () => {
     });
   };
 
-  const handleToggleSplit = async (splitId: string, paidCurrency?: 'ARS' | 'USD' | 'EUR' | 'BRL') => {
+  const handleToggleSplit = async (splitId: string, paidCurrency?: CurrencyCode) => {
     if (!selectedExpense) return;
     setTogglingSplitId(splitId);
     try {
@@ -1057,7 +1057,7 @@ export const GroupDetailScreen = () => {
                     const canToggle =
                       !isSplitPayer && (isStrict ? isPayerOfExpense : (isSplitMe || isPayerOfExpense));
 
-                    const expCurrency = (selectedExpense.currency || 'ARS') as 'ARS' | 'USD' | 'EUR' | 'BRL';
+                    const expCurrency = (selectedExpense.currency || 'ARS') as CurrencyCode;
                     const expRate = Number(selectedExpense.exchangeRate) || 0;
                     const isForeignExpense = expCurrency !== 'ARS' && expRate > 0;
                     const foreignShare = isForeignExpense

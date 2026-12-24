@@ -1,7 +1,41 @@
 import apiClient from '../api/client';
 
-export type RateOptionCode = 'ARS' | 'TARJETA' | 'BLUE' | 'MEP' | 'OFICIAL' | 'EUR' | 'BRL';
-export type CurrencyCode = 'ARS' | 'USD' | 'EUR' | 'BRL';
+export type CurrencyCode =
+  | 'ARS'
+  | 'USD'
+  | 'EUR'
+  | 'BRL'
+  | 'GBP'
+  | 'JPY'
+  | 'CHF'
+  | 'CAD'
+  | 'AUD'
+  | 'CLP'
+  | 'UYU'
+  | 'MXN'
+  | 'COP'
+  | 'PEN';
+
+export type ForeignCurrencyCode = Exclude<CurrencyCode, 'ARS'>;
+
+export type RateOptionCode =
+  | 'ARS'
+  | 'TARJETA'
+  | 'BLUE'
+  | 'MEP'
+  | 'OFICIAL'
+  | 'EUR'
+  | 'BRL'
+  | 'GBP'
+  | 'JPY'
+  | 'CHF'
+  | 'CAD'
+  | 'AUD'
+  | 'CLP'
+  | 'UYU'
+  | 'MXN'
+  | 'COP'
+  | 'PEN';
 
 export const FREE_MAX_VISIBLE_CURRENCIES = 3;
 
@@ -33,21 +67,91 @@ export const SUPPORTED_CURRENCIES: CurrencyOptionMeta[] = [
     name: 'Euro',
     shortLabel: 'Euro (EUR)',
     symbol: 'EUR',
-    description: 'Gastos en Europa y compras internacionales',
+    description: 'Europa y compras internacionales',
   },
   {
     code: 'BRL',
     name: 'Real Brasileño',
     shortLabel: 'Real (BRL)',
     symbol: 'BRL',
-    description: 'Ideal para viajes y consumos en Brasil',
+    description: 'Viajes y consumos en Brasil',
+  },
+  {
+    code: 'GBP',
+    name: 'Libra Esterlina',
+    shortLabel: 'Libra (GBP)',
+    symbol: 'GBP',
+    description: 'Reino Unido',
+  },
+  {
+    code: 'JPY',
+    name: 'Yen Japonés',
+    shortLabel: 'Yen (JPY)',
+    symbol: 'JPY',
+    description: 'Japón',
+  },
+  {
+    code: 'CHF',
+    name: 'Franco Suizo',
+    shortLabel: 'Franco (CHF)',
+    symbol: 'CHF',
+    description: 'Suiza',
+  },
+  {
+    code: 'CAD',
+    name: 'Dólar Canadiense',
+    shortLabel: 'CAD',
+    symbol: 'CAD',
+    description: 'Canadá',
+  },
+  {
+    code: 'AUD',
+    name: 'Dólar Australiano',
+    shortLabel: 'AUD',
+    symbol: 'AUD',
+    description: 'Australia',
+  },
+  {
+    code: 'CLP',
+    name: 'Peso Chileno',
+    shortLabel: 'CLP',
+    symbol: 'CLP',
+    description: 'Chile',
+  },
+  {
+    code: 'UYU',
+    name: 'Peso Uruguayo',
+    shortLabel: 'UYU',
+    symbol: 'UYU',
+    description: 'Uruguay',
+  },
+  {
+    code: 'MXN',
+    name: 'Peso Mexicano',
+    shortLabel: 'MXN',
+    symbol: 'MXN',
+    description: 'México',
+  },
+  {
+    code: 'COP',
+    name: 'Peso Colombiano',
+    shortLabel: 'COP',
+    symbol: 'COP',
+    description: 'Colombia',
+  },
+  {
+    code: 'PEN',
+    name: 'Sol Peruano',
+    shortLabel: 'PEN',
+    symbol: 'PEN',
+    description: 'Perú',
   },
 ];
 
 export interface ExchangeRateItem {
   rateType: Exclude<RateOptionCode, 'ARS'>;
   label: string;
-  currency: 'USD' | 'EUR' | 'BRL';
+  currency: ForeignCurrencyCode;
   buy: number;
   sell: number;
   updatedAt: string;
@@ -58,7 +162,7 @@ export interface RateOptionMeta {
   label: string;
   shortLabel: string;
   badge: string;
-  currency: 'ARS' | 'USD' | 'EUR' | 'BRL';
+  currency: CurrencyCode;
   symbol: string;
 }
 
@@ -119,6 +223,86 @@ export const RATE_OPTIONS: RateOptionMeta[] = [
     currency: 'BRL',
     symbol: 'BRL',
   },
+  {
+    code: 'GBP',
+    label: 'Libra Esterlina',
+    shortLabel: 'Libra',
+    badge: 'GBP',
+    currency: 'GBP',
+    symbol: 'GBP',
+  },
+  {
+    code: 'JPY',
+    label: 'Yen Japonés',
+    shortLabel: 'Yen',
+    badge: 'JPY',
+    currency: 'JPY',
+    symbol: 'JPY',
+  },
+  {
+    code: 'CHF',
+    label: 'Franco Suizo',
+    shortLabel: 'Franco',
+    badge: 'CHF',
+    currency: 'CHF',
+    symbol: 'CHF',
+  },
+  {
+    code: 'CAD',
+    label: 'Dólar Canadiense',
+    shortLabel: 'CAD',
+    badge: 'CAD',
+    currency: 'CAD',
+    symbol: 'CAD',
+  },
+  {
+    code: 'AUD',
+    label: 'Dólar Australiano',
+    shortLabel: 'AUD',
+    badge: 'AUD',
+    currency: 'AUD',
+    symbol: 'AUD',
+  },
+  {
+    code: 'CLP',
+    label: 'Peso Chileno',
+    shortLabel: 'CLP',
+    badge: 'CLP',
+    currency: 'CLP',
+    symbol: 'CLP',
+  },
+  {
+    code: 'UYU',
+    label: 'Peso Uruguayo',
+    shortLabel: 'UYU',
+    badge: 'UYU',
+    currency: 'UYU',
+    symbol: 'UYU',
+  },
+  {
+    code: 'MXN',
+    label: 'Peso Mexicano',
+    shortLabel: 'MXN',
+    badge: 'MXN',
+    currency: 'MXN',
+    symbol: 'MXN',
+  },
+  {
+    code: 'COP',
+    label: 'Peso Colombiano',
+    shortLabel: 'COP',
+    badge: 'COP',
+    currency: 'COP',
+    symbol: 'COP',
+  },
+  {
+    code: 'PEN',
+    label: 'Sol Peruano',
+    shortLabel: 'Sol',
+    badge: 'PEN',
+    currency: 'PEN',
+    symbol: 'PEN',
+  },
 ];
 
 export function getVisibleRateOptions(
@@ -165,14 +349,12 @@ export function getRateMeta(rateType?: string | null, currency?: string | null):
     const found = RATE_OPTIONS.find((r) => r.code === rateType);
     if (found) return found;
   }
-  if (currency === 'EUR') {
-    return RATE_OPTIONS.find((r) => r.code === 'EUR')!;
-  }
-  if (currency === 'BRL') {
-    return RATE_OPTIONS.find((r) => r.code === 'BRL')!;
-  }
   if (currency === 'USD') {
     return RATE_OPTIONS.find((r) => r.code === 'TARJETA')!;
+  }
+  if (currency) {
+    const byCurrency = RATE_OPTIONS.find((r) => r.currency === currency);
+    if (byCurrency) return byCurrency;
   }
   return RATE_OPTIONS[0];
 }
@@ -200,18 +382,20 @@ export async function fetchExchangeRates(): Promise<Record<string, ExchangeRateI
       return map;
     }
   } catch {
-    // Fallback directo a DolarApi si el backend local aún no fue reiniciado
+    // Fallback directo a APIs públicas si el backend local no está disponible
   }
 
   try {
-    const [dolaresRes, euroRes, brlRes] = await Promise.all([
+    const [dolaresRes, euroRes, brlRes, worldRes] = await Promise.all([
       fetch('https://dolarapi.com/v1/dolares'),
       fetch('https://dolarapi.com/v1/cotizaciones/eur').catch(() => null),
       fetch('https://dolarapi.com/v1/cotizaciones/brl').catch(() => null),
+      fetch('https://open.er-api.com/v6/latest/USD').catch(() => null),
     ]);
     const dolares = dolaresRes.ok ? await dolaresRes.json() : [];
     const euro = euroRes && euroRes.ok ? await euroRes.json() : null;
     const brl = brlRes && brlRes.ok ? await brlRes.json() : null;
+    const world = worldRes && worldRes.ok ? await worldRes.json() : null;
 
     const map: Record<string, ExchangeRateItem> = {};
     const findCasa = (casa: string) =>
@@ -285,9 +469,41 @@ export async function fetchExchangeRates(): Promise<Record<string, ExchangeRateI
         updatedAt: brl.fechaActualizacion || nowIso,
       };
     }
+
+    const usdBaseSell = Number(oficial?.venta || mep?.venta || blue?.venta || 1090);
+    const usdBaseBuy = Number(oficial?.compra || mep?.compra || blue?.compra || usdBaseSell);
+    const worldRates = world?.rates as Record<string, number> | undefined;
+    if (worldRates) {
+      const worldCodes: Array<Exclude<ForeignCurrencyCode, 'USD'>> = [
+        'GBP',
+        'JPY',
+        'CHF',
+        'CAD',
+        'AUD',
+        'CLP',
+        'UYU',
+        'MXN',
+        'COP',
+        'PEN',
+      ];
+      for (const code of worldCodes) {
+        const perUsd = worldRates[code];
+        if (typeof perUsd === 'number' && perUsd > 0) {
+          const meta = RATE_OPTIONS.find((r) => r.code === code);
+          map[code] = {
+            rateType: code,
+            label: meta?.label ?? code,
+            currency: code,
+            buy: +(usdBaseBuy / perUsd).toFixed(4),
+            sell: +(usdBaseSell / perUsd).toFixed(4),
+            updatedAt: nowIso,
+          };
+        }
+      }
+    }
+
     return map;
   } catch {
     return {};
   }
 }
-

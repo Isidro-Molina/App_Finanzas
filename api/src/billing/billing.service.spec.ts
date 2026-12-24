@@ -105,7 +105,7 @@ describe('BillingService - Planes, limites Gratis y webhook RevenueCat', () => {
       expect(freeStatus.expiresAt).toBeNull();
       expect(freeStatus.limits).toEqual({
         groupsUsed: 2,
-        groupsMax: 2,
+        groupsMax: 3,
         categoriesUsed: 1,
         categoriesMax: 3,
         budgetsUsed: 2,
@@ -159,9 +159,14 @@ describe('BillingService - Planes, limites Gratis y webhook RevenueCat', () => {
       visibleCurrencies: ['ARS', 'USD', 'EUR', 'BRL'],
     };
 
-    it('bloquea creacion del 3er grupo activo en Gratis con PLAN_LIMIT_GROUPS y permite en Pro', async () => {
+    it('bloquea creacion del 4to grupo activo en Gratis con PLAN_LIMIT_GROUPS y permite en Pro', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(freeUser);
       mockPrisma.group.count.mockResolvedValueOnce(2);
+      await expect(
+        service.assertCanCreateGroup('user-free'),
+      ).resolves.toBeUndefined();
+
+      mockPrisma.group.count.mockResolvedValueOnce(3);
 
       await expect(
         service.assertCanCreateGroup('user-free'),

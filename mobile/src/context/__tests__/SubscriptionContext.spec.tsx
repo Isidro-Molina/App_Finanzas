@@ -73,6 +73,8 @@ jest.mock('lucide-react-native', () => ({
   ShieldCheck: () => null,
   ExternalLink: () => null,
   Sparkles: () => null,
+  Info: () => null,
+  AlertCircle: () => null,
   HelpCircle: () => null,
   ChevronDown: () => null,
   ChevronUp: () => null,
@@ -111,14 +113,14 @@ describe('SubscriptionContext', () => {
   });
 
   it('sincroniza /billing/status con fallback seguro sin keys de RevenueCat y abre Paywall contextual', async () => {
-    (apiClient.get as jest.Mock).mockResolvedValueOnce({
+    (apiClient.get as jest.Mock).mockResolvedValue({
       data: {
         isPro: false,
         planTier: 'FREE',
         expiresAt: null,
         limits: {
-          groupsUsed: 2,
-          groupsMax: 2,
+          groupsUsed: 3,
+          groupsMax: 3,
           categoriesUsed: 1,
           categoriesMax: 3,
           budgetsUsed: 0,
@@ -140,7 +142,7 @@ describe('SubscriptionContext', () => {
     await waitFor(() => {
       expect(apiClient.get).toHaveBeenCalledWith('/billing/status');
       expect(screen.getByTestId('probe-plan').props.children).toBe('FREE:FREE');
-      expect(screen.getByTestId('probe-groups').props.children).toBe('2/2');
+      expect(screen.getByTestId('probe-groups').props.children).toBe('3/3');
       expect(screen.getByTestId('probe-sdk').props.children).toBe('FALLBACK');
     });
 

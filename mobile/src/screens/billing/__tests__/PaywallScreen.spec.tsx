@@ -56,6 +56,8 @@ jest.mock('lucide-react-native', () => ({
   ShieldCheck: () => null,
   ExternalLink: () => null,
   Sparkles: () => null,
+  Info: () => null,
+  AlertCircle: () => null,
   HelpCircle: () => null,
   ChevronDown: () => null,
   ChevronUp: () => null,
@@ -78,6 +80,8 @@ describe('PaywallScreen', () => {
       packages: FALLBACK_PACKAGES,
       purchasing: false,
       restoring: false,
+      paywallFeedback: null,
+      clearPaywallFeedback: jest.fn(),
       purchasePackage: mockPurchasePackage,
       restorePurchases: mockRestorePurchases,
     };
@@ -131,5 +135,29 @@ describe('PaywallScreen', () => {
       expect(mockRestorePurchases).toHaveBeenCalledTimes(1);
       expect(onClose).toHaveBeenCalled();
     });
+  });
+
+  it('muestra feedback inline dentro del Paywall y estado activo cuando isPro es true', async () => {
+    mockSubscriptionState = {
+      ...mockSubscriptionState,
+      isPro: true,
+      planTier: 'PRO',
+      expiresAt: '2027-01-31T23:59:59.000Z',
+      paywallFeedback: {
+        type: 'info',
+        title: 'Sin compras activas',
+        message: 'No encontramos suscripciones activas.',
+      },
+    };
+
+    await render(
+      <PaywallScreen visible featureKey="general" onClose={jest.fn()} />,
+    );
+
+    expect(screen.getByTestId('paywall-pro-active-card')).toBeTruthy();
+    expect(screen.getByText('Tu Plan Pro está activo')).toBeTruthy();
+    expect(screen.getByText('Incluido en tu plan')).toBeTruthy();
+    expect(screen.getByTestId('paywall-feedback-banner')).toBeTruthy();
+    expect(screen.getByText('Sin compras activas')).toBeTruthy();
   });
 });

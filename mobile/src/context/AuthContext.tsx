@@ -3,9 +3,10 @@ import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import apiClient, { setOnUnauthorizedCallback } from '../api/client';
 import type { PaymentMethod } from '../utils/paymentApps';
+import type { CurrencyCode } from '../utils/exchangeRates';
 
 export type RegionCode = 'AR' | 'LATAM' | 'GLOBAL';
-export type CurrencyCode = 'ARS' | 'USD' | 'EUR' | 'BRL';
+export type { CurrencyCode };
 
 export interface User {
   id: string;

@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Platform } from 'react-native';
+import { AppState, AppStateStatus, Platform } from 'react-native';
 import apiClient from '../api/client';
 import { useAuth } from './AuthContext';
 import { useDialog } from './DialogContext';
@@ -42,6 +42,12 @@ export interface SubscriptionPackageOption {
   rcPackage?: any;
 }
 
+export interface PaywallFeedback {
+  type: 'info' | 'error' | 'success';
+  title: string;
+  message: string;
+}
+
 interface SubscriptionContextData {
   isPro: boolean;
   planTier: PlanTier;
@@ -52,6 +58,8 @@ interface SubscriptionContextData {
   restoring: boolean;
   sdkConfigured: boolean;
   packages: SubscriptionPackageOption[];
+  paywallFeedback: PaywallFeedback | null;
+  clearPaywallFeedback: () => void;
   refreshStatus: () => Promise<void>;
   openPaywall: (featureKey?: PaywallFeatureKey) => void;
   closePaywall: () => void;
@@ -61,7 +69,7 @@ interface SubscriptionContextData {
 
 const DEFAULT_FREE_LIMITS: BillingLimits = {
   groupsUsed: 0,
-  groupsMax: 2,
+  groupsMax: 3,
   categoriesUsed: 0,
   categoriesMax: 3,
   budgetsUsed: 0,
@@ -80,7 +88,7 @@ export const FALLBACK_PACKAGES: SubscriptionPackageOption[] = [
     title: 'Plan Pro Anual',
     subtitle: 'Acceso total todo el año con renovación anual',
     badge: 'Mejor valor',
-    priceLabel: 'Ver en tienda',
+    priceLabel: 'Precio App Store',
     periodNote: 'facturación anual',
     isDynamicPrice: false,
   },
@@ -90,7 +98,7 @@ export const FALLBACK_PACKAGES: SubscriptionPackageOption[] = [
     tab: 'PRO',
     title: 'Plan Pro Mensual',
     subtitle: 'Todas las funciones Pro con renovación mensual',
-    priceLabel: 'Ver en tienda',
+    priceLabel: 'Precio App Store',
     periodNote: 'por mes',
     isDynamicPrice: false,
   },
@@ -100,7 +108,7 @@ export const FALLBACK_PACKAGES: SubscriptionPackageOption[] = [
     tab: 'TRAVEL',
     title: 'Pase Viaje 7 días',
     subtitle: '7 días de acceso total sin suscripción',
-    priceLabel: 'Ver en tienda',
+    priceLabel: 'Precio App Store',
     periodNote: 'pago único',
     isDynamicPrice: false,
   },
@@ -111,7 +119,7 @@ export const FALLBACK_PACKAGES: SubscriptionPackageOption[] = [
     title: 'Pase Viaje 15 días',
     subtitle: 'Ideal para vacaciones de dos semanas',
     badge: 'Más elegido',
-    priceLabel: 'Ver en tienda',
+    priceLabel: 'Precio App Store',
     periodNote: 'pago único',
     isDynamicPrice: false,
   },
@@ -121,7 +129,7 @@ export const FALLBACK_PACKAGES: SubscriptionPackageOption[] = [
     tab: 'TRAVEL',
     title: 'Pase Viaje 30 días',
     subtitle: 'Un mes completo sin renovación automática',
-    priceLabel: 'Ver en tienda',
+    priceLabel: 'Precio App Store',
     periodNote: 'pago único',
     isDynamicPrice: false,
   },
@@ -137,6 +145,8 @@ const DEFAULT_CONTEXT_VALUE: SubscriptionContextData = {
   restoring: false,
   sdkConfigured: false,
   packages: FALLBACK_PACKAGES,
+  paywallFeedback: null,
+  clearPaywallFeedback: () => {},
   refreshStatus: async () => {},
   openPaywall: () => {},
   closePaywall: () => {},
@@ -145,6 +155,8 @@ const DEFAULT_CONTEXT_VALUE: SubscriptionContextData = {
 };
 
 const SubscriptionContext = createContext<SubscriptionContextData>(DEFAULT_CONTEXT_VALUE);
+
+const FOREGROUND_REFRESH_MIN_INTERVAL_MS = 15_000;
 
 function loadPurchasesModule(): any | null {
   try {
@@ -190,7 +202,7 @@ function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
   const mapped: SubscriptionPackageOption[] = allPackages.map((pkg) => {
     const productId: string = pkg.product?.identifier ?? pkg.identifier ?? '';
     const lower = `${pkg.identifier ?? ''} ${productId}`.toLowerCase();
-    const priceLabel: string = pkg.product?.priceString || 'Ver en tienda';
+    const priceLabel: string = pkg.product?.priceString || 'Precio App Store';
 
     const isTravel =
       lower.includes('travel') ||
@@ -237,7 +249,6 @@ function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
     };
   });
 
-  // Asegurar que ambas pestañas (Pro y Viaje) tengan opciones visibles si solo se configuro una en RevenueCat
   const hasPro = mapped.some((m) => m.tab === 'PRO');
   const hasTravel = mapped.some((m) => m.tab === 'TRAVEL');
 
@@ -251,7 +262,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const { user, token } = useAuth();
-  const { showAlert, toast } = useDialog();
+  const { toast } = useDialog();
 
   const [isPro, setIsPro] = useState(false);
   const [planTier, setPlanTier] = useState<PlanTier>('FREE');
@@ -265,8 +276,10 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [paywallVisible, setPaywallVisible] = useState(false);
   const [paywallFeature, setPaywallFeature] = useState<PaywallFeatureKey>('general');
+  const [paywallFeedback, setPaywallFeedback] = useState<PaywallFeedback | null>(null);
 
   const rcConfiguredRef = useRef(false);
+  const lastRefreshAtRef = useRef(0);
 
   const applyStatusResponse = useCallback((data: any) => {
     if (!data) return;
@@ -291,6 +304,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const refreshStatus = useCallback(async () => {
     if (!token || !user) return;
+    lastRefreshAtRef.current = Date.now();
     setLoading(true);
     try {
       const res = await apiClient.get('/billing/status');
@@ -301,6 +315,24 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       setLoading(false);
     }
   }, [token, user, applyStatusResponse]);
+
+  // Refrescar estado del plan automáticamente cada vez que el usuario vuelve a abrir la app
+  useEffect(() => {
+    if (!user || !token) return;
+
+    const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        const elapsed = Date.now() - lastRefreshAtRef.current;
+        if (elapsed >= FOREGROUND_REFRESH_MIN_INTERVAL_MS) {
+          void refreshStatus();
+        }
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [user, token, refreshStatus]);
 
   // Inicializar RevenueCat con fallback seguro si faltan keys o modulo nativo (ej. Expo Go)
   useEffect(() => {
@@ -313,6 +345,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         setExpiresAt(null);
         setLimits(DEFAULT_FREE_LIMITS);
         setPaywallVisible(false);
+        setPaywallFeedback(null);
 
         if (rcConfiguredRef.current) {
           const Purchases = loadPurchasesModule();
@@ -325,10 +358,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
 
-      // 1. Cargar estado autoritativo del backend
       await refreshStatus();
 
-      // 2. Configurar RevenueCat si hay API key y modulo nativo disponible
       const apiKey = getRevenueCatApiKey();
       const Purchases = loadPurchasesModule();
 
@@ -371,12 +402,22 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [user, token, refreshStatus]);
 
-  const openPaywall = useCallback((featureKey: PaywallFeatureKey = 'general') => {
-    setPaywallFeature(featureKey);
-    setPaywallVisible(true);
+  const clearPaywallFeedback = useCallback(() => {
+    setPaywallFeedback(null);
   }, []);
 
+  const openPaywall = useCallback(
+    (featureKey: PaywallFeatureKey = 'general') => {
+      setPaywallFeedback(null);
+      setPaywallFeature(featureKey);
+      setPaywallVisible(true);
+      void refreshStatus();
+    },
+    [refreshStatus],
+  );
+
   const closePaywall = useCallback(() => {
+    setPaywallFeedback(null);
     setPaywallVisible(false);
   }, []);
 
@@ -393,14 +434,16 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const purchasePackage = useCallback(
     async (packageId: string): Promise<boolean> => {
+      setPaywallFeedback(null);
       const selected = packages.find((p) => p.id === packageId);
       const Purchases = loadPurchasesModule();
 
       if (!sdkConfigured || !selected?.rcPackage || !Purchases?.purchasePackage) {
-        await showAlert({
-          title: 'Compras no configuradas en este entorno',
+        setPaywallFeedback({
+          type: 'info',
+          title: 'Compras en modo desarrollo',
           message:
-            'Para completar compras reales desde App Store o Google Play es necesario un build nativo con las claves de RevenueCat configuradas.',
+            'Todavía no están vinculadas las claves de RevenueCat / App Store Connect. Cuando se configure la tienda, aquí se abrirá la hoja de pago nativa con el precio exacto en tu moneda.',
         });
         return false;
       }
@@ -413,14 +456,20 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         if (activeNow) {
           toast('Suscripción activada correctamente');
         } else {
-          toast('Compra procesada. Actualizando estado del plan...');
+          setPaywallFeedback({
+            type: 'info',
+            title: 'Compra recibida',
+            message:
+              'Tu compra fue procesada por la tienda. El estado de tu plan se actualizará en unos segundos.',
+          });
         }
         return activeNow;
       } catch (e: any) {
         if (e?.userCancelled) {
           return false;
         }
-        await showAlert({
+        setPaywallFeedback({
+          type: 'error',
           title: 'No se pudo completar la compra',
           message:
             e?.message || 'Ocurrió un error al procesar la compra con la tienda.',
@@ -430,10 +479,11 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         setPurchasing(false);
       }
     },
-    [packages, sdkConfigured, user?.id, syncWithBackend, showAlert, toast],
+    [packages, sdkConfigured, user?.id, syncWithBackend, toast],
   );
 
   const restorePurchases = useCallback(async (): Promise<boolean> => {
+    setPaywallFeedback(null);
     setRestoring(true);
     try {
       const Purchases = loadPurchasesModule();
@@ -448,7 +498,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       if (activeNow) {
         toast('Compras restauradas correctamente');
       } else {
-        await showAlert({
+        setPaywallFeedback({
+          type: 'info',
           title: 'Sin compras activas',
           message:
             'No encontramos suscripciones ni pases de viaje activos asociados a esta cuenta.',
@@ -456,7 +507,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       return activeNow;
     } catch (e: any) {
-      await showAlert({
+      setPaywallFeedback({
+        type: 'error',
         title: 'Error al restaurar',
         message:
           e?.message || 'No pudimos verificar tus compras en este momento.',
@@ -465,7 +517,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
     } finally {
       setRestoring(false);
     }
-  }, [sdkConfigured, user?.id, syncWithBackend, showAlert, toast]);
+  }, [sdkConfigured, user?.id, syncWithBackend, toast]);
 
   return (
     <SubscriptionContext.Provider
@@ -479,6 +531,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         restoring,
         sdkConfigured,
         packages,
+        paywallFeedback,
+        clearPaywallFeedback,
         refreshStatus,
         openPaywall,
         closePaywall,

@@ -11,6 +11,10 @@ import {
 } from 'class-validator';
 import { TransactionType } from '@prisma/client';
 import { IsPositiveDecimal } from 'src/common/validators/is-positive-decimal.decorator';
+import {
+  SUPPORTED_CURRENCIES,
+  SUPPORTED_RATE_TYPES,
+} from 'src/users/user-preferences.constants';
 
 export class CreateTransactionDto {
   @IsPositiveDecimal()
@@ -18,8 +22,8 @@ export class CreateTransactionDto {
   amount: string; // Monto final en ARS (Prisma lo convierte a Decimal)
 
   @IsOptional()
-  @IsIn(['ARS', 'USD', 'EUR', 'BRL'], {
-    message: 'currency debe ser ARS, USD, EUR o BRL',
+  @IsIn(SUPPORTED_CURRENCIES, {
+    message: 'Moneda no soportada',
   })
   currency?: string;
 
@@ -35,7 +39,7 @@ export class CreateTransactionDto {
 
   @IsOptional()
   @ValidateIf((_, val) => val !== null && val !== undefined)
-  @IsIn(['TARJETA', 'BLUE', 'MEP', 'OFICIAL', 'EUR', 'BRL', 'CUSTOM'])
+  @IsIn(SUPPORTED_RATE_TYPES)
   rateType?: string | null;
 
   @IsEnum(TransactionType, { message: 'type debe ser INCOME o EXPENSE' })
