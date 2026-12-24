@@ -325,6 +325,35 @@ describe('SubscriptionContext', () => {
       'monthly_latam',
       'weekly_latam',
     ]);
+
+    // Si el usuario ya uso su prueba gratis (INELIGIBLE = 1), oculta introTrialLabel
+    const ineligibleMapped = mapOfferingsToPackages(
+      {
+        current: {
+          availablePackages: [
+            {
+              identifier: '$rc_annual',
+              packageType: 'ANNUAL',
+              product: {
+                identifier: 'yearly_latam',
+                priceString: '$24.99',
+                introPrice: {
+                  price: 0,
+                  priceString: '$0.00',
+                  cycles: 1,
+                  period: 'P7D',
+                  periodUnit: 'DAY',
+                  periodNumberOfUnits: 7,
+                },
+              },
+            },
+          ],
+        },
+      },
+      { yearly_latam: { status: 1 } },
+    );
+
+    expect(ineligibleMapped[0].introTrialLabel).toBeUndefined();
   });
 
   it('mapPurchaseErrorToSpanish traduce errores en ingles del SDK / Test Store a espanol limpio', () => {

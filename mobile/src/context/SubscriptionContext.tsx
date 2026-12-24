@@ -252,7 +252,14 @@ function formatIntroTrialLabel(introPrice: any): string | undefined {
   return undefined;
 }
 
-export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOption[] {
+// Valores del enum INTRO_ELIGIBILITY_STATUS de react-native-purchases
+const INTRO_ELIGIBILITY_INELIGIBLE = 1;
+const INTRO_ELIGIBILITY_NO_OFFER = 3;
+
+export function mapOfferingsToPackages(
+  offerings: any,
+  eligibilityMap?: Record<string, { status?: number }> | null,
+): SubscriptionPackageOption[] {
   // Usar offerings.current para respetar siempre las reglas de Targeting de RevenueCat (ej. Latam vs Global)
   const currentPackages: any[] = Array.isArray(
     offerings?.current?.availablePackages,
@@ -284,7 +291,14 @@ export function mapOfferingsToPackages(offerings: any): SubscriptionPackageOptio
     const lower = `${pkg.identifier ?? ''} ${productId}`.toLowerCase();
     const pkgType = String(pkg.packageType ?? '').toUpperCase();
     const priceLabel: string = pkg.product?.priceString || 'Precio App Store';
-    const introTrialLabel = formatIntroTrialLabel(pkg.product?.introPrice);
+
+    const eligibilityStatus = eligibilityMap?.[productId]?.status;
+    const trialDisallowed =
+      eligibilityStatus === INTRO_ELIGIBILITY_INELIGIBLE ||
+      eligibilityStatus === INTRO_ELIGIBILITY_NO_OFFER;
+    const introTrialLabel = trialDisallowed
+      ? undefined
+      : formatIntroTrialLabel(pkg.product?.introPrice);
 
     const isWeeklyOrTravel =
       pkgType === 'WEEKLY' ||
@@ -385,6 +399,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const [paywallFeedback, setPaywallFeedback] = useState<PaywallFeedback | null>(null);
 
   const rcConfiguredRef = useRef(false);
+  const currentOfferingRef = useRef<any>(null);
   const lastRefreshAtRef = useRef(0);
 
   const isPro = backendIsPro || sdkIsPro;
@@ -534,8 +549,28 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
         if (typeof Purchases.getOfferings === 'function') {
           const offerings = await Purchases.getOfferings();
+          currentOfferingRef.current = offerings?.current ?? null;
+
+          let eligibilityMap: Record<string, { status?: number }> | null = null;
+          if (
+            Platform.OS === 'ios' &&
+            typeof Purchases.checkTrialOrIntroductoryPriceEligibility === 'function'
+          ) {
+            const productIds = (offerings?.current?.availablePackages ?? [])
+              .map((p: any) => p?.product?.identifier)
+              .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
+            if (productIds.length > 0) {
+              try {
+                eligibilityMap =
+                  await Purchases.checkTrialOrIntroductoryPriceEligibility(productIds);
+              } catch {
+                eligibilityMap = null;
+              }
+            }
+          }
+
           if (active) {
-            setPackages(mapOfferingsToPackages(offerings));
+            setPackages(mapOfferingsToPackages(offerings, eligibilityMap));
           }
         }
       } catch {
@@ -564,6 +599,17 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       setPaywallFeature(featureKey);
       setPaywallVisible(true);
       void refreshStatus();
+
+      if (rcConfiguredRef.current) {
+        const Purchases = loadPurchasesModule();
+        if (typeof Purchases?.trackCustomPaywallImpression === 'function') {
+          void Promise.resolve(
+            Purchases.trackCustomPaywallImpression({
+              offering: currentOfferingRef.current,
+            }),
+          ).catch(() => {});
+        }
+      }
     },
     [refreshStatus],
   );
