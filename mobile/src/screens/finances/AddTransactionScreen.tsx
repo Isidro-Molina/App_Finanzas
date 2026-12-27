@@ -6,20 +6,36 @@ import {
   TouchableOpacity,
   ScrollView,
   Platform,
+  Modal,
+  Pressable,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import {
+  ArrowLeft,
+  Calendar,
+  Clock,
+  Trash2,
+  Camera,
+  Image as ImageIcon,
+  ScanLine,
+  Store,
+  Briefcase,
+  AlignLeft,
+  Plus,
+  X,
+} from 'lucide-react-native';
 import apiClient from '../../api/client';
-import { ArrowLeft, Calendar, Clock, Trash2, RefreshCw, Camera, Image as ImageIcon, ScanLine } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import { useSubscription } from '../../context/SubscriptionContext';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
-import { formatCurrency } from '../../utils/currency';
 import { Spinner } from '../../components/Spinner';
+import { CurrencyAmountHero } from '../../components/CurrencyAmountHero';
 import {
   DraftExpenseItem,
   ExpenseItemsEditor,
@@ -29,7 +45,6 @@ import {
 import { awaitDashboardRefresh } from '../../utils/syncEvents';
 import { getCategoryColor } from '../../utils/categoryColors';
 import {
-  formatAmountInput,
   parseAmountInput,
   formatNumberToAmountInput,
 } from '../../utils/amountInput';
@@ -40,16 +55,8 @@ import {
   fetchExchangeRates,
   getRateMeta,
   getVisibleRateOptions,
-  formatForeignAmount,
 } from '../../utils/exchangeRates';
-
-interface Category {
-  id: string;
-  name: string;
-  icon: string | null; // stores color hex
-  type: 'INCOME' | 'EXPENSE';
-  isHidden?: boolean;
-}
+import { formatShortDateChip } from '../../utils/transactionDisplay';
 
 export const AddTransactionScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -63,10 +70,13 @@ export const AddTransactionScreen: React.FC = () => {
   const isEditing = Boolean(transaction?.id);
 
   const rawInitialRateCode: RateOptionCode =
-    transaction?.rateType && RATE_OPTIONS.some((r) => r.code === transaction.rateType)
+    transaction?.rateType &&
+    RATE_OPTIONS.some((r) => r.code === transaction.rateType)
       ? (transaction.rateType as RateOptionCode)
       : transaction?.currency === 'USD'
-        ? (user?.regionCode && user.regionCode !== 'AR' ? 'OFICIAL' : 'TARJETA')
+        ? user?.regionCode && user.regionCode !== 'AR'
+          ? 'OFICIAL'
+          : 'TARJETA'
         : transaction?.currency
           ? getRateMeta(null, transaction.currency).code
           : 'ARS';
@@ -88,23 +98,29 @@ export const AddTransactionScreen: React.FC = () => {
     : visibleRateOptions[0].code;
 
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>(
-    transaction?.type === 'INCOME' ? 'INCOME' : 'EXPENSE'
+    transaction?.type === 'INCOME' ? 'INCOME' : 'EXPENSE',
   );
   const [rateOption, setRateOption] = useState<RateOptionCode>(initialRateCode);
   const [inputInArs, setInputInArs] = useState<boolean>(false);
   const [ratesMap, setRatesMap] = useState<Record<string, ExchangeRateItem>>({});
   const [loadingRates, setLoadingRates] = useState(false);
   const [customRate, setCustomRate] = useState(
-    transaction?.exchangeRate ? formatNumberToAmountInput(Number(transaction.exchangeRate)) : ''
+    transaction?.exchangeRate
+      ? formatNumberToAmountInput(Number(transaction.exchangeRate))
+      : '',
   );
   const [amount, setAmount] = useState(
     transaction?.originalAmount && initialRateCode !== 'ARS'
       ? formatNumberToAmountInput(Math.abs(Number(transaction.originalAmount)))
       : transaction?.amount
         ? formatNumberToAmountInput(Math.abs(Number(transaction.amount)))
-        : ''
+        : '',
   );
-  const [description, setDescription] = useState(transaction?.description || '');
+  const [title, setTitle] = useState(transaction?.description || '');
+  const [notes, setNotes] = useState(transaction?.notes || '');
+  const [notesExpanded, setNotesExpanded] = useState(
+    Boolean(transaction?.notes && String(transaction.notes).trim().length > 0),
+  );
   const [selectedDate, setSelectedDate] = useState(() => {
     if (transaction?.date) return new Date(transaction.date);
     const now = new Date();
@@ -117,7 +133,13 @@ export const AddTransactionScreen: React.FC = () => {
     ) {
       const maxDayInMonth = new Date(initYear, initMonth, 0).getDate();
       const safeDay = Math.min(now.getDate(), maxDayInMonth);
-      return new Date(initYear, initMonth - 1, safeDay, now.getHours(), now.getMinutes());
+      return new Date(
+        initYear,
+        initMonth - 1,
+        safeDay,
+        now.getHours(),
+        now.getMinutes(),
+      );
     }
     return now;
   });
@@ -126,11 +148,12 @@ export const AddTransactionScreen: React.FC = () => {
   const [showTimePicker, setShowTimePicker] = useState(false);
   const { categories, loading: fetchingCategories } = useCategories();
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
-    transaction?.categoryId || transaction?.category?.id || null
+    transaction?.categoryId || transaction?.category?.id || null,
   );
   const [items, setItems] = useState<DraftExpenseItem[]>(() =>
     mapApiItemsToDraft(transaction?.items),
   );
+  const [scanSheetOpen, setScanSheetOpen] = useState(false);
   const [scanningReceipt, setScanningReceipt] = useState(false);
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -141,13 +164,65 @@ export const AddTransactionScreen: React.FC = () => {
       ? Math.max(0, limits.scansMax - limits.scansUsed)
       : null;
 
+  const formattedDate = formatShortDateChip(selectedDate);
+  const formattedTime = selectedDate.toLocaleTimeString('es-AR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  const loadRates = async (selectedCode: RateOptionCode = rateOption) => {
+    setLoadingRates(true);
+    try {
+      const map = await fetchExchangeRates();
+      setRatesMap(map);
+      if (selectedCode !== 'ARS' && map[selectedCode]?.sell && !customRate) {
+        setCustomRate(formatNumberToAmountInput(map[selectedCode].sell));
+      }
+    } finally {
+      setLoadingRates(false);
+    }
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadRates(rateOption);
+    }, []),
+  );
+
+  React.useEffect(() => {
+    if (!selectedCategoryId && categories.length > 0) {
+      const firstMatching = categories.find(
+        (c) => c.type === type && !c.isHidden,
+      );
+      if (firstMatching) {
+        setSelectedCategoryId(firstMatching.id);
+      }
+    }
+  }, [categories, selectedCategoryId, type]);
+
+  const handleSelectRateOption = (code: RateOptionCode) => {
+    setRateOption(code);
+    if (code === 'ARS') {
+      setCustomRate('');
+      setInputInArs(false);
+      return;
+    }
+    const liveRate = ratesMap[code]?.sell;
+    if (liveRate) {
+      setCustomRate(formatNumberToAmountInput(liveRate));
+    } else {
+      loadRates(code).then(() => {});
+    }
+  };
+
   const applyScannedReceiptData = (data: any) => {
     setType('EXPENSE');
     if (data?.amount && Number(data.amount) > 0) {
       setAmount(formatNumberToAmountInput(Number(data.amount)));
     }
-    if (data?.description || data?.merchant) {
-      setDescription(data.description || data.merchant);
+    if (data?.merchant || data?.description) {
+      setTitle(data.merchant || data.description);
     }
     if (data?.date) {
       const parsedDate = new Date(data.date);
@@ -182,7 +257,12 @@ export const AddTransactionScreen: React.FC = () => {
   };
 
   const handleScanReceipt = async (source: 'camera' | 'gallery') => {
-    if (!isPro && limits.scansMax !== null && limits.scansUsed >= limits.scansMax) {
+    setScanSheetOpen(false);
+    if (
+      !isPro &&
+      limits.scansMax !== null &&
+      limits.scansUsed >= limits.scansMax
+    ) {
       openPaywall('receipt_scans');
       return;
     }
@@ -248,8 +328,7 @@ export const AddTransactionScreen: React.FC = () => {
         openPaywall(limitFeature);
         return;
       }
-      const msg =
-        e.response?.data?.message || 'No se pudo escanear el ticket.';
+      const msg = e.response?.data?.message || 'No se pudo escanear el ticket.';
       await showAlert({
         title: 'Error al escanear',
         message: Array.isArray(msg) ? msg[0] : msg,
@@ -259,54 +338,9 @@ export const AddTransactionScreen: React.FC = () => {
     }
   };
 
-  const formattedDate = selectedDate.toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' });
-  const formattedTime = selectedDate.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
-
-  const loadRates = async (selectedCode: RateOptionCode = rateOption) => {
-    setLoadingRates(true);
-    try {
-      const map = await fetchExchangeRates();
-      setRatesMap(map);
-      if (selectedCode !== 'ARS' && map[selectedCode]?.sell && !customRate) {
-        setCustomRate(formatNumberToAmountInput(map[selectedCode].sell));
-      }
-    } finally {
-      setLoadingRates(false);
-    }
-  };
-
-  useFocusEffect(
-    React.useCallback(() => {
-      loadRates(rateOption);
-    }, [])
-  );
-
-  React.useEffect(() => {
-    if (!selectedCategoryId && categories.length > 0) {
-      const firstMatching = categories.find((c) => c.type === type && !c.isHidden);
-      if (firstMatching) {
-        setSelectedCategoryId(firstMatching.id);
-      }
-    }
-  }, [categories, selectedCategoryId, type]);
-
-  const handleSelectRateOption = (code: RateOptionCode) => {
-    setRateOption(code);
-    if (code === 'ARS') {
-      setCustomRate('');
-      setInputInArs(false);
-      return;
-    }
-    const liveRate = ratesMap[code]?.sell;
-    if (liveRate) {
-      setCustomRate(formatNumberToAmountInput(liveRate));
-    } else {
-      loadRates(code).then(() => {});
-    }
-  };
-
   const activeRateMeta =
-    visibleRateOptions.find((o) => o.code === rateOption) ?? getRateMeta(rateOption);
+    visibleRateOptions.find((o) => o.code === rateOption) ??
+    getRateMeta(rateOption);
   const parsedInputAmount = parseAmountInput(amount);
   const parsedExchangeRate = parseAmountInput(customRate);
   const convertedArsAmount =
@@ -325,13 +359,16 @@ export const AddTransactionScreen: React.FC = () => {
         : parsedInputAmount;
 
   const filteredCategories = categories.filter(
-    (c) => c.type === type && (!c.isHidden || (isEditing && c.id === selectedCategoryId)),
+    (c) =>
+      c.type === type &&
+      (!c.isHidden || (isEditing && c.id === selectedCategoryId)),
   );
 
   const handleDelete = async () => {
     const confirmed = await showConfirm({
-      title: 'Eliminar transacción',
-      message: '¿Estás seguro de que querés eliminar esta transacción? Esta acción no se puede deshacer.',
+      title: 'Eliminar movimiento',
+      message:
+        '¿Estás seguro de que querés eliminar este movimiento? Esta acción no se puede deshacer.',
       confirmText: 'Eliminar',
       destructive: true,
     });
@@ -343,8 +380,12 @@ export const AddTransactionScreen: React.FC = () => {
       await awaitDashboardRefresh();
       navigation.goBack();
     } catch (e: any) {
-      const msg = e.response?.data?.message || 'Error al eliminar la transacción';
-      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
+      const msg =
+        e.response?.data?.message || 'Error al eliminar la transacción';
+      await showAlert({
+        title: 'Error',
+        message: Array.isArray(msg) ? msg[0] : msg,
+      });
     } finally {
       setDeleting(false);
     }
@@ -353,15 +394,27 @@ export const AddTransactionScreen: React.FC = () => {
   const handleSubmit = async () => {
     const parsedAmount = parseAmountInput(amount);
     if (!amount.trim() || isNaN(parsedAmount) || parsedAmount <= 0) {
-      await showAlert({ title: 'Monto inválido', message: 'Por favor ingresá un monto mayor a cero.' });
+      await showAlert({
+        title: 'Monto inválido',
+        message: 'Por favor ingresá un monto mayor a cero.',
+      });
       return;
     }
-    if (rateOption !== 'ARS' && (isNaN(parsedExchangeRate) || parsedExchangeRate <= 0)) {
-      await showAlert({ title: 'Cotización inválida', message: 'Por favor ingresá una cotización válida mayor a cero.' });
+    if (
+      rateOption !== 'ARS' &&
+      (isNaN(parsedExchangeRate) || parsedExchangeRate <= 0)
+    ) {
+      await showAlert({
+        title: 'Cotización inválida',
+        message: 'Por favor ingresá una cotización válida mayor a cero.',
+      });
       return;
     }
     if (!selectedCategoryId) {
-      await showAlert({ title: 'Categoría requerida', message: 'Por favor seleccioná una categoría.' });
+      await showAlert({
+        title: 'Categoría requerida',
+        message: 'Por favor seleccioná una categoría.',
+      });
       return;
     }
 
@@ -382,10 +435,14 @@ export const AddTransactionScreen: React.FC = () => {
     if (items.length > 0 && serializedItems.length !== items.length) {
       await showAlert({
         title: 'Ítems incompletos',
-        message: 'Completá el ítem y un monto mayor a cero o eliminá las filas vacías.',
+        message:
+          'Completá el concepto y un monto mayor a cero o eliminá las filas vacías.',
       });
       return;
     }
+
+    const cleanTitle = title.trim();
+    const cleanNotes = notes.trim();
 
     setLoading(true);
     try {
@@ -393,11 +450,13 @@ export const AddTransactionScreen: React.FC = () => {
         amount: finalArsAmount.toFixed(2),
         currency: activeRateMeta.currency,
         originalAmount: finalForeignAmount,
-        exchangeRate: rateOption === 'ARS' ? null : parsedExchangeRate.toFixed(2),
+        exchangeRate:
+          rateOption === 'ARS' ? null : parsedExchangeRate.toFixed(2),
         rateType: rateOption === 'ARS' ? null : rateOption,
         type,
         categoryId: selectedCategoryId,
-        description: description.trim() ? description.trim() : isEditing ? null : undefined,
+        description: cleanTitle ? cleanTitle : isEditing ? null : undefined,
+        notes: cleanNotes ? cleanNotes : isEditing ? null : undefined,
         date: selectedDate.toISOString(),
         ...(serializedItems.length > 0 || isEditing
           ? { items: serializedItems }
@@ -417,8 +476,12 @@ export const AddTransactionScreen: React.FC = () => {
         openPaywall(limitFeature);
         return;
       }
-      const msg = e.response?.data?.message || 'Error al guardar la transacción';
-      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
+      const msg =
+        e.response?.data?.message || 'Error al guardar la transacción';
+      await showAlert({
+        title: 'Error',
+        message: Array.isArray(msg) ? msg[0] : msg,
+      });
     } finally {
       setLoading(false);
     }
@@ -427,440 +490,578 @@ export const AddTransactionScreen: React.FC = () => {
   const cardStyle = {
     backgroundColor: colors.bgCard,
     marginHorizontal: 20,
-    marginBottom: 16,
+    marginBottom: 14,
     borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
     shadowColor: '#000' as string,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: isDark ? 0.2 : 0.035,
+    shadowRadius: 12,
     elevation: 2,
   };
 
+  const headerTitle = isEditing
+    ? 'Editar movimiento'
+    : type === 'INCOME'
+      ? 'Nuevo ingreso'
+      : 'Nuevo gasto';
+
+  const submitLabel = isEditing
+    ? 'Guardar cambios'
+    : type === 'INCOME'
+      ? 'Guardar ingreso'
+      : 'Guardar gasto';
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 20,
+          paddingTop: 52,
+          paddingBottom: 14,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
-            style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}
+            accessibilityLabel="Volver"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              backgroundColor: colors.bgCard,
+              borderWidth: 1,
+              borderColor: colors.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
             <ArrowLeft size={18} color={colors.textSecondary} />
           </TouchableOpacity>
-          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 20, color: colors.textPrimary }}>
-            {isEditing ? 'Editar Transacción' : 'Nueva Transacción'}
+          <Text
+            style={{
+              fontFamily: 'Outfit_700Bold',
+              fontSize: 20,
+              color: colors.textPrimary,
+            }}
+            numberOfLines={1}
+          >
+            {headerTitle}
           </Text>
         </View>
 
-        {isEditing && (
+        {isEditing ? (
           <TouchableOpacity
+            testID="delete-transaction-button"
             onPress={handleDelete}
             disabled={deleting}
-            style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FCA5A5', alignItems: 'center', justifyContent: 'center' }}
+            accessibilityLabel="Eliminar movimiento"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              backgroundColor: `${colors.expense}18`,
+              borderWidth: 1,
+              borderColor: `${colors.expense}40`,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
             {deleting ? (
-              <Spinner size={18} color="#DC2626" />
+              <Spinner size={18} color={colors.expense} />
             ) : (
-              <Trash2 size={18} color="#DC2626" />
+              <Trash2 size={18} color={colors.expense} />
             )}
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            testID="scan-receipt-open-button"
+            onPress={() => setScanSheetOpen(true)}
+            disabled={scanningReceipt}
+            activeOpacity={0.8}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 12,
+              backgroundColor: colors.brandLight,
+              borderWidth: 1,
+              borderColor: `${colors.brand}35`,
+            }}
+          >
+            <ScanLine size={15} color={colors.brand} />
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 12,
+                color: colors.brand,
+              }}
+            >
+              Ticket
+            </Text>
           </TouchableOpacity>
         )}
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-
-        {/* Escaneo de ticket OCR (Cámara o Galería) */}
-        {!isEditing && (
-          <View style={{ ...cardStyle, padding: 16 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <ScanLine size={17} color={colors.brand} />
-                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.textPrimary }}>
-                  Escanear ticket
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 28 }}
+      >
+        {/* Inline OCR feedback banner (only while scanning or right after scan) */}
+        {(scanningReceipt || ocrNotice) && (
+          <View
+            style={{
+              marginHorizontal: 20,
+              marginBottom: 12,
+              paddingHorizontal: 14,
+              paddingVertical: 11,
+              borderRadius: 14,
+              backgroundColor: colors.brandLight,
+              borderWidth: 1,
+              borderColor: `${colors.brand}35`,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            {scanningReceipt ? (
+              <>
+                <Spinner size={16} color={colors.brand} />
+                <Text
+                  style={{
+                    flex: 1,
+                    fontFamily: 'Inter_500Medium',
+                    fontSize: 12,
+                    color: colors.brand,
+                  }}
+                >
+                  Leyendo comprobante...
                 </Text>
-              </View>
-              <View
+              </>
+            ) : (
+              <>
+                <ScanLine size={15} color={colors.brand} />
+                <Text
+                  style={{
+                    flex: 1,
+                    fontFamily: 'Inter_500Medium',
+                    fontSize: 12,
+                    color: colors.brand,
+                  }}
+                >
+                  {ocrNotice}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setOcrNotice(null)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <X size={15} color={colors.brand} />
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        )}
+
+        {/* Hero Card: Type switch + Clean Large Amount + Compact Currency Pill */}
+        <CurrencyAmountHero
+          amount={amount}
+          onChangeAmount={setAmount}
+          rateOption={rateOption}
+          activeRateMeta={activeRateMeta}
+          visibleRateOptions={visibleRateOptions}
+          ratesMap={ratesMap}
+          loadingRates={loadingRates}
+          onSelectRateOption={handleSelectRateOption}
+          onRefreshRate={() => loadRates(rateOption)}
+          inputInArs={inputInArs}
+          onChangeInputInArs={setInputInArs}
+          customRate={customRate}
+          onChangeCustomRate={setCustomRate}
+          convertedArsAmount={convertedArsAmount}
+          convertedForeignAmount={convertedForeignAmount}
+          amountColor={type === 'INCOME' ? colors.income : colors.textPrimary}
+          autoFocusAmount={!isEditing}
+          containerStyle={{ marginHorizontal: 20, marginBottom: 14 }}
+          topSlot={
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: colors.bgInput,
+                padding: 4,
+                borderRadius: 13,
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
+              }}
+            >
+              <TouchableOpacity
+                testID="type-expense-tab"
+                onPress={() => {
+                  setType('EXPENSE');
+                  const firstExpense = categories.find(
+                    (c) => c.type === 'EXPENSE' && !c.isHidden,
+                  );
+                  setSelectedCategoryId(firstExpense?.id ?? null);
+                }}
                 style={{
-                  backgroundColor: isPro ? '#ECFDF5' : colors.brandLight,
-                  paddingHorizontal: 8,
-                  paddingVertical: 3,
-                  borderRadius: 8,
+                  flex: 1,
+                  paddingVertical: 8,
+                  alignItems: 'center',
+                  borderRadius: 10,
+                  backgroundColor:
+                    type === 'EXPENSE' ? colors.bgCard : 'transparent',
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 1 },
+                  shadowOpacity: type === 'EXPENSE' ? (isDark ? 0.25 : 0.06) : 0,
+                  shadowRadius: 3,
+                  elevation: type === 'EXPENSE' ? 1 : 0,
                 }}
               >
                 <Text
                   style={{
                     fontFamily: 'Inter_600SemiBold',
-                    fontSize: 10,
-                    color: isPro ? '#059669' : colors.brand,
+                    fontSize: 13,
+                    color:
+                      type === 'EXPENSE' ? colors.brand : colors.textMuted,
                   }}
                 >
-                  {isPro
-                    ? 'Ilimitado'
-                    : `${remainingScans ?? 0} de ${limits.scansMax ?? 3} este mes`}
+                  Gasto
                 </Text>
-              </View>
-            </View>
-
-            {scanningReceipt ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 10 }}>
-                <Spinner size={18} color={colors.brand} />
-                <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 13, color: colors.textSecondary }}>
-                  Leyendo comprobante...
-                </Text>
-              </View>
-            ) : (
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <TouchableOpacity
-                  testID="scan-receipt-camera-button"
-                  onPress={() => handleScanReceipt('camera')}
-                  activeOpacity={0.8}
-                  style={{
-                    flex: 1,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    backgroundColor: colors.brandLight,
-                    borderWidth: 1,
-                    borderColor: `${colors.brand}35`,
-                    borderRadius: 12,
-                    paddingVertical: 10,
-                  }}
-                >
-                  <Camera size={15} color={colors.brand} />
-                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.brand }}>
-                    Cámara
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  testID="scan-receipt-gallery-button"
-                  onPress={() => handleScanReceipt('gallery')}
-                  activeOpacity={0.8}
-                  style={{
-                    flex: 1,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    backgroundColor: colors.bgInput,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    borderRadius: 12,
-                    paddingVertical: 10,
-                  }}
-                >
-                  <ImageIcon size={15} color={colors.textSecondary} />
-                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.textPrimary }}>
-                    Galería
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {ocrNotice && (
-              <Text
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="type-income-tab"
+                onPress={() => {
+                  setType('INCOME');
+                  const firstIncome = categories.find(
+                    (c) => c.type === 'INCOME' && !c.isHidden,
+                  );
+                  setSelectedCategoryId(firstIncome?.id ?? null);
+                }}
                 style={{
-                  fontFamily: 'Inter_400Regular',
-                  fontSize: 11,
-                  color: colors.brand,
-                  marginTop: 10,
+                  flex: 1,
+                  paddingVertical: 8,
+                  alignItems: 'center',
+                  borderRadius: 10,
+                  backgroundColor:
+                    type === 'INCOME' ? colors.bgCard : 'transparent',
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 1 },
+                  shadowOpacity: type === 'INCOME' ? (isDark ? 0.25 : 0.06) : 0,
+                  shadowRadius: 3,
+                  elevation: type === 'INCOME' ? 1 : 0,
                 }}
               >
-                {ocrNotice}
-              </Text>
-            )}
-          </View>
-        )}
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 13,
+                    color:
+                      type === 'INCOME' ? colors.income : colors.textMuted,
+                  }}
+                >
+                  Ingreso
+                </Text>
+              </TouchableOpacity>
+            </View>
+          }
+        />
 
-        {/* Type Selector */}
-        <View style={{ marginHorizontal: 20, marginBottom: 16, flexDirection: 'row', backgroundColor: colors.bgCard, padding: 6, borderRadius: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 }}>
-          <TouchableOpacity
-            onPress={() => {
-              setType('EXPENSE');
-              const firstExpense = categories.find((c) => c.type === 'EXPENSE');
-              setSelectedCategoryId(firstExpense?.id ?? null);
-            }}
-            style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, backgroundColor: type === 'EXPENSE' ? '#EFF6FF' : 'transparent' }}
-          >
-            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: type === 'EXPENSE' ? '#2563EB' : colors.textMuted }}>
-              Gasto
+        {/* Primary Details Card: Expense Name/Merchant + Date & Time */}
+        <View style={{ ...cardStyle, overflow: 'hidden' }}>
+          {/* Row 1: Title / Merchant */}
+          <View style={{ paddingHorizontal: 16, paddingVertical: 14 }}>
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 11,
+                color: colors.textMuted,
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+                marginBottom: 8,
+              }}
+            >
+              {type === 'INCOME' ? 'Concepto principal' : 'Nombre o comercio'}
             </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => {
-              setType('INCOME');
-              const firstIncome = categories.find((c) => c.type === 'INCOME');
-              setSelectedCategoryId(firstIncome?.id ?? null);
-            }}
-            style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, backgroundColor: type === 'INCOME' ? '#ECFDF5' : 'transparent' }}
-          >
-            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: type === 'INCOME' ? '#059669' : colors.textMuted }}>
-              Ingreso
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Amount + Currency / Exchange Rate Card */}
-        <View style={{ ...cardStyle, padding: 18 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.textPrimary }}>
-              Monto
-            </Text>
-            {rateOption !== 'ARS' && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View
                 style={{
-                  flexDirection: 'row',
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
                   backgroundColor: colors.bgInput,
-                  borderRadius: 8,
-                  padding: 2,
                   borderWidth: 1,
                   borderColor: colors.borderSubtle,
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                <TouchableOpacity
-                  onPress={() => setInputInArs(false)}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 4,
-                    borderRadius: 6,
-                    backgroundColor: !inputInArs ? colors.brand : 'transparent',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_600SemiBold',
-                      fontSize: 11,
-                      color: !inputInArs ? '#fff' : colors.textMuted,
-                    }}
-                  >
-                    En {activeRateMeta.currency}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setInputInArs(true)}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 4,
-                    borderRadius: 6,
-                    backgroundColor: inputInArs ? colors.brand : 'transparent',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_600SemiBold',
-                      fontSize: 11,
-                      color: inputInArs ? '#fff' : colors.textMuted,
-                    }}
-                  >
-                    En ARS
-                  </Text>
-                </TouchableOpacity>
+                {type === 'INCOME' ? (
+                  <Briefcase size={16} color={colors.income} />
+                ) : (
+                  <Store size={16} color={colors.brand} />
+                )}
               </View>
-            )}
+              <TextInput
+                testID="transaction-title-input"
+                value={title}
+                onChangeText={setTitle}
+                placeholder={
+                  type === 'INCOME'
+                    ? 'Ej: Sueldo, Freelance, Reintegro'
+                    : 'Ej: Carrefour, Café Martínez, Netflix'
+                }
+                placeholderTextColor={colors.textMuted}
+                maxLength={200}
+                returnKeyType="done"
+                style={{
+                  flex: 1,
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 16,
+                  color: colors.textPrimary,
+                  paddingVertical: 4,
+                }}
+              />
+              {title.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setTitle('')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <X size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
 
-          {/* Structured Amount Input Box */}
           <View
             style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              backgroundColor: colors.bgInput,
-              borderWidth: 1.5,
-              borderColor: colors.border,
-              borderRadius: 14,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              marginBottom: 14,
+              height: 1,
+              backgroundColor: colors.borderSubtle,
+              marginHorizontal: 16,
             }}
-          >
-            <View
-              style={{
-                backgroundColor: colors.brandLight,
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 8,
-                marginRight: 12,
-                borderWidth: 1,
-                borderColor: `${colors.brand}25`,
-              }}
-            >
-              <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.brand }}>
-                {rateOption === 'ARS' || inputInArs ? 'ARS $' : activeRateMeta.symbol}
-              </Text>
-            </View>
-            <TextInput
-              value={amount}
-              onChangeText={(text) => setAmount(formatAmountInput(text))}
-              placeholder="0,00"
-              placeholderTextColor={colors.textMuted}
-              keyboardType="decimal-pad"
-              autoFocus
-              style={{
-                flex: 1,
-                fontFamily: 'Outfit_700Bold',
-                fontVariant: ['tabular-nums'],
-                fontSize: 28,
-                color: colors.textPrimary,
-                textAlign: 'right',
-                padding: 0,
-              }}
-            />
-          </View>
+          />
 
-          {/* Currency / Rate Type Tags (wrapped grid matching Categories) */}
-          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Cotización
-          </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {visibleRateOptions.map((opt) => {
-              const isSelected = rateOption === opt.code;
-              const liveQuote = opt.code !== 'ARS' ? ratesMap[opt.code]?.sell : null;
-              return (
-                <TouchableOpacity
-                  key={opt.code}
-                  onPress={() => handleSelectRateOption(opt.code)}
+          {/* Row 2: Compact integrated Date & Time */}
+          <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                testID="date-picker-button"
+                onPress={() => {
+                  setShowTimePicker(false);
+                  setShowDatePicker((prev) => !prev);
+                }}
+                activeOpacity={0.75}
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  backgroundColor: colors.bgInput,
+                  borderWidth: 1,
+                  borderColor: showDatePicker ? colors.brand : colors.border,
+                  borderRadius: 11,
+                  paddingHorizontal: 11,
+                  paddingVertical: 9,
+                }}
+              >
+                <Calendar size={15} color={colors.brand} />
+                <Text
                   style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 7,
-                    borderRadius: 10,
-                    borderWidth: 1.5,
-                    borderColor: isSelected ? colors.brand : colors.border,
-                    backgroundColor: isSelected ? colors.brandLight : colors.bgInput,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 5,
+                    fontFamily: 'Inter_500Medium',
+                    fontSize: 13,
+                    color: colors.textPrimary,
+                    flex: 1,
                   }}
+                  numberOfLines={1}
                 >
-                  <Text
-                    style={{
-                      fontFamily: isSelected ? 'Inter_600SemiBold' : 'Inter_400Regular',
-                      fontSize: 12,
-                      color: isSelected ? colors.brand : colors.textSecondary,
-                    }}
-                  >
-                    {opt.shortLabel}
-                  </Text>
-                  {liveQuote ? (
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_500Medium',
-                        fontSize: 11,
-                        color: isSelected ? colors.brand : colors.textMuted,
-                      }}
-                    >
-                      ${Math.round(liveQuote).toLocaleString('es-AR')}
-                    </Text>
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+                  {formattedDate}
+                </Text>
+              </TouchableOpacity>
 
-          {/* Live Exchange Rate & Bidirectional Conversion Box when non-ARS is selected */}
-          {rateOption !== 'ARS' && (
-            <View
-              style={{
-                marginTop: 14,
-                padding: 12,
-                borderRadius: 12,
-                backgroundColor: colors.bgInput,
-                borderWidth: 1,
-                borderColor: `${colors.brand}30`,
-                gap: 8,
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                  <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 12, color: colors.textSecondary }}>
-                    TC {activeRateMeta.shortLabel}:
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => loadRates(rateOption)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <RefreshCw size={13} color={colors.brand} />
-                  </TouchableOpacity>
-                </View>
-
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    backgroundColor: colors.bgCard,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    borderRadius: 8,
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
-                  }}
-                >
-                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.textMuted, marginRight: 2 }}>
-                    $
-                  </Text>
-                  <TextInput
-                    value={customRate}
-                    onChangeText={(text) => setCustomRate(formatAmountInput(text))}
-                    keyboardType="decimal-pad"
-                    placeholder={loadingRates ? '...' : '0'}
-                    placeholderTextColor={colors.textMuted}
-                    style={{
-                      fontFamily: 'Inter_600SemiBold',
-                      fontVariant: ['tabular-nums'],
-                      fontSize: 13,
-                      color: colors.textPrimary,
-                      minWidth: 56,
-                      textAlign: 'right',
-                      padding: 0,
-                    }}
-                  />
-                </View>
-              </View>
-
-              <View
+              <TouchableOpacity
+                testID="time-picker-button"
+                onPress={() => {
+                  setShowDatePicker(false);
+                  setShowTimePicker((prev) => !prev);
+                }}
+                activeOpacity={0.75}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingTop: 8,
-                  borderTopWidth: 1,
-                  borderTopColor: colors.borderSubtle,
+                  gap: 7,
+                  backgroundColor: colors.bgInput,
+                  borderWidth: 1,
+                  borderColor: showTimePicker ? colors.brand : colors.border,
+                  borderRadius: 11,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
                 }}
               >
-                <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 12, color: colors.textMuted }}>
-                  {inputInArs
-                    ? `Equivalente en ${activeRateMeta.currency}`
-                    : 'Equivalente en Pesos (ARS)'}
+                <Clock size={15} color={colors.brand} />
+                <Text
+                  style={{
+                    fontFamily: 'Inter_500Medium',
+                    fontVariant: ['tabular-nums'],
+                    fontSize: 13,
+                    color: colors.textPrimary,
+                  }}
+                >
+                  {formattedTime}
                 </Text>
-                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.brand }}>
-                  {inputInArs
-                    ? formatForeignAmount(convertedForeignAmount, activeRateMeta.currency)
-                    : formatCurrency(convertedArsAmount)}
-                </Text>
-              </View>
+              </TouchableOpacity>
             </View>
-          )}
+
+            {showDatePicker && (
+              <View style={{ marginTop: 8 }}>
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="date"
+                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                  maximumDate={maxPickerDate}
+                  themeVariant={isDark ? 'dark' : 'light'}
+                  onChange={(_, date) => {
+                    if (Platform.OS !== 'ios') setShowDatePicker(false);
+                    if (date) {
+                      const merged = new Date(date);
+                      merged.setHours(
+                        selectedDate.getHours(),
+                        selectedDate.getMinutes(),
+                      );
+                      setSelectedDate(merged);
+                    }
+                  }}
+                />
+                {Platform.OS === 'ios' && (
+                  <TouchableOpacity
+                    onPress={() => setShowDatePicker(false)}
+                    style={{
+                      alignSelf: 'flex-end',
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      backgroundColor: colors.brandLight,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 12,
+                        color: colors.brand,
+                      }}
+                    >
+                      Listo
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {showTimePicker && (
+              <View style={{ marginTop: 8 }}>
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="time"
+                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                  is24Hour
+                  themeVariant={isDark ? 'dark' : 'light'}
+                  onChange={(_, time) => {
+                    if (Platform.OS !== 'ios') setShowTimePicker(false);
+                    if (time) {
+                      const merged = new Date(selectedDate);
+                      merged.setHours(time.getHours(), time.getMinutes());
+                      setSelectedDate(merged);
+                    }
+                  }}
+                />
+                {Platform.OS === 'ios' && (
+                  <TouchableOpacity
+                    onPress={() => setShowTimePicker(false)}
+                    style={{
+                      alignSelf: 'flex-end',
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      backgroundColor: colors.brandLight,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 12,
+                        color: colors.brand,
+                      }}
+                    >
+                      Listo
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+          </View>
         </View>
 
-        {/* Category grid — tags with color */}
-        <View style={{ ...cardStyle, padding: 18 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.textPrimary }}>
-              Categoría
-            </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('AddCategory')}>
-              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.brand }}>
+        {/* Category Card (clearly separated grouping tag) */}
+        <View style={{ ...cardStyle, padding: 16 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 12,
+            }}
+          >
+            <View>
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 11,
+                  color: colors.textMuted,
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.5,
+                }}
+              >
+                Categoría
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('AddCategory')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 12,
+                  color: colors.brand,
+                }}
+              >
                 + Nueva
               </Text>
             </TouchableOpacity>
           </View>
 
           {fetchingCategories ? (
-            <View style={{ alignItems: 'center', marginVertical: 20 }}>
-              <Spinner size={24} color={colors.brand} />
+            <View style={{ alignItems: 'center', marginVertical: 16 }}>
+              <Spinner size={22} color={colors.brand} />
             </View>
           ) : filteredCategories.length === 0 ? (
-            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: colors.textMuted, textAlign: 'center', paddingVertical: 16 }}>
+            <Text
+              style={{
+                fontFamily: 'Inter_400Regular',
+                fontSize: 13,
+                color: colors.textMuted,
+                textAlign: 'center',
+                paddingVertical: 12,
+              }}
+            >
               No hay categorías. Creá una nueva con el botón de arriba.
             </Text>
           ) : (
@@ -871,21 +1072,40 @@ export const AddTransactionScreen: React.FC = () => {
                 return (
                   <TouchableOpacity
                     key={cat.id}
+                    testID={`category-pill-${cat.id}`}
                     onPress={() => setSelectedCategoryId(cat.id)}
+                    activeOpacity={0.75}
                     style={{
-                      paddingHorizontal: 14,
+                      paddingHorizontal: 12,
                       paddingVertical: 8,
-                      borderRadius: 10,
+                      borderRadius: 11,
                       borderWidth: 1.5,
-                      borderColor: isSelected ? catColor : `${catColor}30`,
-                      backgroundColor: isSelected ? `${catColor}18` : colors.bgInput,
+                      borderColor: isSelected ? catColor : colors.border,
+                      backgroundColor: isSelected
+                        ? `${catColor}18`
+                        : colors.bgInput,
                       flexDirection: 'row',
                       alignItems: 'center',
-                      gap: 6,
+                      gap: 7,
                     }}
                   >
-                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: catColor }} />
-                    <Text style={{ fontFamily: isSelected ? 'Inter_600SemiBold' : 'Inter_400Regular', fontSize: 13, color: isSelected ? catColor : colors.textSecondary }}>
+                    <View
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        backgroundColor: catColor,
+                      }}
+                    />
+                    <Text
+                      style={{
+                        fontFamily: isSelected
+                          ? 'Inter_600SemiBold'
+                          : 'Inter_500Medium',
+                        fontSize: 13,
+                        color: isSelected ? catColor : colors.textSecondary,
+                      }}
+                    >
                       {cat.name}
                     </Text>
                   </TouchableOpacity>
@@ -895,138 +1115,387 @@ export const AddTransactionScreen: React.FC = () => {
           )}
         </View>
 
-        {/* Date + Time pickers */}
-        <View style={{ ...cardStyle, padding: 18 }}>
-          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Fecha y Hora
-          </Text>
-
-          {/* Two buttons side by side */}
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            {/* Date button */}
-            <TouchableOpacity
-              onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }}
-              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.bgInput, borderWidth: 1.5, borderColor: showDatePicker ? colors.brand : colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12 }}
-            >
-              <Calendar size={16} color={colors.brand} />
-              <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 13, color: colors.textPrimary, flex: 1 }} numberOfLines={1}>
-                {formattedDate}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Time button */}
-            <TouchableOpacity
-              onPress={() => { setShowDatePicker(false); setShowTimePicker(true); }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.bgInput, borderWidth: 1.5, borderColor: showTimePicker ? colors.brand : colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12 }}
-            >
-              <Clock size={16} color={colors.brand} />
-              <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 13, color: colors.textPrimary }}>
-                {formattedTime}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Date picker */}
-          {showDatePicker && (
-            <DateTimePicker
-              value={selectedDate}
-              mode="date"
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              maximumDate={maxPickerDate}
-              themeVariant={isDark ? 'dark' : 'light'}
-              onChange={(event, date) => {
-                setShowDatePicker(Platform.OS === 'ios');
-                if (date) {
-                  // Preserve time when changing date
-                  const merged = new Date(date);
-                  merged.setHours(selectedDate.getHours(), selectedDate.getMinutes());
-                  setSelectedDate(merged);
-                }
-              }}
-            />
-          )}
-
-          {/* Time picker */}
-          {showTimePicker && (
-            <DateTimePicker
-              value={selectedDate}
-              mode="time"
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              is24Hour
-              themeVariant={isDark ? 'dark' : 'light'}
-              onChange={(event, time) => {
-                setShowTimePicker(Platform.OS === 'ios');
-                if (time) {
-                  // Preserve date when changing time
-                  const merged = new Date(selectedDate);
-                  merged.setHours(time.getHours(), time.getMinutes());
-                  setSelectedDate(merged);
-                }
-              }}
-            />
-          )}
-        </View>
-
-        {/* Desglose de elementos */}
+        {/* Optional Items Breakdown (Expense only) */}
         {type === 'EXPENSE' && (
           <ExpenseItemsEditor
             items={items}
             onChange={setItems}
-            currencySymbol={
-              rateOption === 'ARS' ? '$' : activeRateMeta.symbol
-            }
+            currencySymbol={rateOption === 'ARS' ? '$' : activeRateMeta.symbol}
             expenseTotal={
-              rateOption === 'ARS'
-                ? convertedArsAmount
-                : convertedForeignAmount
+              rateOption === 'ARS' ? convertedArsAmount : convertedForeignAmount
             }
             onSyncTotal={(itemsSum) => {
               setInputInArs(false);
               setAmount(formatNumberToAmountInput(itemsSum));
             }}
-            containerStyle={{ ...cardStyle, padding: 18 }}
+            containerStyle={{ ...cardStyle, padding: 16 }}
           />
         )}
 
-        {/* Notes */}
-        <View style={{ ...cardStyle, padding: 18 }}>
-          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Notas (opcional)
-          </Text>
-          <TextInput
-            value={description}
-            onChangeText={setDescription}
-            placeholder="Ej: Almuerzo con el equipo"
-            placeholderTextColor={colors.textMuted}
-            multiline
-            numberOfLines={3}
-            style={{ width: '100%', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.bgInput, fontSize: 14, fontFamily: 'Inter_400Regular', color: colors.textPrimary, textAlignVertical: 'top' }}
-          />
-        </View>
-
-        <View style={{ paddingHorizontal: 20 }}>
-          <TouchableOpacity
-            onPress={handleSubmit}
-            disabled={loading}
-            activeOpacity={0.8}
-            style={{ width: '100%', backgroundColor: colors.brand, opacity: loading ? 0.85 : 1, borderRadius: 14, paddingVertical: 17, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', shadowColor: colors.brand, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 16, elevation: 4 }}
-          >
-            {loading ? (
-              <>
-                <Spinner size={18} color="#fff" />
-                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 16, color: '#fff' }}>
-                  {isEditing ? 'Actualizando...' : 'Guardando gasto...'}
+        {/* Optional Notes (collapsed by default to reduce visual density) */}
+        <View style={{ ...cardStyle, padding: 16 }}>
+          {!notesExpanded ? (
+            <TouchableOpacity
+              testID="transaction-notes-toggle"
+              onPress={() => setNotesExpanded(true)}
+              activeOpacity={0.75}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 10,
+                    backgroundColor: colors.bgInput,
+                    borderWidth: 1,
+                    borderColor: colors.borderSubtle,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <AlignLeft size={15} color={colors.textSecondary} />
+                </View>
+                <View>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 14,
+                      color: colors.textPrimary,
+                    }}
+                  >
+                    Agregar nota
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 12,
+                      color: colors.textMuted,
+                    }}
+                  >
+                    Opcional · comentarios o aclaraciones
+                  </Text>
+                </View>
+              </View>
+              <Plus size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          ) : (
+            <View>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 8,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 11,
+                    color: colors.textMuted,
+                    textTransform: 'uppercase',
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Notas (opcional)
                 </Text>
-              </>
-            ) : (
-              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 16, color: '#fff' }}>
-                {isEditing ? 'Actualizar Transacción' : 'Guardar Transacción'}
-              </Text>
-            )}
-          </TouchableOpacity>
+                {notes.trim().length === 0 && (
+                  <TouchableOpacity
+                    onPress={() => setNotesExpanded(false)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_500Medium',
+                        fontSize: 12,
+                        color: colors.textMuted,
+                      }}
+                    >
+                      Ocultar
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              <TextInput
+                testID="transaction-notes-input"
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Ej: Almuerzo con el equipo, 3 cuotas sin interés..."
+                placeholderTextColor={colors.textMuted}
+                multiline
+                maxLength={500}
+                numberOfLines={3}
+                style={{
+                  width: '100%',
+                  minHeight: 74,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.bgInput,
+                  fontSize: 14,
+                  fontFamily: 'Inter_400Regular',
+                  color: colors.textPrimary,
+                  textAlignVertical: 'top',
+                }}
+              />
+            </View>
+          )}
         </View>
-
       </ScrollView>
-    </View>
+
+      {/* Bottom Sticky Save Bar */}
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: Platform.OS === 'ios' ? 30 : 18,
+          backgroundColor: colors.bg,
+          borderTopWidth: 1,
+          borderTopColor: colors.borderSubtle,
+        }}
+      >
+        <TouchableOpacity
+          testID="save-transaction-button"
+          onPress={handleSubmit}
+          disabled={loading}
+          activeOpacity={0.85}
+          style={{
+            width: '100%',
+            backgroundColor: type === 'INCOME' ? colors.income : colors.brand,
+            opacity: loading ? 0.8 : 1,
+            borderRadius: 15,
+            paddingVertical: 16,
+            flexDirection: 'row',
+            gap: 10,
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: type === 'INCOME' ? colors.income : colors.brand,
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.3,
+            shadowRadius: 14,
+            elevation: 4,
+          }}
+        >
+          {loading ? (
+            <>
+              <Spinner size={18} color="#fff" />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 16,
+                  color: '#fff',
+                }}
+              >
+                {isEditing ? 'Guardando cambios...' : 'Guardando...'}
+              </Text>
+            </>
+          ) : (
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 16,
+                color: '#fff',
+              }}
+            >
+              {submitLabel}
+            </Text>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {/* Receipt Scan Bottom Sheet */}
+      <Modal
+        visible={scanSheetOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setScanSheetOpen(false)}
+      >
+        <Pressable
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.45)',
+            justifyContent: 'flex-end',
+          }}
+          onPress={() => setScanSheetOpen(false)}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{
+              backgroundColor: colors.bgCard,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              paddingTop: 16,
+              paddingHorizontal: 20,
+              paddingBottom: 34,
+            }}
+          >
+            <View
+              style={{
+                width: 36,
+                height: 4,
+                borderRadius: 99,
+                backgroundColor: colors.border,
+                alignSelf: 'center',
+                marginBottom: 14,
+              }}
+            />
+
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 16,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <ScanLine size={18} color={colors.brand} />
+                <Text
+                  style={{
+                    fontFamily: 'Outfit_700Bold',
+                    fontSize: 18,
+                    color: colors.textPrimary,
+                  }}
+                >
+                  Escanear ticket
+                </Text>
+              </View>
+              <View
+                style={{
+                  backgroundColor: isPro
+                    ? `${colors.income}18`
+                    : colors.brandLight,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderRadius: 8,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 11,
+                    color: isPro ? colors.income : colors.brand,
+                  }}
+                >
+                  {isPro
+                    ? 'Ilimitado'
+                    : `${remainingScans ?? 0} de ${limits.scansMax ?? 3} este mes`}
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ gap: 10 }}>
+              <TouchableOpacity
+                testID="scan-receipt-camera-button"
+                onPress={() => handleScanReceipt('camera')}
+                activeOpacity={0.8}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: 14,
+                  borderRadius: 14,
+                  backgroundColor: colors.brandLight,
+                  borderWidth: 1,
+                  borderColor: `${colors.brand}35`,
+                }}
+              >
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    backgroundColor: colors.brand,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Camera size={18} color="#fff" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 14,
+                      color: colors.textPrimary,
+                    }}
+                  >
+                    Sacar foto con cámara
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 12,
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    Detecta comercio, total, fecha e ítems automáticamente
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                testID="scan-receipt-gallery-button"
+                onPress={() => handleScanReceipt('gallery')}
+                activeOpacity={0.8}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: 14,
+                  borderRadius: 14,
+                  backgroundColor: colors.bgInput,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    backgroundColor: colors.bgCard,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <ImageIcon size={18} color={colors.textSecondary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 14,
+                      color: colors.textPrimary,
+                    }}
+                  >
+                    Elegir de galería
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 12,
+                      color: colors.textMuted,
+                    }}
+                  >
+                    Seleccioná una foto de comprobante ya guardada
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </KeyboardAvoidingView>
   );
 };

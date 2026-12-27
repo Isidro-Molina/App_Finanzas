@@ -45,6 +45,7 @@ export class TransactionsService {
     if (searchTerm) {
       const orConditions: Prisma.TransactionWhereInput[] = [
         { description: { contains: searchTerm, mode: 'insensitive' } },
+        { notes: { contains: searchTerm, mode: 'insensitive' } },
         { category: { name: { contains: searchTerm, mode: 'insensitive' } } },
         { currency: { contains: searchTerm, mode: 'insensitive' } },
       ];
@@ -178,6 +179,7 @@ export class TransactionsService {
         type: dto.type,
         categoryId: dto.categoryId,
         description: dto.description,
+        notes: dto.notes,
         date: txDate,
         ...(normalizedItems.length > 0
           ? { items: { create: normalizedItems } }
@@ -270,6 +272,7 @@ export class TransactionsService {
         ...(dto.type && { type: dto.type }),
         ...(dto.categoryId && { categoryId: dto.categoryId }),
         ...(dto.description !== undefined && { description: dto.description }),
+        ...(dto.notes !== undefined && { notes: dto.notes }),
         ...(dto.date && { date: new Date(dto.date) }),
         ...(normalizedItems !== null
           ? {

@@ -3,6 +3,7 @@ export interface SearchableTransaction {
   currency?: string;
   originalAmount?: string | number | null;
   description?: string | null;
+  notes?: string | null;
   category?: {
     name?: string | null;
   } | null;
@@ -74,6 +75,9 @@ export function filterTransactions<T extends SearchableTransaction>(
   return transactions.filter((tx) => {
     const description = normalizeSearchText(tx.description ?? '');
     if (description.includes(normalized)) return true;
+
+    const notes = normalizeSearchText(tx.notes ?? '');
+    if (notes.includes(normalized)) return true;
 
     const categoryName = normalizeSearchText(tx.category?.name ?? '');
     if (categoryName.includes(normalized)) return true;

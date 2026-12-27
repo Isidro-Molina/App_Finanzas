@@ -11,22 +11,53 @@ import {
   TextInput,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  AlertCircle,
+  RefreshCw,
+  Search,
+  Upload,
+  List,
+  Plus,
+  AlignLeft,
+  Pencil,
+} from 'lucide-react-native';
 import apiClient from '../../api/client';
 import { SpendingChart } from '../../components/SpendingChart';
 import { BudgetsSection, BudgetItem } from '../../components/BudgetsSection';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../context/ThemeContext';
 import { useSubscription } from '../../context/SubscriptionContext';
-import { Info, X, ChevronLeft, ChevronRight, ChevronDown, AlertCircle, RefreshCw, Search, Upload, List } from 'lucide-react-native';
 import { formatCurrency, formatAmount } from '../../utils/currency';
 import { getRateMeta, formatForeignAmount } from '../../utils/exchangeRates';
 import { getCategoryColor } from '../../utils/categoryColors';
-import { registerDashboardRefresh, wasDashboardJustSynced } from '../../utils/syncEvents';
+import {
+  registerDashboardRefresh,
+  wasDashboardJustSynced,
+} from '../../utils/syncEvents';
 import { filterTransactions } from '../../utils/transactionSearch';
+import {
+  formatCompactTime,
+  getTransactionDisplayTitle,
+  groupTransactionsByDay,
+} from '../../utils/transactionDisplay';
 
 const MONTH_NAMES = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
 ];
 
 interface SummaryData {
@@ -35,6 +66,7 @@ interface SummaryData {
   totalIncome: number;
   totalExpense: number;
   balance: number;
+  expenseCount?: number;
   byCategory: Array<{
     name: string;
     icon: string | null;
@@ -59,11 +91,13 @@ interface Transaction {
   exchangeRate?: string | null;
   rateType?: string | null;
   description: string | null;
+  notes?: string | null;
   type: 'INCOME' | 'EXPENSE';
   date: string;
   category: {
+    id?: string;
     name: string;
-    icon: string | null; // used to store color hex
+    icon: string | null;
   };
   items?: TransactionItemRow[];
 }
@@ -76,8 +110,16 @@ interface Budget {
   pctUsed: number;
 }
 
-const Skeleton = ({ width, height, borderRadius, marginBottom = 0, style = {} }: any) => {
-  const { colors, isDark } = useTheme();
+type TypeFilter = 'ALL' | 'EXPENSE' | 'INCOME';
+
+const Skeleton = ({
+  width,
+  height,
+  borderRadius,
+  marginBottom = 0,
+  style = {},
+}: any) => {
+  const { isDark } = useTheme();
   return (
     <View
       style={{
@@ -86,7 +128,7 @@ const Skeleton = ({ width, height, borderRadius, marginBottom = 0, style = {} }:
         borderRadius,
         marginBottom,
         backgroundColor: isDark ? '#334155' : '#E2E8F0',
-        ...style
+        ...style,
       }}
     />
   );
@@ -102,45 +144,83 @@ export const DashboardScreen = () => {
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [tooltipTx, setTooltipTx] = useState<Transaction | null>(null);
+  const [detailTx, setDetailTx] = useState<Transaction | null>(null);
   const [hasError, setHasError] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<
+    string | null
+  >(null);
 
-  const filteredTransactions = useMemo(
-    () => filterTransactions(transactions, searchQuery),
-    [transactions, searchQuery],
-  );
-  const isSearching = searchQuery.trim().length > 0;
-
-  // Month navigation
   const now = new Date();
   const [currentMonth, setCurrentMonth] = useState(now.getMonth() + 1);
   const [currentYear, setCurrentYear] = useState(now.getFullYear());
   const [pickerYear, setPickerYear] = useState(now.getFullYear());
   const activeFetchIdRef = useRef(0);
 
+  const filteredTransactions = useMemo(() => {
+    let list = filterTransactions(transactions, searchQuery);
+    if (typeFilter !== 'ALL') {
+      list = list.filter((tx) => tx.type === typeFilter);
+    }
+    if (selectedCategoryFilter) {
+      list = list.filter(
+        (tx) =>
+          (tx.category?.name || 'Sin categoría') === selectedCategoryFilter,
+      );
+    }
+    return list;
+  }, [transactions, searchQuery, typeFilter, selectedCategoryFilter]);
+
+  const groupedTransactions = useMemo(
+    () => groupTransactionsByDay(filteredTransactions),
+    [filteredTransactions],
+  );
+
+  const isSearching = searchQuery.trim().length > 0;
+  const hasActiveFilters =
+    isSearching || typeFilter !== 'ALL' || selectedCategoryFilter !== null;
+
   const goToPrevMonth = () => {
     setLoading(true);
-    if (currentMonth === 1) { setCurrentMonth(12); setCurrentYear((y) => y - 1); }
-    else setCurrentMonth((m) => m - 1);
+    setSelectedCategoryFilter(null);
+    if (currentMonth === 1) {
+      setCurrentMonth(12);
+      setCurrentYear((y) => y - 1);
+    } else {
+      setCurrentMonth((m) => m - 1);
+    }
   };
+
   const goToNextMonth = () => {
-    const isCurrentMonth = currentMonth === now.getMonth() + 1 && currentYear === now.getFullYear();
-    if (isCurrentMonth) return; // can't go forward beyond today
+    const isCurrent =
+      currentMonth === now.getMonth() + 1 && currentYear === now.getFullYear();
+    if (isCurrent) return;
     setLoading(true);
-    if (currentMonth === 12) { setCurrentMonth(1); setCurrentYear((y) => y + 1); }
-    else setCurrentMonth((m) => m + 1);
+    setSelectedCategoryFilter(null);
+    if (currentMonth === 12) {
+      setCurrentMonth(1);
+      setCurrentYear((y) => y + 1);
+    } else {
+      setCurrentMonth((m) => m + 1);
+    }
   };
-  const isCurrentMonth = currentMonth === now.getMonth() + 1 && currentYear === now.getFullYear();
+
+  const isCurrentMonth =
+    currentMonth === now.getMonth() + 1 && currentYear === now.getFullYear();
 
   const fetchData = useCallback(async () => {
     const fetchId = ++activeFetchIdRef.current;
     setHasError(false);
     try {
       const [summaryRes, txRes, budgetRes] = await Promise.all([
-        apiClient.get(`/transactions/summary?month=${currentMonth}&year=${currentYear}`),
-        apiClient.get(`/transactions?month=${currentMonth}&year=${currentYear}`),
+        apiClient.get(
+          `/transactions/summary?month=${currentMonth}&year=${currentYear}`,
+        ),
+        apiClient.get(
+          `/transactions?month=${currentMonth}&year=${currentYear}`,
+        ),
         apiClient.get(`/budgets?month=${currentMonth}&year=${currentYear}`),
       ]);
       if (fetchId !== activeFetchIdRef.current) return;
@@ -175,46 +255,71 @@ export const DashboardScreen = () => {
     fetchData();
   };
 
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setTypeFilter('ALL');
+    setSelectedCategoryFilter(null);
+  };
+
   const totalIncome = summary?.totalIncome ?? 0;
   const totalSpent = summary?.totalExpense ?? 0;
-  // Bar: spending ratio vs income (only meaningful if income > 0)
   const hasIncome = totalIncome > 0;
-  const spentPct = hasIncome ? Math.min(100, Math.round((totalSpent / totalIncome) * 100)) : 0;
+  const spentPct = hasIncome
+    ? Math.min(100, Math.round((totalSpent / totalIncome) * 100))
+    : 0;
   const balance = totalIncome - totalSpent;
+  const expenseCount =
+    summary?.expenseCount ??
+    transactions.filter((tx) => tx.type === 'EXPENSE').length;
 
   if (loading && !refreshing) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        {/* Top bar */}
-        <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16 }}>
-          <Skeleton width={150} height={28} borderRadius={8} marginBottom={8} />
-          <Skeleton width={100} height={18} borderRadius={6} />
+        <View
+          style={{ paddingHorizontal: 20, paddingTop: 58, paddingBottom: 14 }}
+        >
+          <Skeleton width={150} height={28} borderRadius={8} marginBottom={10} />
+          <Skeleton width={130} height={26} borderRadius={10} />
         </View>
 
-        {/* Card */}
-        <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
-          <Skeleton width="100%" height={140} borderRadius={20} />
+        <View style={{ paddingHorizontal: 20, paddingBottom: 14 }}>
+          <Skeleton width="100%" height={164} borderRadius={22} />
         </View>
 
-        {/* Donut chart */}
-        <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
-          <View style={{ backgroundColor: colors.bgCard, borderRadius: 20, paddingVertical: 20, paddingHorizontal: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 1 }}>
-            <Skeleton width={130} height={18} borderRadius={6} marginBottom={4} />
-            <Skeleton width={60} height={12} borderRadius={4} marginBottom={16} />
-
+        <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>
+          <View
+            style={{
+              backgroundColor: colors.bgCard,
+              borderRadius: 20,
+              paddingVertical: 18,
+              paddingHorizontal: 16,
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+            }}
+          >
+            <Skeleton width={140} height={18} borderRadius={6} marginBottom={14} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-              {/* Donut ring */}
-              <View style={{ width: 140, height: 140, borderRadius: 70, borderWidth: 22, borderColor: isDark ? '#334155' : '#E2E8F0', backgroundColor: 'transparent' }} />
-              
-              {/* Legend lines */}
+              <View
+                style={{
+                  width: 128,
+                  height: 128,
+                  borderRadius: 64,
+                  borderWidth: 20,
+                  borderColor: isDark ? '#334155' : '#E2E8F0',
+                }}
+              />
               <View style={{ flex: 1, gap: 12 }}>
                 {[1, 2, 3, 4].map((i) => (
-                  <View key={i} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                      <Skeleton width={8} height={8} borderRadius={4} />
-                      <Skeleton width={80} height={12} borderRadius={4} />
-                    </View>
-                    <Skeleton width={24} height={12} borderRadius={4} />
+                  <View
+                    key={i}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <Skeleton width={90} height={12} borderRadius={4} />
+                    <Skeleton width={46} height={12} borderRadius={4} />
                   </View>
                 ))}
               </View>
@@ -222,31 +327,60 @@ export const DashboardScreen = () => {
           </View>
         </View>
 
-        {/* Header txs */}
-        <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 }}>
-          <Skeleton width={120} height={20} borderRadius={6} />
+        <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8 }}>
+          <Skeleton width={110} height={18} borderRadius={6} />
         </View>
 
-        {/* Txs list */}
-        <View style={{ paddingHorizontal: 20, gap: 8 }}>
-          {[1, 2, 3, 4].map((i) => (
-            <View key={i} style={{ backgroundColor: colors.bgCard, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Skeleton width={42} height={42} borderRadius={12} />
-              <View style={{ flex: 1 }}>
-                <Skeleton width={60} height={14} borderRadius={4} marginBottom={8} />
-                <Skeleton width={120} height={16} borderRadius={4} marginBottom={4} />
-                <Skeleton width={80} height={12} borderRadius={4} />
+        <View style={{ paddingHorizontal: 20 }}>
+          <View
+            style={{
+              backgroundColor: colors.bgCard,
+              borderRadius: 18,
+              paddingVertical: 8,
+              paddingHorizontal: 14,
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+              gap: 14,
+            }}
+          >
+            {[1, 2, 3].map((i) => (
+              <View
+                key={i}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  paddingVertical: 6,
+                }}
+              >
+                <Skeleton width={40} height={40} borderRadius={12} />
+                <View style={{ flex: 1 }}>
+                  <Skeleton width={130} height={15} borderRadius={4} marginBottom={6} />
+                  <Skeleton width={90} height={11} borderRadius={4} />
+                </View>
+                <Skeleton width={68} height={18} borderRadius={6} />
               </View>
-              <Skeleton width={60} height={20} borderRadius={6} />
-            </View>
-          ))}
+            ))}
+          </View>
         </View>
       </View>
     );
   }
 
-  const monthName = new Date(currentYear, currentMonth - 1, 1).toLocaleString('es-AR', { month: 'long' });
-  const yearStr = currentYear;
+  const monthName = MONTH_NAMES[currentMonth - 1] ?? '';
+  const monthLabel = `${monthName} ${currentYear}`;
+  const detailTitleMeta = detailTx
+    ? getTransactionDisplayTitle(detailTx)
+    : null;
+  const detailIsForeign = Boolean(
+    detailTx?.currency &&
+      detailTx.currency !== 'ARS' &&
+      detailTx.originalAmount,
+  );
+  const detailRateMeta =
+    detailTx && detailIsForeign
+      ? getRateMeta(detailTx.rateType, detailTx.currency)
+      : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -254,15 +388,36 @@ export const DashboardScreen = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 120 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.brand}
+          />
         }
       >
-        {/* Top bar — month navigation + quick actions */}
-        <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 22, color: colors.textPrimary }}>
+        {/* Top bar — Title, Import action, Month selector */}
+        <View
+          style={{ paddingHorizontal: 20, paddingTop: 58, paddingBottom: 14 }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 10,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Outfit_700Bold',
+                fontSize: 24,
+                color: colors.textPrimary,
+                letterSpacing: -0.3,
+              }}
+            >
               Mis Finanzas
             </Text>
+
             <TouchableOpacity
               onPress={() => {
                 if (!isPro) {
@@ -275,49 +430,94 @@ export const DashboardScreen = () => {
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 5,
-                paddingHorizontal: 10,
+                gap: 6,
+                paddingHorizontal: 11,
                 paddingVertical: 7,
-                borderRadius: 10,
+                borderRadius: 11,
                 backgroundColor: colors.bgCard,
                 borderWidth: 1,
                 borderColor: colors.border,
               }}
             >
               <Upload size={14} color={colors.brand} />
-              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textPrimary }}>
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 12,
+                  color: colors.textPrimary,
+                }}
+              >
                 Importar
               </Text>
             </TouchableOpacity>
           </View>
-          {/* Month navigator */}
+
+          {/* Compact Month Navigator */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <TouchableOpacity onPress={goToPrevMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <ChevronLeft size={16} color={colors.textMuted} />
+            <TouchableOpacity
+              onPress={goToPrevMonth}
+              accessibilityLabel="Mes anterior"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 9,
+                backgroundColor: colors.bgCard,
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <ChevronLeft size={15} color={colors.textSecondary} />
             </TouchableOpacity>
+
             <TouchableOpacity
               onPress={() => {
                 setPickerYear(currentYear);
                 setIsDatePickerOpen(true);
               }}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 4,
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                borderRadius: 8,
+                gap: 5,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 10,
                 backgroundColor: colors.brandLight,
               }}
             >
-              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: colors.brand }}>
-                {monthName.charAt(0).toUpperCase() + monthName.slice(1)} {yearStr}
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 13,
+                  color: colors.brand,
+                }}
+              >
+                {monthLabel}
               </Text>
               <ChevronDown size={14} color={colors.brand} />
             </TouchableOpacity>
-            <TouchableOpacity onPress={goToNextMonth} disabled={isCurrentMonth} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <ChevronRight size={16} color={isCurrentMonth ? colors.borderSubtle : colors.textMuted} />
+
+            <TouchableOpacity
+              onPress={goToNextMonth}
+              disabled={isCurrentMonth}
+              accessibilityLabel="Mes siguiente"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 9,
+                backgroundColor: colors.bgCard,
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: isCurrentMonth ? 0.4 : 1,
+              }}
+            >
+              <ChevronRight size={15} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
         </View>
@@ -326,7 +526,7 @@ export const DashboardScreen = () => {
           <View
             style={{
               marginHorizontal: 20,
-              marginBottom: 16,
+              marginBottom: 14,
               backgroundColor: colors.bgCard,
               borderRadius: 16,
               padding: 20,
@@ -335,7 +535,11 @@ export const DashboardScreen = () => {
               borderColor: colors.border,
             }}
           >
-            <AlertCircle size={32} color="#EF4444" style={{ marginBottom: 8 }} />
+            <AlertCircle
+              size={30}
+              color={colors.expense}
+              style={{ marginBottom: 8 }}
+            />
             <Text
               style={{
                 fontFamily: 'Inter_600SemiBold',
@@ -375,62 +579,246 @@ export const DashboardScreen = () => {
               }}
             >
               <RefreshCw size={14} color="#fff" />
-              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: '#fff' }}>
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 13,
+                  color: '#fff',
+                }}
+              >
                 Reintentar
               </Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {/* Spending card — always shows total spent, bar only if income exists */}
-        <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+        {/* Monthly Overview Card: Expenses Hero + Income & Balance Strip */}
+        <View style={{ paddingHorizontal: 20, paddingBottom: 14 }}>
           <LinearGradient
-            colors={['#1D4ED8', '#2563EB', '#3B82F6']}
+            colors={
+              isDark
+                ? ['#1E3A8A', '#1D4ED8', '#2563EB']
+                : ['#1D4ED8', '#2563EB', '#3B82F6']
+            }
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={{
-              borderRadius: 20,
-              padding: 24,
-              paddingBottom: 20,
+              borderRadius: 22,
+              padding: 20,
               shadowColor: '#2563EB',
               shadowOffset: { width: 0, height: 8 },
-              shadowOpacity: 0.32,
-              shadowRadius: 32,
-              elevation: 8,
+              shadowOpacity: isDark ? 0.35 : 0.28,
+              shadowRadius: 24,
+              elevation: 7,
             }}
           >
-            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 11, color: 'rgba(255,255,255,0.7)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Gastos del Mes
-            </Text>
-            <Text style={{ fontFamily: 'Outfit_800ExtraBold', fontSize: 42, color: '#fff', marginBottom: hasIncome ? 16 : 0, letterSpacing: -0.5 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 4,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 11,
+                  color: 'rgba(255,255,255,0.78)',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.6,
+                }}
+              >
+                Gastos de {monthName}
+              </Text>
+              <View
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(255,255,255,0.16)',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 10,
+                    color: '#fff',
+                  }}
+                >
+                  {expenseCount} {expenseCount === 1 ? 'gasto' : 'gastos'}
+                </Text>
+              </View>
+            </View>
+
+            <Text
+              testID="dashboard-total-spent"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{
+                fontFamily: 'Outfit_800ExtraBold',
+                fontVariant: ['tabular-nums'],
+                fontSize: 38,
+                color: '#fff',
+                letterSpacing: -0.8,
+                marginBottom: 14,
+              }}
+            >
               {formatCurrency(totalSpent)}
             </Text>
 
-            {hasIncome && (
-              <>
-                {/* Progress bar: spent vs income */}
-                <View style={{ height: 6, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.2)', overflow: 'hidden', marginBottom: 8 }}>
-                  <View style={{ height: '100%', width: `${spentPct}%`, borderRadius: 99, backgroundColor: spentPct >= 90 ? '#FCA5A5' : '#fff' }} />
+            {hasIncome ? (
+              <View
+                style={{
+                  backgroundColor: 'rgba(255,255,255,0.12)',
+                  borderRadius: 14,
+                  padding: 12,
+                  gap: 10,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_400Regular',
+                        fontSize: 11,
+                        color: 'rgba(255,255,255,0.72)',
+                      }}
+                    >
+                      Ingresos
+                    </Text>
+                    <Text
+                      testID="dashboard-total-income"
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={{
+                        fontFamily: 'Outfit_700Bold',
+                        fontVariant: ['tabular-nums'],
+                        fontSize: 15,
+                        color: '#fff',
+                        marginTop: 2,
+                      }}
+                    >
+                      {formatCurrency(totalIncome)}
+                    </Text>
+                  </View>
+
+                  <View
+                    style={{
+                      width: 1,
+                      height: 28,
+                      backgroundColor: 'rgba(255,255,255,0.2)',
+                      marginHorizontal: 12,
+                    }}
+                  />
+
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_400Regular',
+                        fontSize: 11,
+                        color: 'rgba(255,255,255,0.72)',
+                      }}
+                    >
+                      {balance >= 0 ? 'Balance disponible' : 'Excedido'}
+                    </Text>
+                    <Text
+                      testID="dashboard-balance"
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={{
+                        fontFamily: 'Outfit_700Bold',
+                        fontVariant: ['tabular-nums'],
+                        fontSize: 15,
+                        color: balance >= 0 ? '#A7F3D0' : '#FECACA',
+                        marginTop: 2,
+                      }}
+                    >
+                      {balance >= 0
+                        ? formatCurrency(balance)
+                        : `-${formatCurrency(Math.abs(balance))}`}
+                    </Text>
+                  </View>
                 </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 11, color: 'rgba(255,255,255,0.65)' }}>
-                    {spentPct}% de tus ingresos
-                  </Text>
-                  <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 11, color: balance >= 0 ? 'rgba(255,255,255,0.85)' : '#FCA5A5' }}>
-                    {balance >= 0 ? `Disponible: ${formatCurrency(balance)}` : `Excedido: ${formatCurrency(Math.abs(balance))}`}
+
+                <View>
+                  <View
+                    style={{
+                      height: 5,
+                      borderRadius: 99,
+                      backgroundColor: 'rgba(255,255,255,0.2)',
+                      overflow: 'hidden',
+                      marginBottom: 5,
+                    }}
+                  >
+                    <View
+                      style={{
+                        height: '100%',
+                        width: `${spentPct}%`,
+                        borderRadius: 99,
+                        backgroundColor: spentPct >= 90 ? '#FCA5A5' : '#fff',
+                      }}
+                    />
+                  </View>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_500Medium',
+                      fontSize: 11,
+                      color: 'rgba(255,255,255,0.75)',
+                    }}
+                  >
+                    {spentPct}% de tus ingresos del mes
                   </Text>
                 </View>
-              </>
+              </View>
+            ) : (
+              <View
+                style={{
+                  backgroundColor: 'rgba(255,255,255,0.12)',
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_400Regular',
+                    fontSize: 12,
+                    color: 'rgba(255,255,255,0.82)',
+                    flex: 1,
+                  }}
+                >
+                  Sin ingresos registrados en {monthName.toLowerCase()}
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: 'Outfit_700Bold',
+                    fontVariant: ['tabular-nums'],
+                    fontSize: 12,
+                    color: '#fff',
+                  }}
+                >
+                  $0,00
+                </Text>
+              </View>
             )}
           </LinearGradient>
         </View>
 
-        {/* Donut chart */}
+        {/* Spending Donut + Interactive Category Breakdown */}
         <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
-          <SpendingChart categories={summary?.byCategory ?? []} totalExpense={summary?.totalExpense ?? 0} />
+          <SpendingChart
+            categories={summary?.byCategory ?? []}
+            totalExpense={summary?.totalExpense ?? 0}
+            selectedCategoryName={selectedCategoryFilter}
+            onSelectCategory={setSelectedCategoryFilter}
+          />
         </View>
 
-        {/* Presupuestos del mes */}
+        {/* Monthly Category Budgets */}
         <BudgetsSection
           budgets={budgets as unknown as BudgetItem[]}
           month={currentMonth}
@@ -438,77 +826,226 @@ export const DashboardScreen = () => {
           onChanged={fetchData}
         />
 
-        {/* Expenses header + search */}
-        <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.textPrimary }}>
-              Últimos Gastos
-            </Text>
-            {isSearching && (
-              <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 12, color: colors.textMuted }}>
-                {filteredTransactions.length} de {transactions.length}
-              </Text>
-            )}
-          </View>
-
-          {(transactions.length > 0 || isSearching) && (
-            <View
+        {/* Movements Header, Search & Filters */}
+        <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 10 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 10,
+            }}
+          >
+            <Text
               style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                backgroundColor: colors.bgCard,
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: isSearching ? colors.brand : colors.border,
-                paddingHorizontal: 12,
-                paddingVertical: Platform.OS === 'ios' ? 10 : 6,
-                gap: 8,
+                fontFamily: 'Outfit_700Bold',
+                fontSize: 16,
+                color: colors.textPrimary,
               }}
             >
-              <Search size={16} color={isSearching ? colors.brand : colors.textMuted} />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Buscar por descripción, categoría o monto"
-                placeholderTextColor={colors.textMuted}
-                returnKeyType="search"
-                autoCorrect={false}
+              Movimientos
+            </Text>
+            <Text
+              style={{
+                fontFamily: 'Inter_500Medium',
+                fontSize: 12,
+                color: colors.textMuted,
+              }}
+            >
+              {hasActiveFilters
+                ? `${filteredTransactions.length} de ${transactions.length}`
+                : `${transactions.length}`}
+            </Text>
+          </View>
+
+          {(transactions.length > 0 || hasActiveFilters) && (
+            <View style={{ gap: 10 }}>
+              {/* Search Bar */}
+              <View
                 style={{
-                  flex: 1,
-                  fontFamily: 'Inter_400Regular',
-                  fontSize: 13,
-                  color: colors.textPrimary,
-                  padding: 0,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: colors.bgCard,
+                  borderRadius: 13,
+                  borderWidth: 1,
+                  borderColor: isSearching ? colors.brand : colors.border,
+                  paddingHorizontal: 12,
+                  paddingVertical: Platform.OS === 'ios' ? 10 : 7,
+                  gap: 8,
                 }}
-              />
-              {isSearching && (
-                <TouchableOpacity
-                  onPress={() => setSearchQuery('')}
-                  accessibilityLabel="Limpiar búsqueda"
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <X size={16} color={colors.textMuted} />
-                </TouchableOpacity>
-              )}
+              >
+                <Search
+                  size={15}
+                  color={isSearching ? colors.brand : colors.textMuted}
+                />
+                <TextInput
+                  testID="dashboard-search-input"
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Buscar comercio, categoría, nota o monto"
+                  placeholderTextColor={colors.textMuted}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                  style={{
+                    flex: 1,
+                    fontFamily: 'Inter_400Regular',
+                    fontSize: 13,
+                    color: colors.textPrimary,
+                    padding: 0,
+                  }}
+                />
+                {isSearching && (
+                  <TouchableOpacity
+                    testID="dashboard-search-clear"
+                    onPress={() => setSearchQuery('')}
+                    accessibilityLabel="Limpiar búsqueda"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <X size={16} color={colors.textMuted} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Compact Type + Category Filter Pills */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 6,
+                }}
+              >
+                {(
+                  [
+                    { key: 'ALL', label: 'Todos' },
+                    { key: 'EXPENSE', label: 'Gastos' },
+                    { key: 'INCOME', label: 'Ingresos' },
+                  ] as Array<{ key: TypeFilter; label: string }>
+                ).map((tab) => {
+                  const active = typeFilter === tab.key;
+                  return (
+                    <TouchableOpacity
+                      key={tab.key}
+                      testID={`filter-type-${tab.key}`}
+                      onPress={() => setTypeFilter(tab.key)}
+                      activeOpacity={0.75}
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                        backgroundColor: active
+                          ? colors.brand
+                          : colors.bgCard,
+                        borderWidth: 1,
+                        borderColor: active ? colors.brand : colors.border,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: 'Inter_600SemiBold',
+                          fontSize: 11,
+                          color: active ? '#fff' : colors.textSecondary,
+                        }}
+                      >
+                        {tab.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+
+                {selectedCategoryFilter && (
+                  <TouchableOpacity
+                    testID="active-category-filter-chip"
+                    onPress={() => setSelectedCategoryFilter(null)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 999,
+                      backgroundColor: colors.brandLight,
+                      borderWidth: 1,
+                      borderColor: `${colors.brand}45`,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 11,
+                        color: colors.brand,
+                      }}
+                    >
+                      {selectedCategoryFilter}
+                    </Text>
+                    <X size={12} color={colors.brand} />
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
           )}
         </View>
 
-        {/* Expenses list */}
-        <View style={{ paddingHorizontal: 20, gap: 8 }}>
+        {/* Movements List Grouped by Day */}
+        <View style={{ paddingHorizontal: 20, gap: 14 }}>
           {transactions.length === 0 ? (
-            <View style={{ backgroundColor: colors.bgCard, borderRadius: 14, padding: 24, alignItems: 'center' }}>
-              <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: colors.textMuted }}>
-                Aún no hay transacciones este mes.
+            <View
+              style={{
+                backgroundColor: colors.bgCard,
+                borderRadius: 18,
+                padding: 26,
+                alignItems: 'center',
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 14,
+                  color: colors.textSecondary,
+                  marginBottom: 4,
+                }}
+              >
+                Sin movimientos este mes
+              </Text>
+              <Text
+                style={{
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 12,
+                  color: colors.textMuted,
+                  textAlign: 'center',
+                }}
+              >
+                Tocá el botón + para registrar tu primer gasto o ingreso.
               </Text>
             </View>
           ) : filteredTransactions.length === 0 ? (
-            <View style={{ backgroundColor: colors.bgCard, borderRadius: 14, padding: 24, alignItems: 'center', gap: 10 }}>
-              <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 14, color: colors.textSecondary, textAlign: 'center' }}>
-                No encontramos movimientos para &quot;{searchQuery.trim()}&quot;.
+            <View
+              style={{
+                backgroundColor: colors.bgCard,
+                borderRadius: 18,
+                padding: 24,
+                alignItems: 'center',
+                gap: 10,
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 14,
+                  color: colors.textSecondary,
+                  textAlign: 'center',
+                }}
+              >
+                {isSearching
+                  ? `No encontramos movimientos para "${searchQuery.trim()}".`
+                  : 'No hay movimientos que coincidan con el filtro aplicado.'}
               </Text>
               <TouchableOpacity
-                onPress={() => setSearchQuery('')}
+                onPress={clearAllFilters}
                 style={{
                   paddingHorizontal: 14,
                   paddingVertical: 8,
@@ -516,121 +1053,314 @@ export const DashboardScreen = () => {
                   backgroundColor: colors.brandLight,
                 }}
               >
-                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.brand }}>
-                  Limpiar búsqueda
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 12,
+                    color: colors.brand,
+                  }}
+                >
+                  Limpiar filtros
                 </Text>
               </TouchableOpacity>
             </View>
           ) : (
-            filteredTransactions.map((tx) => {
-              const isIncome = tx.type === 'INCOME';
-              const catColor = getCategoryColor(tx.category?.icon, tx.category?.name);
-              const hasDescription = Boolean(tx.description && tx.description.trim());
-              const itemsCount = tx.items?.length ?? 0;
-              const isForeign = Boolean(tx.currency && tx.currency !== 'ARS' && tx.originalAmount);
-              const rateMeta = isForeign ? getRateMeta(tx.rateType, tx.currency) : null;
+            groupedTransactions.map((group) => (
+              <View key={group.key}>
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 11,
+                    color: colors.textMuted,
+                    textTransform: 'uppercase',
+                    letterSpacing: 0.6,
+                    marginBottom: 7,
+                    paddingHorizontal: 4,
+                  }}
+                >
+                  {group.label}
+                </Text>
 
-              return (
-                <TouchableOpacity
-                  key={tx.id}
-                  activeOpacity={0.7}
-                  onPress={() => navigation.navigate('AddTransaction', { transaction: tx })}
+                <View
                   style={{
                     backgroundColor: colors.bgCard,
-                    borderRadius: 14,
-                    paddingVertical: 14,
-                    paddingHorizontal: 16,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 12,
+                    borderRadius: 18,
+                    borderWidth: 1,
+                    borderColor: colors.borderSubtle,
+                    overflow: 'hidden',
                     shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 1 },
-                    shadowOpacity: 0.05,
-                    shadowRadius: 3,
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: isDark ? 0.18 : 0.03,
+                    shadowRadius: 8,
                     elevation: 1,
                   }}
                 >
-                  {/* Color dot instead of emoji */}
-                  <View
-                    style={{
-                      width: 42,
-                      height: 42,
-                      borderRadius: 12,
-                      backgroundColor: `${catColor}22`,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: catColor }} />
-                  </View>
+                  {group.items.map((tx, idx) => {
+                    const isIncome = tx.type === 'INCOME';
+                    const catColor = getCategoryColor(
+                      tx.category?.icon,
+                      tx.category?.name,
+                    );
+                    const titleMeta = getTransactionDisplayTitle(tx);
+                    const itemsCount = tx.items?.length ?? 0;
+                    const hasNotes = Boolean(tx.notes && tx.notes.trim().length > 0);
+                    const isForeign = Boolean(
+                      tx.currency && tx.currency !== 'ARS' && tx.originalAmount,
+                    );
+                    const rateMeta = isForeign
+                      ? getRateMeta(tx.rateType, tx.currency)
+                      : null;
+                    const timeStr = formatCompactTime(tx.date);
 
-                  <View style={{ flex: 1 }}>
-                    {/* Category tag + Currency / Rate badge */}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 3 }}>
-                      <View style={{ backgroundColor: `${catColor}18`, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-                        <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: catColor }}>
-                          {tx.category?.name || 'Sin categoría'}
-                        </Text>
-                      </View>
-                      {isForeign && rateMeta && (
-                        <View style={{ backgroundColor: colors.brandLight, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: `${colors.brand}25` }}>
-                          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: colors.brand }}>
-                            {rateMeta.badge}
-                          </Text>
-                        </View>
-                      )}
-                      {itemsCount > 0 && (
+                    return (
+                      <View key={tx.id}>
+                        {idx > 0 && (
+                          <View
+                            style={{
+                              height: 1,
+                              backgroundColor: colors.borderSubtle,
+                              marginLeft: 66,
+                              marginRight: 16,
+                            }}
+                          />
+                        )}
                         <TouchableOpacity
-                          onPress={() => setTooltipTx(tx)}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.bgSubtle, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}
+                          testID={`tx-row-${tx.id}`}
+                          activeOpacity={0.7}
+                          onPress={() =>
+                            navigation.navigate('AddTransaction', {
+                              transaction: tx,
+                            })
+                          }
+                          style={{
+                            paddingVertical: 13,
+                            paddingHorizontal: 14,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 12,
+                          }}
                         >
-                          <List size={10} color={colors.textSecondary} />
-                          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: colors.textSecondary }}>
-                            {itemsCount} {itemsCount === 1 ? 'ítem' : 'ítems'}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                      {(hasDescription || itemsCount > 0) && (
-                        <TouchableOpacity onPress={() => setTooltipTx(tx)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                          <Info size={14} color={colors.textMuted} />
-                        </TouchableOpacity>
-                      )}
-                    </View>
+                          {/* Category Color Marker */}
+                          <View
+                            style={{
+                              width: 40,
+                              height: 40,
+                              borderRadius: 12,
+                              backgroundColor: `${catColor}18`,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <View
+                              style={{
+                                width: 12,
+                                height: 12,
+                                borderRadius: 6,
+                                backgroundColor: catColor,
+                              }}
+                            />
+                          </View>
 
-                    <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 14, color: colors.textPrimary, marginBottom: 1 }}>
-                      {tx.description || tx.category?.name || 'Transacción'}
-                    </Text>
-                    <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>
-                      {new Date(tx.date).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' })}
-                      {isForeign && tx.exchangeRate ? ` · TC $${Math.round(Number(tx.exchangeRate)).toLocaleString('es-AR')}` : ''}
-                    </Text>
-                  </View>
+                          {/* Primary Title + Clean Metadata */}
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text
+                              testID={`tx-title-${tx.id}`}
+                              style={{
+                                fontFamily: 'Inter_600SemiBold',
+                                fontSize: 15,
+                                color: colors.textPrimary,
+                                marginBottom: 4,
+                              }}
+                              numberOfLines={1}
+                            >
+                              {titleMeta.title}
+                            </Text>
 
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: isIncome ? colors.income : colors.expense }}>
-                      {isIncome ? '+' : '-'}${formatAmount(Math.abs(Number(tx.amount)))}
-                    </Text>
-                    {isForeign && (
-                      <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 11, color: colors.brand, marginTop: 2 }}>
-                        {formatForeignAmount(tx.originalAmount, tx.currency)}
-                      </Text>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })
+                            <View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: 6,
+                              }}
+                            >
+                              {titleMeta.hasCustomTitle && (
+                                <View
+                                  testID={`tx-category-badge-${tx.id}`}
+                                  style={{
+                                    backgroundColor: `${catColor}16`,
+                                    paddingHorizontal: 7,
+                                    paddingVertical: 2,
+                                    borderRadius: 6,
+                                  }}
+                                >
+                                  <Text
+                                    style={{
+                                      fontFamily: 'Inter_600SemiBold',
+                                      fontSize: 10,
+                                      color: catColor,
+                                    }}
+                                    numberOfLines={1}
+                                  >
+                                    {titleMeta.categoryName}
+                                  </Text>
+                                </View>
+                              )}
+
+                              {isForeign && rateMeta && (
+                                <View
+                                  testID={`tx-currency-badge-${tx.id}`}
+                                  style={{
+                                    backgroundColor: colors.brandLight,
+                                    paddingHorizontal: 6,
+                                    paddingVertical: 2,
+                                    borderRadius: 6,
+                                  }}
+                                >
+                                  <Text
+                                    style={{
+                                      fontFamily: 'Inter_600SemiBold',
+                                      fontSize: 10,
+                                      color: colors.brand,
+                                    }}
+                                  >
+                                    {rateMeta.badge}
+                                  </Text>
+                                </View>
+                              )}
+
+                              {itemsCount > 0 && (
+                                <TouchableOpacity
+                                  testID={`tx-items-badge-${tx.id}`}
+                                  onPress={() => setDetailTx(tx)}
+                                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    backgroundColor: colors.bgInput,
+                                    borderWidth: 1,
+                                    borderColor: colors.borderSubtle,
+                                    paddingHorizontal: 6,
+                                    paddingVertical: 2,
+                                    borderRadius: 6,
+                                  }}
+                                >
+                                  <List size={10} color={colors.textSecondary} />
+                                  <Text
+                                    style={{
+                                      fontFamily: 'Inter_600SemiBold',
+                                      fontSize: 10,
+                                      color: colors.textSecondary,
+                                    }}
+                                  >
+                                    {itemsCount}{' '}
+                                    {itemsCount === 1 ? 'ítem' : 'ítems'}
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
+
+                              {hasNotes && (
+                                <TouchableOpacity
+                                  testID={`tx-notes-badge-${tx.id}`}
+                                  onPress={() => setDetailTx(tx)}
+                                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    backgroundColor: colors.bgInput,
+                                    borderWidth: 1,
+                                    borderColor: colors.borderSubtle,
+                                    paddingHorizontal: 6,
+                                    paddingVertical: 2,
+                                    borderRadius: 6,
+                                  }}
+                                >
+                                  <AlignLeft
+                                    size={10}
+                                    color={colors.textSecondary}
+                                  />
+                                  <Text
+                                    style={{
+                                      fontFamily: 'Inter_500Medium',
+                                      fontSize: 10,
+                                      color: colors.textSecondary,
+                                    }}
+                                  >
+                                    Nota
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
+
+                              {timeStr ? (
+                                <Text
+                                  style={{
+                                    fontFamily: 'Inter_400Regular',
+                                    fontVariant: ['tabular-nums'],
+                                    fontSize: 11,
+                                    color: colors.textMuted,
+                                  }}
+                                >
+                                  {timeStr}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </View>
+
+                          {/* Right-aligned Amounts */}
+                          <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
+                            <Text
+                              style={{
+                                fontFamily: 'Outfit_700Bold',
+                                fontVariant: ['tabular-nums'],
+                                fontSize: 15,
+                                color: isIncome ? colors.income : colors.expense,
+                              }}
+                            >
+                              {isIncome ? '+' : '-'}$
+                              {formatAmount(Math.abs(Number(tx.amount)))}
+                            </Text>
+                            {isForeign && (
+                              <Text
+                                style={{
+                                  fontFamily: 'Inter_500Medium',
+                                  fontVariant: ['tabular-nums'],
+                                  fontSize: 11,
+                                  color: colors.brand,
+                                  marginTop: 2,
+                                }}
+                              >
+                                {formatForeignAmount(
+                                  tx.originalAmount,
+                                  tx.currency,
+                                )}
+                              </Text>
+                            )}
+                          </View>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ))
           )}
         </View>
       </ScrollView>
 
-      {/* FAB — único botón de agregar */}
+      {/* Primary FAB */}
       <TouchableOpacity
+        testID="dashboard-add-fab"
         onPress={() =>
           navigation.navigate('AddTransaction', {
             initialMonth: currentMonth,
             initialYear: currentYear,
           })
         }
+        accessibilityLabel="Agregar movimiento"
+        activeOpacity={0.85}
         style={{
           position: 'absolute',
           bottom: Platform.OS === 'ios' ? 98 : 90,
@@ -643,74 +1373,316 @@ export const DashboardScreen = () => {
           justifyContent: 'center',
           shadowColor: colors.brand,
           shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.45,
-          shadowRadius: 20,
-          elevation: 5,
+          shadowOpacity: 0.4,
+          shadowRadius: 18,
+          elevation: 6,
         }}
       >
-        <Text style={{ color: '#fff', fontSize: 28, fontWeight: '300', lineHeight: 32, marginTop: -2 }}>+</Text>
+        <Plus size={26} color="#fff" strokeWidth={2.4} />
       </TouchableOpacity>
 
-      {/* Tooltip modal para descripción */}
-      <Modal visible={!!tooltipTx} transparent animationType="fade" onRequestClose={() => setTooltipTx(null)}>
+      {/* Transaction Detail Modal (items, notes, exchange rate, quick edit) */}
+      <Modal
+        visible={!!detailTx}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDetailTx(null)}
+      >
         <Pressable
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 }}
-          onPress={() => setTooltipTx(null)}
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.45)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: 24,
+          }}
+          onPress={() => setDetailTx(null)}
         >
           <Pressable
             style={{
               backgroundColor: colors.bgCard,
-              borderRadius: 20,
-              padding: 24,
+              borderRadius: 22,
+              padding: 22,
               width: '100%',
+              maxWidth: 380,
               shadowColor: '#000',
               shadowOffset: { width: 0, height: 10 },
-              shadowOpacity: 0.15,
+              shadowOpacity: 0.16,
               shadowRadius: 20,
               elevation: 10,
             }}
             onPress={() => {}}
           >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-              <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 16, color: colors.textPrimary, flex: 1, marginRight: 12 }}>
-                {tooltipTx?.category?.name || 'Detalle'}
-              </Text>
-              <TouchableOpacity onPress={() => setTooltipTx(null)}>
-                <X size={20} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            {tooltipTx?.description ? (
-              <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: colors.textSecondary, lineHeight: 20 }}>
-                {tooltipTx.description}
-              </Text>
-            ) : null}
-            {tooltipTx?.items && tooltipTx.items.length > 0 && (
-              <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.borderSubtle, gap: 6 }}>
-                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                  Desglose ({tooltipTx.items.length})
-                </Text>
-                {tooltipTx.items.map((it) => (
-                  <View key={it.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: colors.textPrimary, flex: 1 }} numberOfLines={1}>
-                      {Number(it.quantity) !== 1 ? `${Number(it.quantity)}x ` : ''}{it.name}
+            {detailTx && detailTitleMeta && (
+              <>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    marginBottom: 10,
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontFamily: 'Outfit_700Bold',
+                        fontSize: 18,
+                        color: colors.textPrimary,
+                      }}
+                    >
+                      {detailTitleMeta.title}
                     </Text>
-                    <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: colors.textSecondary }}>
-                      {tooltipTx.currency && tooltipTx.currency !== 'ARS'
-                        ? formatForeignAmount(it.total, tooltipTx.currency)
-                        : formatCurrency(it.total)}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 6,
+                        marginTop: 6,
+                      }}
+                    >
+                      <View
+                        style={{
+                          backgroundColor: `${getCategoryColor(detailTx.category?.icon, detailTx.category?.name)}18`,
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                          borderRadius: 7,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: 'Inter_600SemiBold',
+                            fontSize: 11,
+                            color: getCategoryColor(
+                              detailTx.category?.icon,
+                              detailTx.category?.name,
+                            ),
+                          }}
+                        >
+                          {detailTitleMeta.categoryName}
+                        </Text>
+                      </View>
+                      {detailIsForeign && detailRateMeta && (
+                        <View
+                          style={{
+                            backgroundColor: colors.brandLight,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 7,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: 'Inter_600SemiBold',
+                              fontSize: 11,
+                              color: colors.brand,
+                            }}
+                          >
+                            {detailRateMeta.badge}
+                            {detailTx.exchangeRate
+                              ? ` · TC $${Math.round(Number(detailTx.exchangeRate)).toLocaleString('es-AR')}`
+                              : ''}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={() => setDetailTx(null)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <X size={20} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+
+                <View
+                  style={{
+                    backgroundColor: colors.bgInput,
+                    borderRadius: 14,
+                    padding: 12,
+                    marginBottom: 12,
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 12,
+                      color: colors.textMuted,
+                    }}
+                  >
+                    {new Date(detailTx.date).toLocaleDateString('es-AR', {
+                      day: '2-digit',
+                      month: 'long',
+                      year: 'numeric',
+                    })}{' '}
+                    · {formatCompactTime(detailTx.date)}
+                  </Text>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text
+                      style={{
+                        fontFamily: 'Outfit_700Bold',
+                        fontVariant: ['tabular-nums'],
+                        fontSize: 16,
+                        color:
+                          detailTx.type === 'INCOME'
+                            ? colors.income
+                            : colors.expense,
+                      }}
+                    >
+                      {detailTx.type === 'INCOME' ? '+' : '-'}$
+                      {formatAmount(Math.abs(Number(detailTx.amount)))}
+                    </Text>
+                    {detailIsForeign && (
+                      <Text
+                        style={{
+                          fontFamily: 'Inter_500Medium',
+                          fontSize: 11,
+                          color: colors.brand,
+                        }}
+                      >
+                        {formatForeignAmount(
+                          detailTx.originalAmount,
+                          detailTx.currency,
+                        )}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+
+                {detailTx.notes ? (
+                  <View style={{ marginBottom: 12 }}>
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 11,
+                        color: colors.textMuted,
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.5,
+                        marginBottom: 4,
+                      }}
+                    >
+                      Nota
+                    </Text>
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_400Regular',
+                        fontSize: 14,
+                        color: colors.textSecondary,
+                        lineHeight: 20,
+                      }}
+                    >
+                      {detailTx.notes}
                     </Text>
                   </View>
-                ))}
-              </View>
+                ) : null}
+
+                {detailTx.items && detailTx.items.length > 0 && (
+                  <View
+                    style={{
+                      marginBottom: 14,
+                      paddingTop: 12,
+                      borderTopWidth: 1,
+                      borderTopColor: colors.borderSubtle,
+                      gap: 7,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 11,
+                        color: colors.textMuted,
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.5,
+                      }}
+                    >
+                      Desglose ({detailTx.items.length})
+                    </Text>
+                    {detailTx.items.map((it) => (
+                      <View
+                        key={it.id}
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: 'Inter_400Regular',
+                            fontSize: 13,
+                            color: colors.textPrimary,
+                            flex: 1,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {Number(it.quantity) !== 1
+                            ? `${Number(it.quantity)}x `
+                            : ''}
+                          {it.name}
+                        </Text>
+                        <Text
+                          style={{
+                            fontFamily: 'Inter_600SemiBold',
+                            fontVariant: ['tabular-nums'],
+                            fontSize: 13,
+                            color: colors.textSecondary,
+                          }}
+                        >
+                          {detailTx.currency && detailTx.currency !== 'ARS'
+                            ? formatForeignAmount(it.total, detailTx.currency)
+                            : formatCurrency(it.total)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  onPress={() => {
+                    const target = detailTx;
+                    setDetailTx(null);
+                    navigation.navigate('AddTransaction', {
+                      transaction: target,
+                    });
+                  }}
+                  activeOpacity={0.85}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    paddingVertical: 12,
+                    borderRadius: 12,
+                    backgroundColor: colors.brandLight,
+                    borderWidth: 1,
+                    borderColor: `${colors.brand}30`,
+                  }}
+                >
+                  <Pencil size={14} color={colors.brand} />
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 13,
+                      color: colors.brand,
+                    }}
+                  >
+                    Editar movimiento
+                  </Text>
+                </TouchableOpacity>
+              </>
             )}
-            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted, marginTop: 12 }}>
-              {tooltipTx ? new Date(tooltipTx.date).toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' }) : ''}
-            </Text>
           </Pressable>
         </Pressable>
       </Modal>
 
-      {/* Modal selector de mes y año */}
+      {/* Month & Year Picker Modal */}
       <Modal
         visible={isDatePickerOpen}
         transparent
@@ -720,7 +1692,7 @@ export const DashboardScreen = () => {
         <Pressable
           style={{
             flex: 1,
-            backgroundColor: 'rgba(0,0,0,0.4)',
+            backgroundColor: 'rgba(0,0,0,0.45)',
             justifyContent: 'center',
             alignItems: 'center',
             paddingHorizontal: 24,
@@ -742,17 +1714,31 @@ export const DashboardScreen = () => {
             }}
             onPress={() => {}}
           >
-            {/* Header del modal */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 18, color: colors.textPrimary }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 20,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Outfit_700Bold',
+                  fontSize: 18,
+                  color: colors.textPrimary,
+                }}
+              >
                 Seleccionar Período
               </Text>
-              <TouchableOpacity onPress={() => setIsDatePickerOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity
+                onPress={() => setIsDatePickerOpen(false)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
                 <X size={20} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
-            {/* Selector de año */}
             <View
               style={{
                 flexDirection: 'row',
@@ -773,29 +1759,48 @@ export const DashboardScreen = () => {
               >
                 <ChevronLeft size={20} color={colors.textPrimary} />
               </TouchableOpacity>
-              <Text style={{ fontFamily: 'Outfit_800ExtraBold', fontSize: 18, color: colors.brand }}>
+              <Text
+                style={{
+                  fontFamily: 'Outfit_800ExtraBold',
+                  fontSize: 18,
+                  color: colors.brand,
+                }}
+              >
                 {pickerYear}
               </Text>
               <TouchableOpacity
                 onPress={() => {
-                  if (pickerYear < now.getFullYear()) setPickerYear((y) => y + 1);
+                  if (pickerYear < now.getFullYear())
+                    setPickerYear((y) => y + 1);
                 }}
                 disabled={pickerYear >= now.getFullYear()}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <ChevronRight
                   size={20}
-                  color={pickerYear >= now.getFullYear() ? colors.borderSubtle : colors.textPrimary}
+                  color={
+                    pickerYear >= now.getFullYear()
+                      ? colors.borderSubtle
+                      : colors.textPrimary
+                  }
                 />
               </TouchableOpacity>
             </View>
 
-            {/* Grilla de 12 meses */}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                gap: 8,
+                justifyContent: 'space-between',
+              }}
+            >
               {MONTH_NAMES.map((name, index) => {
                 const monthNum = index + 1;
-                const isFuture = pickerYear === now.getFullYear() && index > now.getMonth();
-                const isSelected = pickerYear === currentYear && monthNum === currentMonth;
+                const isFuture =
+                  pickerYear === now.getFullYear() && index > now.getMonth();
+                const isSelected =
+                  pickerYear === currentYear && monthNum === currentMonth;
 
                 return (
                   <TouchableOpacity
@@ -804,6 +1809,7 @@ export const DashboardScreen = () => {
                     onPress={() => {
                       setIsDatePickerOpen(false);
                       setLoading(true);
+                      setSelectedCategoryFilter(null);
                       setCurrentMonth(monthNum);
                       setCurrentYear(pickerYear);
                     }}
@@ -816,20 +1822,22 @@ export const DashboardScreen = () => {
                       backgroundColor: isSelected
                         ? colors.brand
                         : isFuture
-                        ? 'transparent'
-                        : colors.bgInput,
+                          ? 'transparent'
+                          : colors.bgInput,
                       borderWidth: 1,
                       borderColor: isSelected
                         ? colors.brand
                         : isFuture
-                        ? 'transparent'
-                        : colors.border,
+                          ? 'transparent'
+                          : colors.border,
                       opacity: isFuture ? 0.3 : 1,
                     }}
                   >
                     <Text
                       style={{
-                        fontFamily: isSelected ? 'Inter_700Bold' : 'Inter_500Medium',
+                        fontFamily: isSelected
+                          ? 'Inter_700Bold'
+                          : 'Inter_500Medium',
                         fontSize: 13,
                         color: isSelected ? '#fff' : colors.textPrimary,
                       }}
@@ -846,5 +1854,3 @@ export const DashboardScreen = () => {
     </View>
   );
 };
-
-

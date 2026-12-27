@@ -23,6 +23,7 @@ const SAMPLE_TXS = [
     currency: 'ARS',
     originalAmount: null,
     description: 'Compra semanal',
+    notes: 'Pagado en 3 cuotas sin interés',
     category: { name: 'Supermercado' },
   },
 ];
@@ -52,5 +53,9 @@ describe('filterTransactions', () => {
   it('filtra por moneda extranjera o monto original', () => {
     expect(filterTransactions(SAMPLE_TXS, 'usd').map((t) => t.id)).toEqual(['2']);
     expect(filterTransactions(SAMPLE_TXS, '20').map((t) => t.id)).toEqual(['2']);
+  });
+
+  it('filtra por notas opcionales sin distinguir acentos', () => {
+    expect(filterTransactions(SAMPLE_TXS, 'cuotas sin interes').map((t) => t.id)).toEqual(['3']);
   });
 });
