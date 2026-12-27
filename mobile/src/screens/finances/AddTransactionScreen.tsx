@@ -16,7 +16,6 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   ArrowLeft,
   Calendar,
-  Clock,
   Trash2,
   Camera,
   Image as ImageIcon,
@@ -774,243 +773,237 @@ export const AddTransactionScreen: React.FC = () => {
           }
         />
 
-        {/* Primary Details Card: Expense Name/Merchant + Compact Date & Time */}
-        <View style={{ ...cardStyle, overflow: 'hidden' }}>
-          {/* Row 1: Title / Merchant input */}
-          <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 }}>
+        {/* Primary Details Card: Title Input + Compact Inline Date/Time Pill */}
+        <View style={{ ...cardStyle, padding: 14 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              marginBottom: 10,
+            }}
+          >
             <Text
+              numberOfLines={1}
               style={{
+                flexShrink: 1,
                 fontFamily: 'Inter_600SemiBold',
                 fontSize: 11,
                 color: colors.textMuted,
                 textTransform: 'uppercase',
                 letterSpacing: 0.5,
-                marginBottom: 8,
               }}
             >
-              {type === 'INCOME' ? 'Concepto principal' : 'Nombre o comercio'}
+              {type === 'INCOME' ? 'Concepto' : 'Nombre del gasto'}
             </Text>
+
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 8,
                 backgroundColor: colors.bgInput,
                 borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: 12,
-                paddingHorizontal: 14,
-                minHeight: 46,
+                borderColor:
+                  showDatePicker || showTimePicker
+                    ? colors.brand
+                    : colors.border,
+                borderRadius: 10,
                 overflow: 'hidden',
               }}
             >
-              <TextInput
-                testID="transaction-title-input"
-                value={title}
-                onChangeText={setTitle}
-                maxLength={200}
-                returnKeyType="done"
+              <TouchableOpacity
+                testID="date-picker-button"
+                onPress={() => {
+                  setShowTimePicker(false);
+                  setShowDatePicker((prev) => !prev);
+                }}
+                activeOpacity={0.75}
                 style={{
-                  flex: 1,
-                  fontFamily: 'Inter_500Medium',
-                  fontSize: 15,
-                  color: colors.textPrimary,
-                  paddingVertical: 10,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 9,
+                  paddingVertical: 5,
+                  backgroundColor: showDatePicker
+                    ? colors.brandLight
+                    : 'transparent',
+                }}
+              >
+                <Calendar size={12} color={colors.brand} />
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 12,
+                    color: showDatePicker ? colors.brand : colors.textPrimary,
+                  }}
+                >
+                  {formattedDate}
+                </Text>
+              </TouchableOpacity>
+
+              <View
+                style={{
+                  width: 1,
+                  height: 14,
+                  backgroundColor: colors.border,
                 }}
               />
-              {title.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => setTitle('')}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+
+              <TouchableOpacity
+                testID="time-picker-button"
+                onPress={() => {
+                  setShowDatePicker(false);
+                  setShowTimePicker((prev) => !prev);
+                }}
+                activeOpacity={0.75}
+                style={{
+                  paddingHorizontal: 9,
+                  paddingVertical: 5,
+                  backgroundColor: showTimePicker
+                    ? colors.brandLight
+                    : 'transparent',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontVariant: ['tabular-nums'],
+                    fontSize: 12,
+                    color: showTimePicker ? colors.brand : colors.textSecondary,
+                  }}
                 >
-                  <X size={16} color={colors.textMuted} />
-                </TouchableOpacity>
-              )}
+                  {formattedTime}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 
           <View
             style={{
-              height: 1,
-              backgroundColor: colors.borderSubtle,
-              marginHorizontal: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: colors.bgInput,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: 12,
+              paddingHorizontal: 14,
+              height: 44,
+              overflow: 'hidden',
             }}
-          />
-
-          {/* Row 2: Compact inline Date & Time */}
-          <View style={{ paddingHorizontal: 16, paddingVertical: 11 }}>
-            <View
+          >
+            <TextInput
+              testID="transaction-title-input"
+              value={title}
+              onChangeText={setTitle}
+              maxLength={200}
+              returnKeyType="done"
               style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
+                flex: 1,
+                fontFamily: 'Inter_500Medium',
+                fontSize: 15,
+                color: colors.textPrimary,
+                paddingVertical: 0,
               }}
-            >
-              <Text
-                style={{
-                  fontFamily: 'Inter_500Medium',
-                  fontSize: 13,
-                  color: colors.textSecondary,
-                }}
+            />
+            {title.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setTitle('')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                Fecha
-              </Text>
-
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <TouchableOpacity
-                  testID="date-picker-button"
-                  onPress={() => {
-                    setShowTimePicker(false);
-                    setShowDatePicker((prev) => !prev);
-                  }}
-                  activeOpacity={0.75}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    backgroundColor: colors.bgInput,
-                    borderWidth: 1,
-                    borderColor: showDatePicker ? colors.brand : colors.border,
-                    borderRadius: 10,
-                    paddingHorizontal: 10,
-                    paddingVertical: 7,
-                  }}
-                >
-                  <Calendar size={14} color={colors.brand} />
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_500Medium',
-                      fontSize: 13,
-                      color: colors.textPrimary,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {formattedDate}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  testID="time-picker-button"
-                  onPress={() => {
-                    setShowDatePicker(false);
-                    setShowTimePicker((prev) => !prev);
-                  }}
-                  activeOpacity={0.75}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 5,
-                    backgroundColor: colors.bgInput,
-                    borderWidth: 1,
-                    borderColor: showTimePicker ? colors.brand : colors.border,
-                    borderRadius: 10,
-                    paddingHorizontal: 10,
-                    paddingVertical: 7,
-                  }}
-                >
-                  <Clock size={14} color={colors.brand} />
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_500Medium',
-                      fontVariant: ['tabular-nums'],
-                      fontSize: 13,
-                      color: colors.textPrimary,
-                    }}
-                  >
-                    {formattedTime}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {showDatePicker && (
-              <View style={{ marginTop: 8 }}>
-                <DateTimePicker
-                  value={selectedDate}
-                  mode="date"
-                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                  maximumDate={maxPickerDate}
-                  themeVariant={isDark ? 'dark' : 'light'}
-                  onChange={(_, date) => {
-                    if (Platform.OS !== 'ios') setShowDatePicker(false);
-                    if (date) {
-                      const merged = new Date(date);
-                      merged.setHours(
-                        selectedDate.getHours(),
-                        selectedDate.getMinutes(),
-                      );
-                      setSelectedDate(merged);
-                    }
-                  }}
-                />
-                {Platform.OS === 'ios' && (
-                  <TouchableOpacity
-                    onPress={() => setShowDatePicker(false)}
-                    style={{
-                      alignSelf: 'flex-end',
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: 8,
-                      backgroundColor: colors.brandLight,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 12,
-                        color: colors.brand,
-                      }}
-                    >
-                      Listo
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-
-            {showTimePicker && (
-              <View style={{ marginTop: 8 }}>
-                <DateTimePicker
-                  value={selectedDate}
-                  mode="time"
-                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                  is24Hour
-                  themeVariant={isDark ? 'dark' : 'light'}
-                  onChange={(_, time) => {
-                    if (Platform.OS !== 'ios') setShowTimePicker(false);
-                    if (time) {
-                      const merged = new Date(selectedDate);
-                      merged.setHours(time.getHours(), time.getMinutes());
-                      setSelectedDate(merged);
-                    }
-                  }}
-                />
-                {Platform.OS === 'ios' && (
-                  <TouchableOpacity
-                    onPress={() => setShowTimePicker(false)}
-                    style={{
-                      alignSelf: 'flex-end',
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: 8,
-                      backgroundColor: colors.brandLight,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 12,
-                        color: colors.brand,
-                      }}
-                    >
-                      Listo
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+                <X size={16} color={colors.textMuted} />
+              </TouchableOpacity>
             )}
           </View>
+
+          {showDatePicker && (
+            <View style={{ marginTop: 10 }}>
+              <DateTimePicker
+                value={selectedDate}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                maximumDate={maxPickerDate}
+                themeVariant={isDark ? 'dark' : 'light'}
+                onChange={(_, date) => {
+                  if (Platform.OS !== 'ios') setShowDatePicker(false);
+                  if (date) {
+                    const merged = new Date(date);
+                    merged.setHours(
+                      selectedDate.getHours(),
+                      selectedDate.getMinutes(),
+                    );
+                    setSelectedDate(merged);
+                  }
+                }}
+              />
+              {Platform.OS === 'ios' && (
+                <TouchableOpacity
+                  onPress={() => setShowDatePicker(false)}
+                  style={{
+                    alignSelf: 'flex-end',
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    backgroundColor: colors.brandLight,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 12,
+                      color: colors.brand,
+                    }}
+                  >
+                    Listo
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          {showTimePicker && (
+            <View style={{ marginTop: 10 }}>
+              <DateTimePicker
+                value={selectedDate}
+                mode="time"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                is24Hour
+                themeVariant={isDark ? 'dark' : 'light'}
+                onChange={(_, time) => {
+                  if (Platform.OS !== 'ios') setShowTimePicker(false);
+                  if (time) {
+                    const merged = new Date(selectedDate);
+                    merged.setHours(time.getHours(), time.getMinutes());
+                    setSelectedDate(merged);
+                  }
+                }}
+              />
+              {Platform.OS === 'ios' && (
+                <TouchableOpacity
+                  onPress={() => setShowTimePicker(false)}
+                  style={{
+                    alignSelf: 'flex-end',
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    backgroundColor: colors.brandLight,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 12,
+                      color: colors.brand,
+                    }}
+                  >
+                    Listo
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
         </View>
 
         {/* Category Card (clearly separated grouping tag) */}
