@@ -137,18 +137,22 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
       <View
         style={{
           flexDirection: 'row',
-          alignItems: 'baseline',
-          justifyContent: 'center',
-          paddingVertical: 4,
-          paddingHorizontal: 8,
+          alignItems: 'center',
+          backgroundColor: colors.bgInput,
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: 16,
+          paddingHorizontal: 16,
+          height: 62,
+          overflow: 'hidden',
         }}
       >
         <Text
           style={{
             fontFamily: 'Outfit_700Bold',
-            fontSize: displayPrefix.length > 1 ? 20 : 28,
+            fontSize: displayPrefix.length > 1 ? 18 : 24,
             color: colors.textMuted,
-            marginRight: 6,
+            marginRight: 10,
           }}
         >
           {displayPrefix}
@@ -158,20 +162,19 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
           value={amount}
           onChangeText={(text) => onChangeAmount(formatAmountInput(text))}
           placeholder="0,00"
-          placeholderTextColor={colors.border}
+          placeholderTextColor={colors.textMuted}
           keyboardType="decimal-pad"
           autoFocus={autoFocusAmount}
           style={{
+            flex: 1,
             fontFamily: 'Outfit_800ExtraBold',
             fontVariant: ['tabular-nums'],
-            fontSize: 42,
-            lineHeight: 50,
-            letterSpacing: -1,
+            fontSize: 34,
+            letterSpacing: -0.6,
             color: amountColor || colors.textPrimary,
-            minWidth: 110,
-            maxWidth: '82%',
-            textAlign: 'center',
-            padding: 0,
+            textAlign: 'right',
+            paddingVertical: 0,
+            paddingHorizontal: 0,
           }}
         />
       </View>

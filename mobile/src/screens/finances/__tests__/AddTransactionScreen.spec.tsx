@@ -167,7 +167,9 @@ describe('AddTransactionScreen (rediseño)', () => {
     expect(screen.getByTestId('amount-hero-input')).toBeTruthy();
     expect(screen.getByTestId('currency-selector-trigger')).toBeTruthy();
     expect(screen.queryByTestId('foreign-currency-conversion-box')).toBeNull();
-    expect(screen.getByTestId('transaction-title-input')).toBeTruthy();
+    const titleInput = screen.getByTestId('transaction-title-input');
+    expect(titleInput).toBeTruthy();
+    expect(titleInput.props.placeholder).toBeUndefined();
     expect(screen.getByTestId('transaction-notes-toggle')).toBeTruthy();
     expect(screen.queryByTestId('transaction-notes-input')).toBeNull();
 

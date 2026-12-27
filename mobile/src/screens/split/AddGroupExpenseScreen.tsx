@@ -16,7 +16,6 @@ import {
   Clock,
   Users,
   Check,
-  Store,
   X,
 } from 'lucide-react-native';
 import apiClient from '../../api/client';
@@ -419,7 +418,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
 
         {/* Primary Details Card: Concept + Compact Date & Time */}
         <View style={{ ...cardStyle, overflow: 'hidden' }}>
-          <View style={{ paddingHorizontal: 16, paddingVertical: 14 }}>
+          <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 }}>
             <Text
               style={{
                 fontFamily: 'Inter_600SemiBold',
@@ -432,34 +431,31 @@ export const AddGroupExpenseScreen: React.FC = () => {
             >
               Nombre o concepto
             </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 10,
-                  backgroundColor: colors.bgInput,
-                  borderWidth: 1,
-                  borderColor: colors.borderSubtle,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Store size={16} color={colors.brand} />
-              </View>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                backgroundColor: colors.bgInput,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                minHeight: 46,
+                overflow: 'hidden',
+              }}
+            >
               <TextInput
                 testID="group-expense-title-input"
                 value={description}
                 onChangeText={setDescription}
-                placeholder="Ej: Asado, Nafta, Hotel..."
-                placeholderTextColor={colors.textMuted}
                 returnKeyType="done"
                 style={{
                   flex: 1,
                   fontFamily: 'Inter_500Medium',
-                  fontSize: 16,
+                  fontSize: 15,
                   color: colors.textPrimary,
-                  paddingVertical: 4,
+                  paddingVertical: 10,
                 }}
               />
               {description.length > 0 && (
@@ -481,72 +477,89 @@ export const AddGroupExpenseScreen: React.FC = () => {
             }}
           />
 
-          {/* Compact Date & Time */}
-          <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TouchableOpacity
-                onPress={() => {
-                  setShowTimePicker(false);
-                  setShowDatePicker((prev) => !prev);
-                }}
-                activeOpacity={0.75}
+          {/* Compact inline Date & Time */}
+          <View style={{ paddingHorizontal: 16, paddingVertical: 11 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <Text
                 style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 8,
-                  backgroundColor: colors.bgInput,
-                  borderWidth: 1,
-                  borderColor: showDatePicker ? colors.brand : colors.border,
-                  borderRadius: 11,
-                  paddingHorizontal: 11,
-                  paddingVertical: 9,
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 13,
+                  color: colors.textSecondary,
                 }}
               >
-                <Calendar size={15} color={colors.brand} />
-                <Text
-                  style={{
-                    fontFamily: 'Inter_500Medium',
-                    fontSize: 13,
-                    color: colors.textPrimary,
-                    flex: 1,
-                  }}
-                  numberOfLines={1}
-                >
-                  {formattedDate}
-                </Text>
-              </TouchableOpacity>
+                Fecha
+              </Text>
 
-              <TouchableOpacity
-                onPress={() => {
-                  setShowDatePicker(false);
-                  setShowTimePicker((prev) => !prev);
-                }}
-                activeOpacity={0.75}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 7,
-                  backgroundColor: colors.bgInput,
-                  borderWidth: 1,
-                  borderColor: showTimePicker ? colors.brand : colors.border,
-                  borderRadius: 11,
-                  paddingHorizontal: 12,
-                  paddingVertical: 9,
-                }}
-              >
-                <Clock size={15} color={colors.brand} />
-                <Text
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setShowTimePicker(false);
+                    setShowDatePicker((prev) => !prev);
+                  }}
+                  activeOpacity={0.75}
                   style={{
-                    fontFamily: 'Inter_500Medium',
-                    fontVariant: ['tabular-nums'],
-                    fontSize: 13,
-                    color: colors.textPrimary,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    backgroundColor: colors.bgInput,
+                    borderWidth: 1,
+                    borderColor: showDatePicker ? colors.brand : colors.border,
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
                   }}
                 >
-                  {formattedTime}
-                </Text>
-              </TouchableOpacity>
+                  <Calendar size={14} color={colors.brand} />
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_500Medium',
+                      fontSize: 13,
+                      color: colors.textPrimary,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {formattedDate}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setShowDatePicker(false);
+                    setShowTimePicker((prev) => !prev);
+                  }}
+                  activeOpacity={0.75}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                    backgroundColor: colors.bgInput,
+                    borderWidth: 1,
+                    borderColor: showTimePicker ? colors.brand : colors.border,
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                  }}
+                >
+                  <Clock size={14} color={colors.brand} />
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_500Medium',
+                      fontVariant: ['tabular-nums'],
+                      fontSize: 13,
+                      color: colors.textPrimary,
+                    }}
+                  >
+                    {formattedTime}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {showDatePicker && (
