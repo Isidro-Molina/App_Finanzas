@@ -60,6 +60,12 @@ export class CreateTransactionDto {
   description?: string | null;
 
   @IsOptional()
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @IsString()
+  @MaxLength(500)
+  notes?: string | null;
+
+  @IsOptional()
   @IsDateString({}, { message: 'La fecha debe ser un string ISO 8601 válido' })
   date?: string; // Si no se manda, usa now() por defecto
 

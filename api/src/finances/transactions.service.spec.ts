@@ -140,7 +140,7 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
       );
     });
 
-    it('debe permitir limpiar description = null y campos de moneda en update (AUD-11)', async () => {
+    it('debe permitir limpiar description = null, notes = null y campos de moneda en update (AUD-11)', async () => {
       mockPrisma.transaction.findUnique.mockResolvedValue({
         id: 'tx-1',
         userId: 'user-1',
@@ -150,6 +150,7 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
       mockPrisma.transaction.update.mockResolvedValue({
         id: 'tx-1',
         description: null,
+        notes: null,
         currency: 'ARS',
         originalAmount: null,
         exchangeRate: null,
@@ -158,6 +159,7 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
 
       await service.update('user-1', 'tx-1', {
         description: null,
+        notes: null,
         currency: 'ARS',
         originalAmount: null,
         exchangeRate: null,
@@ -169,10 +171,47 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
           where: { id: 'tx-1' },
           data: expect.objectContaining({
             description: null,
+            notes: null,
             currency: 'ARS',
             originalAmount: null,
             exchangeRate: null,
             rateType: null,
+          }),
+        }),
+      );
+    });
+
+    it('debe guardar description (título) y notes (nota opcional) por separado al crear', async () => {
+      mockPrisma.category.findFirst.mockResolvedValue({
+        id: 'cat-1',
+        name: 'Salidas',
+        type: 'EXPENSE',
+        isDeleted: false,
+      });
+      mockPrisma.transaction.create.mockResolvedValue({
+        id: 'tx-notes-1',
+        amount: '18500.00',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        description: 'Café Martínez',
+        notes: 'Merienda con el equipo',
+      });
+
+      const res = await service.create('user-1', {
+        amount: '18500.00',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        description: 'Café Martínez',
+        notes: 'Merienda con el equipo',
+      });
+
+      expect(res.description).toBe('Café Martínez');
+      expect(res.notes).toBe('Merienda con el equipo');
+      expect(mockPrisma.transaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            description: 'Café Martínez',
+            notes: 'Merienda con el equipo',
           }),
         }),
       );
@@ -468,11 +507,26 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
                 },
               },
               {
+                notes: {
+                  contains: 'Supermercado',
+                  mode: 'insensitive',
+                },
+              },
+              {
                 category: {
                   name: { contains: 'Supermercado', mode: 'insensitive' },
                 },
               },
               { currency: { contains: 'Supermercado', mode: 'insensitive' } },
+              {
+                expenseSplit: {
+                  groupExpense: {
+                    group: {
+                      name: { contains: 'Supermercado', mode: 'insensitive' },
+                    },
+                  },
+                },
+              },
             ],
           }),
         }),

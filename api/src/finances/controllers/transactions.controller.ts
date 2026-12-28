@@ -139,6 +139,16 @@ export class TransactionsController {
     );
   }
 
+  /**
+   * POST /api/v1/transactions/scan-receipt/sample
+   * Solo en desarrollo: procesa documentation/IMG_7265.jpeg a través del pipeline real de OCR
+   * para poder probar el escaneo de tickets en el Simulador de iOS.
+   */
+  @Post('scan-receipt/sample')
+  scanSampleReceipt(@Request() req: { user: { userId: string } }) {
+    return this.receiptOcrService.scanSampleReceipt(req.user.userId);
+  }
+
   /** POST /api/v1/transactions */
   @Post()
   create(

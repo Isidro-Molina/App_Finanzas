@@ -29,6 +29,7 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
       },
       groupExpense: {
         create: jest.fn(),
+        findFirst: jest.fn().mockResolvedValue(null),
         findUnique: jest.fn(),
         delete: jest.fn(),
       },
@@ -307,6 +308,46 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
         }),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('debe devolver el gasto existente sin duplicar si se reintenta con la misma fecha exacta', async () => {
+      const isoDate = '2026-12-27T21:15:00.123Z';
+      mockPrisma.group.findUnique.mockResolvedValue({
+        id: 'group-1',
+        name: 'Asado',
+        members: [
+          { userId: 'user-1', status: 'ACTIVE' },
+          { userId: 'user-2', status: 'ACTIVE' },
+        ],
+      });
+      mockPrisma.category.findFirst.mockResolvedValue({
+        id: 'cat-otros',
+        name: 'Otros',
+        userId: null,
+        type: 'EXPENSE',
+        isDeleted: false,
+      });
+      const existing = {
+        id: 'exp-existing',
+        groupId: 'group-1',
+        paidById: 'user-1',
+        description: 'Carnicería',
+        amount: '25000.00',
+        date: new Date(isoDate),
+        splits: [],
+        items: [],
+      };
+      mockPrisma.groupExpense.findFirst.mockResolvedValueOnce(existing);
+
+      const res = await service.addExpense('user-1', 'group-1', {
+        description: 'Carnicería',
+        amount: '25000.00',
+        date: isoDate,
+      });
+
+      expect(res.id).toBe('exp-existing');
+      expect(mockPrisma.groupExpense.create).not.toHaveBeenCalled();
+      expect(mockPrisma.transaction.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('remove', () => {
@@ -492,7 +533,8 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
             originalAmount: '50.00',
             exchangeRate: '1450.00',
             rateType: 'TARJETA',
-            description: 'Airbnb Miami (Viaje USA · Pagado en USD)',
+            description: 'Airbnb Miami',
+            notes: 'Pagado en USD',
           }),
         }),
       );
@@ -564,7 +606,8 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
             originalAmount: '50.00',
             exchangeRate: '1450.00',
             rateType: 'TARJETA',
-            description: 'Airbnb Miami (Viaje USA · Pagado en ARS)',
+            description: 'Airbnb Miami',
+            notes: 'Pagado en ARS',
           }),
         }),
       );

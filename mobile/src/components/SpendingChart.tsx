@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import Svg, { G, Path, Circle } from 'react-native-svg';
 import { useTheme } from '../context/ThemeContext';
 import { formatCurrency } from '../utils/currency';
@@ -15,9 +15,16 @@ interface CategorySummary {
 interface SpendingChartProps {
   categories: CategorySummary[];
   totalExpense: number;
+  selectedCategoryName?: string | null;
+  onSelectCategory?: (categoryName: string | null) => void;
 }
 
-export const SpendingChart: React.FC<SpendingChartProps> = ({ categories, totalExpense }) => {
+export const SpendingChart: React.FC<SpendingChartProps> = ({
+  categories,
+  totalExpense,
+  selectedCategoryName = null,
+  onSelectCategory,
+}) => {
   const { colors, isDark } = useTheme();
 
   const expensesOnly = categories
@@ -27,55 +34,74 @@ export const SpendingChart: React.FC<SpendingChartProps> = ({ categories, totalE
   const cardStyle = {
     backgroundColor: colors.bgCard,
     borderRadius: 20,
-    paddingVertical: 20,
+    paddingVertical: 18,
     paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
     shadowColor: '#000' as string,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: isDark ? 0.2 : 0.04,
-    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: isDark ? 0.2 : 0.035,
+    shadowRadius: 12,
     elevation: 2,
   };
 
   if (expensesOnly.length === 0 || totalExpense <= 0) {
     return (
       <View style={cardStyle}>
-        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.textPrimary, marginBottom: 2 }}>
-          Gastos por Categoría
+        <Text
+          style={{
+            fontFamily: 'Outfit_700Bold',
+            fontSize: 15,
+            color: colors.textPrimary,
+            marginBottom: 4,
+          }}
+        >
+          Gastos por categoría
         </Text>
-        <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: colors.textMuted, marginTop: 12, textAlign: 'center' }}>
+        <Text
+          style={{
+            fontFamily: 'Inter_400Regular',
+            fontSize: 13,
+            color: colors.textMuted,
+            marginTop: 8,
+            textAlign: 'center',
+          }}
+        >
           No hay gastos registrados en este período
         </Text>
       </View>
     );
   }
 
-  const size = 140;
-  const strokeWidth = 22;
+  const size = 128;
+  const strokeWidth = 20;
   const radius = (size - strokeWidth) / 2;
   const center = size / 2;
-
-  // ─── Special case: single category → render a full circle ─────────────────
   const isSingleCategory = expensesOnly.length === 1;
 
   let svgContent: React.ReactNode;
 
   if (isSingleCategory) {
     const color = getCategoryColor(expensesOnly[0].icon, expensesOnly[0].name);
+    const dimmed =
+      selectedCategoryName !== null &&
+      selectedCategoryName !== expensesOnly[0].name;
     svgContent = (
       <Circle
         cx={center}
         cy={center}
         r={radius}
         stroke={color}
+        strokeOpacity={dimmed ? 0.28 : 1}
         strokeWidth={strokeWidth}
         fill="none"
       />
     );
   } else {
     let cumulativeAngle = -Math.PI / 2;
-    const GAP = 0.04; // small gap between arcs in radians
+    const GAP = 0.04;
 
-    const arcs = expensesOnly.map((cat, i) => {
+    const arcs = expensesOnly.map((cat) => {
       const percentage = cat.total / totalExpense;
       const sweepAngle = Math.max(0.02, percentage * 2 * Math.PI - GAP);
 
@@ -96,73 +122,227 @@ export const SpendingChart: React.FC<SpendingChartProps> = ({ categories, totalE
         `A ${radius} ${radius} 0 ${largeArcFlag} 1 ${x2} ${y2}`,
       ].join(' ');
 
-      return { pathData, color: getCategoryColor(cat.icon, cat.name), category: cat };
+      return {
+        pathData,
+        color: getCategoryColor(cat.icon, cat.name),
+        category: cat,
+      };
     });
 
-    svgContent = arcs.map((arc, idx) => (
-      <Path
-        key={idx}
-        d={arc.pathData}
-        stroke={arc.color}
-        strokeWidth={strokeWidth}
-        fill="none"
-        strokeLinecap="butt"
-      />
-    ));
+    svgContent = arcs.map((arc, idx) => {
+      const dimmed =
+        selectedCategoryName !== null &&
+        selectedCategoryName !== arc.category.name;
+      return (
+        <Path
+          key={idx}
+          d={arc.pathData}
+          stroke={arc.color}
+          strokeOpacity={dimmed ? 0.25 : 1}
+          strokeWidth={strokeWidth}
+          fill="none"
+          strokeLinecap="butt"
+        />
+      );
+    });
   }
 
   return (
     <View style={cardStyle}>
-      <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.textPrimary, marginBottom: 2 }}>
-        Gastos por Categoría
-      </Text>
-      <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted, marginBottom: 12 }}>
-        Este mes
-      </Text>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 14,
+        }}
+      >
+        <View>
+          <Text
+            style={{
+              fontFamily: 'Outfit_700Bold',
+              fontSize: 15,
+              color: colors.textPrimary,
+            }}
+          >
+            Gastos por categoría
+          </Text>
+          <Text
+            style={{
+              fontFamily: 'Inter_400Regular',
+              fontSize: 11,
+              color: colors.textMuted,
+              marginTop: 1,
+            }}
+          >
+            {onSelectCategory
+              ? 'Tocá una categoría para filtrar'
+              : `${expensesOnly.length} ${expensesOnly.length === 1 ? 'categoría' : 'categorías'}`}
+          </Text>
+        </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+        {selectedCategoryName && onSelectCategory && (
+          <TouchableOpacity
+            onPress={() => onSelectCategory(null)}
+            style={{
+              paddingHorizontal: 9,
+              paddingVertical: 4,
+              borderRadius: 8,
+              backgroundColor: colors.brandLight,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 11,
+                color: colors.brand,
+              }}
+            >
+              Ver todas
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         {/* SVG Donut */}
         <View style={{ width: size, height: size }}>
           <Svg width={size} height={size}>
             <G>{svgContent}</G>
           </Svg>
-          {/* Center total */}
-          <View style={{
-            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-            alignItems: 'center', justifyContent: 'center',
-          }}>
-            <Text style={{ fontFamily: 'Outfit_800ExtraBold', fontSize: 13, color: colors.textPrimary }} numberOfLines={1}>
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 14,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Outfit_800ExtraBold',
+                fontVariant: ['tabular-nums'],
+                fontSize: 13,
+                color: colors.textPrimary,
+              }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
               {formatCurrency(totalExpense)}
             </Text>
-            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 9, color: colors.textMuted }}>
+            <Text
+              style={{
+                fontFamily: 'Inter_400Regular',
+                fontSize: 9,
+                color: colors.textMuted,
+                marginTop: 1,
+              }}
+            >
               total
             </Text>
           </View>
         </View>
 
-        {/* Legend */}
-        <View style={{ flex: 1, gap: 8 }}>
+        {/* Legend with exact amounts and percentage */}
+        <View style={{ flex: 1, gap: 6 }}>
           {expensesOnly.slice(0, 5).map((cat) => {
             const color = getCategoryColor(cat.icon, cat.name);
             const pct = Math.round((cat.total / totalExpense) * 100);
+            const isActive = selectedCategoryName === cat.name;
+            const RowContainer = onSelectCategory ? TouchableOpacity : View;
+
             return (
-              <View key={cat.name} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, marginRight: 6 }}>
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color, flexShrink: 0 }} />
-                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textSecondary, flex: 1 }} numberOfLines={1}>
+              <RowContainer
+                key={cat.name}
+                {...(onSelectCategory
+                  ? {
+                      activeOpacity: 0.75,
+                      onPress: () =>
+                        onSelectCategory(isActive ? null : cat.name),
+                    }
+                  : {})}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 8,
+                  paddingVertical: 5,
+                  borderRadius: 9,
+                  backgroundColor: isActive ? `${color}16` : 'transparent',
+                  borderWidth: isActive ? 1 : 0,
+                  borderColor: isActive ? `${color}45` : 'transparent',
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 7,
+                    flex: 1,
+                    marginRight: 8,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundColor: color,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <Text
+                    style={{
+                      fontFamily: isActive
+                        ? 'Inter_600SemiBold'
+                        : 'Inter_500Medium',
+                      fontSize: 12,
+                      color: isActive ? color : colors.textPrimary,
+                      flex: 1,
+                    }}
+                    numberOfLines={1}
+                  >
                     {cat.name}
                   </Text>
                 </View>
+
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: colors.textPrimary }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontVariant: ['tabular-nums'],
+                      fontSize: 11,
+                      color: colors.textPrimary,
+                    }}
+                  >
+                    {formatCurrency(cat.total)}
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 10,
+                      color: colors.textMuted,
+                    }}
+                  >
                     {pct}%
                   </Text>
                 </View>
-              </View>
+              </RowContainer>
             );
           })}
           {expensesOnly.length > 5 && (
-            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 11, color: colors.textMuted }}>
+            <Text
+              style={{
+                fontFamily: 'Inter_400Regular',
+                fontSize: 11,
+                color: colors.textMuted,
+                paddingHorizontal: 8,
+              }}
+            >
               +{expensesOnly.length - 5} más
             </Text>
           )}

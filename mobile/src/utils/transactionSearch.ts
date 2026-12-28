@@ -3,8 +3,16 @@ export interface SearchableTransaction {
   currency?: string;
   originalAmount?: string | number | null;
   description?: string | null;
+  notes?: string | null;
   category?: {
     name?: string | null;
+  } | null;
+  expenseSplit?: {
+    groupExpense?: {
+      group?: {
+        name?: string | null;
+      } | null;
+    } | null;
   } | null;
 }
 
@@ -75,8 +83,16 @@ export function filterTransactions<T extends SearchableTransaction>(
     const description = normalizeSearchText(tx.description ?? '');
     if (description.includes(normalized)) return true;
 
+    const notes = normalizeSearchText(tx.notes ?? '');
+    if (notes.includes(normalized)) return true;
+
     const categoryName = normalizeSearchText(tx.category?.name ?? '');
     if (categoryName.includes(normalized)) return true;
+
+    const groupName = normalizeSearchText(
+      tx.expenseSplit?.groupExpense?.group?.name ?? '',
+    );
+    if (groupName && groupName.includes(normalized)) return true;
 
     const currency = normalizeSearchText(tx.currency ?? '');
     if (currency && currency.includes(normalized)) return true;
