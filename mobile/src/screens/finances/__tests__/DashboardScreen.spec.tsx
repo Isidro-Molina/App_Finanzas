@@ -220,13 +220,12 @@ describe('DashboardScreen (rediseño)', () => {
     expect(screen.getByTestId('tx-items-badge-tx-1')).toBeTruthy();
     expect(screen.getByTestId('tx-notes-badge-tx-1')).toBeTruthy();
 
-    // Moneda extranjera + gasto proveniente de grupo (limpia paréntesis y muestra tag + cinta)
+    // Moneda extranjera + gasto proveniente de grupo (limpia paréntesis y muestra solo el tag de grupo)
     expect(screen.getByTestId('tx-title-tx-2').props.children).toBe(
       'Spotify Premium',
     );
     expect(screen.getByTestId('tx-currency-badge-tx-2')).toBeTruthy();
     expect(screen.getByTestId('tx-group-badge-tx-2')).toBeTruthy();
-    expect(screen.getByTestId('tx-group-ribbon-tx-2')).toBeTruthy();
 
     // Sin descripción propia: usa categoría como título sin duplicar badge
     expect(screen.getByTestId('tx-title-tx-3').props.children).toBe('Sueldo');

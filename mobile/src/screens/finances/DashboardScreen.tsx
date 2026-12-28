@@ -427,15 +427,15 @@ export const DashboardScreen = () => {
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 12,
-                  paddingVertical: 6,
+                  paddingVertical: 8,
                 }}
               >
-                <Skeleton width={40} height={40} borderRadius={12} />
+                <Skeleton width={4} height={36} borderRadius={99} />
                 <View style={{ flex: 1 }}>
-                  <Skeleton width={130} height={15} borderRadius={4} marginBottom={6} />
-                  <Skeleton width={90} height={11} borderRadius={4} />
+                  <Skeleton width={135} height={15} borderRadius={4} marginBottom={6} />
+                  <Skeleton width={95} height={11} borderRadius={4} />
                 </View>
-                <Skeleton width={68} height={18} borderRadius={6} />
+                <Skeleton width={70} height={18} borderRadius={6} />
               </View>
             ))}
           </View>
@@ -1186,9 +1186,8 @@ export const DashboardScreen = () => {
                     );
                     const timeStr = formatCompactTime(tx.date);
                     const groupAccent = isDark ? '#818CF8' : '#6366F1';
-                    const isFromGroup = Boolean(titleMeta.groupName);
                     const hasMetaFooter =
-                      isFromGroup || itemsCount > 0 || hasNotes;
+                      Boolean(titleMeta.groupName) || itemsCount > 0 || hasNotes;
 
                     return (
                       <View key={tx.id}>
@@ -1197,8 +1196,7 @@ export const DashboardScreen = () => {
                             style={{
                               height: 1,
                               backgroundColor: colors.borderSubtle,
-                              marginLeft: 66,
-                              marginRight: 16,
+                              marginHorizontal: 14,
                             }}
                           />
                         )}
@@ -1211,77 +1209,81 @@ export const DashboardScreen = () => {
                             })
                           }
                           style={{
-                            position: 'relative',
                             paddingVertical: 13,
-                            paddingLeft: isFromGroup ? 16 : 14,
-                            paddingRight: 14,
+                            paddingHorizontal: 14,
+                            flexDirection: 'row',
+                            alignItems: 'stretch',
+                            gap: 12,
                           }}
                         >
-                          {/* Subtle left ribbon identifying group-sourced expenses */}
-                          {isFromGroup && (
-                            <View
-                              testID={`tx-group-ribbon-${tx.id}`}
-                              style={{
-                                position: 'absolute',
-                                left: 0,
-                                top: 9,
-                                bottom: 9,
-                                width: 3.5,
-                                borderTopRightRadius: 4,
-                                borderBottomRightRadius: 4,
-                                backgroundColor: groupAccent,
-                              }}
-                            />
-                          )}
-
-                          {/* Main 2-line row: Icon + (Title / Category · Time) + Amount */}
+                          {/* Clean category color bar */}
                           <View
                             style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 12,
+                              width: 4,
+                              borderRadius: 99,
+                              backgroundColor: catColor,
+                              marginVertical: 2,
+                              flexShrink: 0,
                             }}
-                          >
+                          />
+
+                          {/* Aligned content column */}
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            {/* Line 1: Title + ARS Amount */}
                             <View
                               style={{
-                                width: 40,
-                                height: 40,
-                                borderRadius: 12,
-                                backgroundColor: `${catColor}18`,
+                                flexDirection: 'row',
                                 alignItems: 'center',
-                                justifyContent: 'center',
-                                flexShrink: 0,
+                                justifyContent: 'space-between',
+                                gap: 10,
                               }}
                             >
-                              <View
-                                style={{
-                                  width: 11,
-                                  height: 11,
-                                  borderRadius: 6,
-                                  backgroundColor: catColor,
-                                }}
-                              />
-                            </View>
-
-                            <View style={{ flex: 1, minWidth: 0 }}>
                               <Text
                                 testID={`tx-title-${tx.id}`}
                                 style={{
+                                  flex: 1,
                                   fontFamily: 'Inter_600SemiBold',
                                   fontSize: 15,
                                   color: colors.textPrimary,
-                                  marginBottom: 2,
                                 }}
                                 numberOfLines={1}
                               >
                                 {titleMeta.title}
                               </Text>
 
+                              <Text
+                                style={{
+                                  fontFamily: 'Outfit_700Bold',
+                                  fontVariant: ['tabular-nums'],
+                                  fontSize: 15,
+                                  color: isIncome
+                                    ? colors.income
+                                    : colors.expense,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {isIncome ? '+' : '-'}$
+                                {formatAmount(Math.abs(Number(tx.amount)))}
+                              </Text>
+                            </View>
+
+                            {/* Line 2: Category · Time + Foreign Amount */}
+                            <View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 10,
+                                marginTop: 3,
+                              }}
+                            >
                               <View
                                 style={{
                                   flexDirection: 'row',
                                   alignItems: 'center',
                                   gap: 5,
+                                  flex: 1,
+                                  minWidth: 0,
                                 }}
                               >
                                 {titleMeta.hasCustomTitle && (
@@ -1290,7 +1292,7 @@ export const DashboardScreen = () => {
                                     style={{
                                       fontFamily: 'Inter_500Medium',
                                       fontSize: 12,
-                                      color: catColor,
+                                      color: colors.textSecondary,
                                       flexShrink: 1,
                                     }}
                                     numberOfLines={1}
@@ -1325,20 +1327,7 @@ export const DashboardScreen = () => {
                                   </Text>
                                 ) : null}
                               </View>
-                            </View>
 
-                            <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
-                              <Text
-                                style={{
-                                  fontFamily: 'Outfit_700Bold',
-                                  fontVariant: ['tabular-nums'],
-                                  fontSize: 15,
-                                  color: isIncome ? colors.income : colors.expense,
-                                }}
-                              >
-                                {isIncome ? '+' : '-'}$
-                                {formatAmount(Math.abs(Number(tx.amount)))}
-                              </Text>
                               {isForeign && (
                                 <Text
                                   testID={`tx-currency-badge-${tx.id}`}
@@ -1347,7 +1336,7 @@ export const DashboardScreen = () => {
                                     fontVariant: ['tabular-nums'],
                                     fontSize: 11,
                                     color: colors.brand,
-                                    marginTop: 2,
+                                    flexShrink: 0,
                                   }}
                                 >
                                   {formatForeignAmount(
@@ -1357,100 +1346,112 @@ export const DashboardScreen = () => {
                                 </Text>
                               )}
                             </View>
-                          </View>
 
-                          {/* Clean single-line metadata strip ONLY when group / items / note exist */}
-                          {hasMetaFooter && (
-                            <View
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                marginTop: 7,
-                                marginLeft: 52,
-                                gap: 10,
-                              }}
-                            >
-                              {titleMeta.groupName && (
-                                <View
-                                  testID={`tx-group-badge-${tx.id}`}
-                                  style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    backgroundColor: `${groupAccent}16`,
-                                    paddingHorizontal: 7,
-                                    paddingVertical: 2.5,
-                                    borderRadius: 6,
-                                    flexShrink: 1,
-                                  }}
-                                >
-                                  <Users size={10} color={groupAccent} />
-                                  <Text
+                            {/* Line 3 (optional): Group tag, items, note */}
+                            {hasMetaFooter && (
+                              <View
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  marginTop: 7,
+                                  gap: 10,
+                                }}
+                              >
+                                {titleMeta.groupName && (
+                                  <View
+                                    testID={`tx-group-badge-${tx.id}`}
                                     style={{
-                                      fontFamily: 'Inter_600SemiBold',
-                                      fontSize: 11,
-                                      color: groupAccent,
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      backgroundColor: `${groupAccent}16`,
+                                      paddingHorizontal: 7,
+                                      paddingVertical: 2.5,
+                                      borderRadius: 6,
                                       flexShrink: 1,
                                     }}
-                                    numberOfLines={1}
                                   >
-                                    {titleMeta.groupName}
-                                  </Text>
-                                </View>
-                              )}
+                                    <Users size={10} color={groupAccent} />
+                                    <Text
+                                      style={{
+                                        fontFamily: 'Inter_600SemiBold',
+                                        fontSize: 11,
+                                        color: groupAccent,
+                                        flexShrink: 1,
+                                      }}
+                                      numberOfLines={1}
+                                    >
+                                      {titleMeta.groupName}
+                                    </Text>
+                                  </View>
+                                )}
 
-                              {itemsCount > 0 && (
-                                <TouchableOpacity
-                                  testID={`tx-items-badge-${tx.id}`}
-                                  onPress={() => setDetailTx(tx)}
-                                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                                  style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  <List size={11} color={colors.textMuted} />
-                                  <Text
+                                {itemsCount > 0 && (
+                                  <TouchableOpacity
+                                    testID={`tx-items-badge-${tx.id}`}
+                                    onPress={() => setDetailTx(tx)}
+                                    hitSlop={{
+                                      top: 6,
+                                      bottom: 6,
+                                      left: 4,
+                                      right: 4,
+                                    }}
                                     style={{
-                                      fontFamily: 'Inter_500Medium',
-                                      fontSize: 11,
-                                      color: colors.textSecondary,
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      flexShrink: 0,
                                     }}
                                   >
-                                    {itemsCount}{' '}
-                                    {itemsCount === 1 ? 'ítem' : 'ítems'}
-                                  </Text>
-                                </TouchableOpacity>
-                              )}
+                                    <List size={11} color={colors.textMuted} />
+                                    <Text
+                                      style={{
+                                        fontFamily: 'Inter_500Medium',
+                                        fontSize: 11,
+                                        color: colors.textSecondary,
+                                      }}
+                                    >
+                                      {itemsCount}{' '}
+                                      {itemsCount === 1 ? 'ítem' : 'ítems'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
 
-                              {hasNotes && (
-                                <TouchableOpacity
-                                  testID={`tx-notes-badge-${tx.id}`}
-                                  onPress={() => setDetailTx(tx)}
-                                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                                  style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  <AlignLeft size={11} color={colors.textMuted} />
-                                  <Text
+                                {hasNotes && (
+                                  <TouchableOpacity
+                                    testID={`tx-notes-badge-${tx.id}`}
+                                    onPress={() => setDetailTx(tx)}
+                                    hitSlop={{
+                                      top: 6,
+                                      bottom: 6,
+                                      left: 4,
+                                      right: 4,
+                                    }}
                                     style={{
-                                      fontFamily: 'Inter_500Medium',
-                                      fontSize: 11,
-                                      color: colors.textSecondary,
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      flexShrink: 0,
                                     }}
                                   >
-                                    Nota
-                                  </Text>
-                                </TouchableOpacity>
-                              )}
-                            </View>
-                          )}
+                                    <AlignLeft
+                                      size={11}
+                                      color={colors.textMuted}
+                                    />
+                                    <Text
+                                      style={{
+                                        fontFamily: 'Inter_500Medium',
+                                        fontSize: 11,
+                                        color: colors.textSecondary,
+                                      }}
+                                    >
+                                      Nota
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
+                            )}
+                          </View>
                         </TouchableOpacity>
                       </View>
                     );
