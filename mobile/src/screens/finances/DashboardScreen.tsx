@@ -1184,12 +1184,11 @@ export const DashboardScreen = () => {
                     const isForeign = Boolean(
                       tx.currency && tx.currency !== 'ARS' && tx.originalAmount,
                     );
-                    const rateMeta = isForeign
-                      ? getRateMeta(tx.rateType, tx.currency)
-                      : null;
                     const timeStr = formatCompactTime(tx.date);
                     const groupAccent = isDark ? '#818CF8' : '#6366F1';
                     const isFromGroup = Boolean(titleMeta.groupName);
+                    const hasMetaFooter =
+                      isFromGroup || itemsCount > 0 || hasNotes;
 
                     return (
                       <View key={tx.id}>
@@ -1216,9 +1215,6 @@ export const DashboardScreen = () => {
                             paddingVertical: 13,
                             paddingLeft: isFromGroup ? 16 : 14,
                             paddingRight: 14,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 12,
                           }}
                         >
                           {/* Subtle left ribbon identifying group-sourced expenses */}
@@ -1228,8 +1224,8 @@ export const DashboardScreen = () => {
                               style={{
                                 position: 'absolute',
                                 left: 0,
-                                top: 8,
-                                bottom: 8,
+                                top: 9,
+                                bottom: 9,
                                 width: 3.5,
                                 borderTopRightRadius: 4,
                                 borderBottomRightRadius: 4,
@@ -1238,74 +1234,142 @@ export const DashboardScreen = () => {
                             />
                           )}
 
-                          {/* Category Color Marker */}
+                          {/* Main 2-line row: Icon + (Title / Category · Time) + Amount */}
                           <View
                             style={{
-                              width: 40,
-                              height: 40,
-                              borderRadius: 12,
-                              backgroundColor: `${catColor}18`,
+                              flexDirection: 'row',
                               alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
+                              gap: 12,
                             }}
                           >
                             <View
                               style={{
-                                width: 12,
-                                height: 12,
-                                borderRadius: 6,
-                                backgroundColor: catColor,
-                              }}
-                            />
-                          </View>
-
-                          {/* Primary Title + Clean Metadata */}
-                          <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text
-                              testID={`tx-title-${tx.id}`}
-                              style={{
-                                fontFamily: 'Inter_600SemiBold',
-                                fontSize: 15,
-                                color: colors.textPrimary,
-                                marginBottom: 4,
-                              }}
-                              numberOfLines={1}
-                            >
-                              {titleMeta.title}
-                            </Text>
-
-                            <View
-                              style={{
-                                flexDirection: 'row',
+                                width: 40,
+                                height: 40,
+                                borderRadius: 12,
+                                backgroundColor: `${catColor}18`,
                                 alignItems: 'center',
-                                flexWrap: 'wrap',
-                                gap: 6,
+                                justifyContent: 'center',
+                                flexShrink: 0,
                               }}
                             >
-                              {titleMeta.hasCustomTitle && (
-                                <View
-                                  testID={`tx-category-badge-${tx.id}`}
-                                  style={{
-                                    backgroundColor: `${catColor}16`,
-                                    paddingHorizontal: 7,
-                                    paddingVertical: 2,
-                                    borderRadius: 6,
-                                  }}
-                                >
+                              <View
+                                style={{
+                                  width: 11,
+                                  height: 11,
+                                  borderRadius: 6,
+                                  backgroundColor: catColor,
+                                }}
+                              />
+                            </View>
+
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text
+                                testID={`tx-title-${tx.id}`}
+                                style={{
+                                  fontFamily: 'Inter_600SemiBold',
+                                  fontSize: 15,
+                                  color: colors.textPrimary,
+                                  marginBottom: 2,
+                                }}
+                                numberOfLines={1}
+                              >
+                                {titleMeta.title}
+                              </Text>
+
+                              <View
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                }}
+                              >
+                                {titleMeta.hasCustomTitle && (
                                   <Text
+                                    testID={`tx-category-badge-${tx.id}`}
                                     style={{
-                                      fontFamily: 'Inter_600SemiBold',
-                                      fontSize: 10,
+                                      fontFamily: 'Inter_500Medium',
+                                      fontSize: 12,
                                       color: catColor,
+                                      flexShrink: 1,
                                     }}
                                     numberOfLines={1}
                                   >
                                     {titleMeta.categoryName}
                                   </Text>
-                                </View>
-                              )}
+                                )}
 
+                                {titleMeta.hasCustomTitle && timeStr ? (
+                                  <Text
+                                    style={{
+                                      fontFamily: 'Inter_400Regular',
+                                      fontSize: 12,
+                                      color: colors.textMuted,
+                                    }}
+                                  >
+                                    ·
+                                  </Text>
+                                ) : null}
+
+                                {timeStr ? (
+                                  <Text
+                                    style={{
+                                      fontFamily: 'Inter_400Regular',
+                                      fontVariant: ['tabular-nums'],
+                                      fontSize: 12,
+                                      color: colors.textMuted,
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    {timeStr}
+                                  </Text>
+                                ) : null}
+                              </View>
+                            </View>
+
+                            <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
+                              <Text
+                                style={{
+                                  fontFamily: 'Outfit_700Bold',
+                                  fontVariant: ['tabular-nums'],
+                                  fontSize: 15,
+                                  color: isIncome ? colors.income : colors.expense,
+                                }}
+                              >
+                                {isIncome ? '+' : '-'}$
+                                {formatAmount(Math.abs(Number(tx.amount)))}
+                              </Text>
+                              {isForeign && (
+                                <Text
+                                  testID={`tx-currency-badge-${tx.id}`}
+                                  style={{
+                                    fontFamily: 'Inter_500Medium',
+                                    fontVariant: ['tabular-nums'],
+                                    fontSize: 11,
+                                    color: colors.brand,
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  {formatForeignAmount(
+                                    tx.originalAmount,
+                                    tx.currency,
+                                  )}
+                                </Text>
+                              )}
+                            </View>
+                          </View>
+
+                          {/* Clean single-line metadata strip ONLY when group / items / note exist */}
+                          {hasMetaFooter && (
+                            <View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                marginTop: 7,
+                                marginLeft: 52,
+                                gap: 10,
+                              }}
+                            >
                               {titleMeta.groupName && (
                                 <View
                                   testID={`tx-group-badge-${tx.id}`}
@@ -1313,47 +1377,24 @@ export const DashboardScreen = () => {
                                     flexDirection: 'row',
                                     alignItems: 'center',
                                     gap: 4,
-                                    backgroundColor: `${groupAccent}18`,
-                                    borderWidth: 1,
-                                    borderColor: `${groupAccent}35`,
+                                    backgroundColor: `${groupAccent}16`,
                                     paddingHorizontal: 7,
-                                    paddingVertical: 2,
+                                    paddingVertical: 2.5,
                                     borderRadius: 6,
+                                    flexShrink: 1,
                                   }}
                                 >
                                   <Users size={10} color={groupAccent} />
                                   <Text
                                     style={{
                                       fontFamily: 'Inter_600SemiBold',
-                                      fontSize: 10,
+                                      fontSize: 11,
                                       color: groupAccent,
-                                      maxWidth: 120,
+                                      flexShrink: 1,
                                     }}
                                     numberOfLines={1}
                                   >
                                     {titleMeta.groupName}
-                                  </Text>
-                                </View>
-                              )}
-
-                              {isForeign && rateMeta && (
-                                <View
-                                  testID={`tx-currency-badge-${tx.id}`}
-                                  style={{
-                                    backgroundColor: colors.brandLight,
-                                    paddingHorizontal: 6,
-                                    paddingVertical: 2,
-                                    borderRadius: 6,
-                                  }}
-                                >
-                                  <Text
-                                    style={{
-                                      fontFamily: 'Inter_600SemiBold',
-                                      fontSize: 10,
-                                      color: colors.brand,
-                                    }}
-                                  >
-                                    {rateMeta.badge}
                                   </Text>
                                 </View>
                               )}
@@ -1366,20 +1407,15 @@ export const DashboardScreen = () => {
                                   style={{
                                     flexDirection: 'row',
                                     alignItems: 'center',
-                                    gap: 3,
-                                    backgroundColor: colors.bgInput,
-                                    borderWidth: 1,
-                                    borderColor: colors.borderSubtle,
-                                    paddingHorizontal: 6,
-                                    paddingVertical: 2,
-                                    borderRadius: 6,
+                                    gap: 4,
+                                    flexShrink: 0,
                                   }}
                                 >
-                                  <List size={10} color={colors.textSecondary} />
+                                  <List size={11} color={colors.textMuted} />
                                   <Text
                                     style={{
-                                      fontFamily: 'Inter_600SemiBold',
-                                      fontSize: 10,
+                                      fontFamily: 'Inter_500Medium',
+                                      fontSize: 11,
                                       color: colors.textSecondary,
                                     }}
                                   >
@@ -1397,23 +1433,15 @@ export const DashboardScreen = () => {
                                   style={{
                                     flexDirection: 'row',
                                     alignItems: 'center',
-                                    gap: 3,
-                                    backgroundColor: colors.bgInput,
-                                    borderWidth: 1,
-                                    borderColor: colors.borderSubtle,
-                                    paddingHorizontal: 6,
-                                    paddingVertical: 2,
-                                    borderRadius: 6,
+                                    gap: 4,
+                                    flexShrink: 0,
                                   }}
                                 >
-                                  <AlignLeft
-                                    size={10}
-                                    color={colors.textSecondary}
-                                  />
+                                  <AlignLeft size={11} color={colors.textMuted} />
                                   <Text
                                     style={{
                                       fontFamily: 'Inter_500Medium',
-                                      fontSize: 10,
+                                      fontSize: 11,
                                       color: colors.textSecondary,
                                     }}
                                   >
@@ -1421,52 +1449,8 @@ export const DashboardScreen = () => {
                                   </Text>
                                 </TouchableOpacity>
                               )}
-
-                              {timeStr ? (
-                                <Text
-                                  style={{
-                                    fontFamily: 'Inter_400Regular',
-                                    fontVariant: ['tabular-nums'],
-                                    fontSize: 11,
-                                    color: colors.textMuted,
-                                  }}
-                                >
-                                  {timeStr}
-                                </Text>
-                              ) : null}
                             </View>
-                          </View>
-
-                          {/* Right-aligned Amounts */}
-                          <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
-                            <Text
-                              style={{
-                                fontFamily: 'Outfit_700Bold',
-                                fontVariant: ['tabular-nums'],
-                                fontSize: 15,
-                                color: isIncome ? colors.income : colors.expense,
-                              }}
-                            >
-                              {isIncome ? '+' : '-'}$
-                              {formatAmount(Math.abs(Number(tx.amount)))}
-                            </Text>
-                            {isForeign && (
-                              <Text
-                                style={{
-                                  fontFamily: 'Inter_500Medium',
-                                  fontVariant: ['tabular-nums'],
-                                  fontSize: 11,
-                                  color: colors.brand,
-                                  marginTop: 2,
-                                }}
-                              >
-                                {formatForeignAmount(
-                                  tx.originalAmount,
-                                  tx.currency,
-                                )}
-                              </Text>
-                            )}
-                          </View>
+                          )}
                         </TouchableOpacity>
                       </View>
                     );
