@@ -2,8 +2,11 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
   PayloadTooLargeException,
 } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { BillingService } from 'src/billing/billing.service';
 import { SUPPORTED_CURRENCIES } from 'src/users/user-preferences.constants';
@@ -169,6 +172,33 @@ export class ReceiptOcrService {
       isFallback: extracted.isFallback,
       quota,
     };
+  }
+
+  async scanSampleReceipt(userId: string): Promise<ScanReceiptResponse> {
+    if (process.env.NODE_ENV === 'production') {
+      throw new NotFoundException('Endpoint solo disponible en desarrollo');
+    }
+
+    const candidates = [
+      path.resolve(process.cwd(), '..', 'documentation', 'IMG_7265.jpeg'),
+      path.resolve(process.cwd(), 'documentation', 'IMG_7265.jpeg'),
+    ];
+    const samplePath = candidates.find((p) => fs.existsSync(p));
+    if (!samplePath) {
+      throw new NotFoundException(
+        'No se encontró la foto de prueba en documentation/IMG_7265.jpeg',
+      );
+    }
+
+    const buffer = fs.readFileSync(samplePath);
+    const sampleFile: UploadedReceiptFile = {
+      originalname: 'IMG_7265.jpeg',
+      mimetype: 'image/jpeg',
+      size: buffer.length,
+      buffer,
+    };
+
+    return this.scanReceipt(userId, sampleFile);
   }
 
   validateImageMagicBytes(buffer: Buffer): string {

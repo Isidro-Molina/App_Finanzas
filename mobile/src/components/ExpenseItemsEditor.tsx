@@ -80,6 +80,7 @@ interface ExpenseItemsEditorProps {
   currencySymbol: string;
   expenseTotal: number;
   onSyncTotal: (itemsSum: number) => void;
+  disabled?: boolean;
   containerStyle?: object;
 }
 
@@ -89,6 +90,7 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
   currencySymbol,
   expenseTotal,
   onSyncTotal,
+  disabled = false,
   containerStyle,
 }) => {
   const { colors } = useTheme();
@@ -145,6 +147,7 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
     <View style={containerStyle}>
       <TouchableOpacity
         testID="expense-items-toggle"
+        disabled={disabled}
         activeOpacity={0.75}
         onPress={() => setExpanded((prev) => !prev)}
         style={{
@@ -248,30 +251,40 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
               testID={`expense-item-row-${idx}`}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
             >
-              <TextInput
-                testID={`expense-item-name-${idx}`}
-                value={item.name}
-                onChangeText={(text) => handleUpdate(item.id, 'name', text)}
-                placeholder={`Ítem ${idx + 1}`}
-                placeholderTextColor={colors.textMuted}
-                maxLength={120}
+              <View
                 style={{
                   flex: 1,
-                  fontFamily: 'Inter_500Medium',
-                  fontSize: 13,
-                  color: colors.textPrimary,
+                  height: 40,
+                  justifyContent: 'center',
                   backgroundColor: colors.bgInput,
                   borderWidth: 1,
                   borderColor: colors.border,
                   borderRadius: 11,
                   paddingHorizontal: 11,
-                  paddingVertical: 10,
+                  overflow: 'hidden',
                 }}
-              />
+              >
+                <TextInput
+                  testID={`expense-item-name-${idx}`}
+                  value={item.name}
+                  onChangeText={(text) => handleUpdate(item.id, 'name', text)}
+                  editable={!disabled}
+                  placeholder={`Ítem ${idx + 1}`}
+                  placeholderTextColor={colors.textMuted}
+                  maxLength={120}
+                  style={{
+                    fontFamily: 'Inter_500Medium',
+                    fontSize: 13,
+                    color: colors.textPrimary,
+                    paddingVertical: 0,
+                  }}
+                />
+              </View>
 
               <View
                 style={{
                   width: 112,
+                  height: 40,
                   flexDirection: 'row',
                   alignItems: 'center',
                   backgroundColor: colors.bgInput,
@@ -279,7 +292,7 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
                   borderColor: colors.border,
                   borderRadius: 11,
                   paddingHorizontal: 10,
-                  paddingVertical: 10,
+                  overflow: 'hidden',
                 }}
               >
                 <Text
@@ -298,6 +311,7 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
                   onChangeText={(text) =>
                     handleUpdate(item.id, 'unitPrice', text)
                   }
+                  editable={!disabled}
                   keyboardType="decimal-pad"
                   placeholder="0"
                   placeholderTextColor={colors.textMuted}
@@ -308,13 +322,14 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
                     fontSize: 13,
                     color: colors.textPrimary,
                     textAlign: 'right',
-                    padding: 0,
+                    paddingVertical: 0,
                   }}
                 />
               </View>
 
               <TouchableOpacity
                 testID={`expense-item-remove-${idx}`}
+                disabled={disabled}
                 onPress={() => handleRemove(item.id)}
                 hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 style={{
@@ -322,6 +337,7 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
                   height: 36,
                   alignItems: 'center',
                   justifyContent: 'center',
+                  opacity: disabled ? 0.5 : 1,
                 }}
               >
                 <Trash2 size={15} color={colors.expense} />
@@ -331,6 +347,7 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
 
           <TouchableOpacity
             testID="expense-items-add-button"
+            disabled={disabled}
             onPress={handleAddItem}
             activeOpacity={0.8}
             style={{
@@ -393,6 +410,7 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
               {diff < -0.05 && (
                 <TouchableOpacity
                   testID="expense-items-sync-total"
+                  disabled={disabled}
                   onPress={() => onSyncTotal(itemsSum)}
                   style={{
                     paddingHorizontal: 10,

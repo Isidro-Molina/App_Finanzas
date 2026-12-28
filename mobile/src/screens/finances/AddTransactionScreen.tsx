@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -155,6 +155,8 @@ export const AddTransactionScreen: React.FC = () => {
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const submittingRef = useRef(false);
+  const isBusy = loading || deleting || scanningReceipt;
 
   const remainingScans =
     !isPro && limits.scansMax !== null
@@ -251,6 +253,43 @@ export const AddTransactionScreen: React.FC = () => {
     );
     toast('Ticket escaneado correctamente');
     void refreshStatus();
+  };
+
+  const handleScanSampleReceipt = async () => {
+    setScanSheetOpen(false);
+    if (
+      !isPro &&
+      limits.scansMax !== null &&
+      limits.scansUsed >= limits.scansMax
+    ) {
+      openPaywall('receipt_scans');
+      return;
+    }
+
+    setScanningReceipt(true);
+    setOcrNotice(null);
+    try {
+      const res = await apiClient.post(
+        '/transactions/scan-receipt/sample',
+        {},
+        { timeout: 30000 },
+      );
+      applyScannedReceiptData(res.data);
+    } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        openPaywall(limitFeature);
+        return;
+      }
+      const msg =
+        e.response?.data?.message || 'No se pudo escanear el ticket de prueba.';
+      await showAlert({
+        title: 'Error al escanear',
+        message: Array.isArray(msg) ? msg[0] : msg,
+      });
+    } finally {
+      setScanningReceipt(false);
+    }
   };
 
   const handleScanReceipt = async (source: 'camera' | 'gallery') => {
@@ -389,6 +428,7 @@ export const AddTransactionScreen: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    if (submittingRef.current || isBusy) return;
     const parsedAmount = parseAmountInput(amount);
     if (!amount.trim() || isNaN(parsedAmount) || parsedAmount <= 0) {
       await showAlert({
@@ -441,6 +481,7 @@ export const AddTransactionScreen: React.FC = () => {
     const cleanTitle = title.trim();
     const cleanNotes = notes.trim();
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       const payload = {
@@ -465,7 +506,11 @@ export const AddTransactionScreen: React.FC = () => {
       } else {
         await apiClient.post('/transactions', payload);
       }
-      await awaitDashboardRefresh();
+      try {
+        await awaitDashboardRefresh();
+      } catch {
+        // La transacción ya se guardó; el dashboard refrescará en focus
+      }
       navigation.goBack();
     } catch (e: any) {
       const limitFeature = extractPlanLimitFeature(e);
@@ -480,6 +525,7 @@ export const AddTransactionScreen: React.FC = () => {
         message: Array.isArray(msg) ? msg[0] : msg,
       });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -529,6 +575,7 @@ export const AddTransactionScreen: React.FC = () => {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
+            disabled={isBusy}
             accessibilityLabel="Volver"
             style={{
               width: 38,
@@ -539,6 +586,7 @@ export const AddTransactionScreen: React.FC = () => {
               borderColor: colors.border,
               alignItems: 'center',
               justifyContent: 'center',
+              opacity: isBusy ? 0.5 : 1,
             }}
           >
             <ArrowLeft size={18} color={colors.textSecondary} />
@@ -559,7 +607,7 @@ export const AddTransactionScreen: React.FC = () => {
           <TouchableOpacity
             testID="delete-transaction-button"
             onPress={handleDelete}
-            disabled={deleting}
+            disabled={isBusy}
             accessibilityLabel="Eliminar movimiento"
             style={{
               width: 38,
@@ -570,6 +618,7 @@ export const AddTransactionScreen: React.FC = () => {
               borderColor: `${colors.expense}40`,
               alignItems: 'center',
               justifyContent: 'center',
+              opacity: isBusy ? 0.6 : 1,
             }}
           >
             {deleting ? (
@@ -582,7 +631,7 @@ export const AddTransactionScreen: React.FC = () => {
           <TouchableOpacity
             testID="scan-receipt-open-button"
             onPress={() => setScanSheetOpen(true)}
-            disabled={scanningReceipt}
+            disabled={isBusy}
             activeOpacity={0.8}
             style={{
               flexDirection: 'row',
@@ -594,6 +643,7 @@ export const AddTransactionScreen: React.FC = () => {
               backgroundColor: colors.brandLight,
               borderWidth: 1,
               borderColor: `${colors.brand}35`,
+              opacity: isBusy ? 0.5 : 1,
             }}
           >
             <ScanLine size={15} color={colors.brand} />
@@ -671,6 +721,10 @@ export const AddTransactionScreen: React.FC = () => {
         )}
 
         {/* Hero Card: Type switch + Clean Large Amount + Compact Currency Pill */}
+        <View
+          pointerEvents={isBusy ? 'none' : 'auto'}
+          style={{ opacity: isBusy ? 0.65 : 1 }}
+        >
         <CurrencyAmountHero
           amount={amount}
           onChangeAmount={setAmount}
@@ -689,6 +743,7 @@ export const AddTransactionScreen: React.FC = () => {
           convertedForeignAmount={convertedForeignAmount}
           amountColor={type === 'INCOME' ? colors.income : colors.textPrimary}
           autoFocusAmount={!isEditing}
+          disabled={isBusy}
           containerStyle={{ marginHorizontal: 20, marginBottom: 14 }}
           topSlot={
             <View
@@ -795,7 +850,7 @@ export const AddTransactionScreen: React.FC = () => {
                 letterSpacing: 0.5,
               }}
             >
-              {type === 'INCOME' ? 'Concepto' : 'Nombre del gasto'}
+              {type === 'INCOME' ? 'Ingreso' : 'Gasto'}
             </Text>
 
             <View
@@ -898,6 +953,7 @@ export const AddTransactionScreen: React.FC = () => {
               testID="transaction-title-input"
               value={title}
               onChangeText={setTitle}
+              editable={!isBusy}
               maxLength={200}
               returnKeyType="done"
               style={{
@@ -1125,15 +1181,17 @@ export const AddTransactionScreen: React.FC = () => {
               setInputInArs(false);
               setAmount(formatNumberToAmountInput(itemsSum));
             }}
+            disabled={isBusy}
             containerStyle={{ ...cardStyle, padding: 16 }}
           />
         )}
 
-        {/* Optional Notes (collapsed by default to reduce visual density) */}
+        {/* Notes (collapsed by default to reduce visual density) */}
         <View style={{ ...cardStyle, padding: 16 }}>
           {!notesExpanded ? (
             <TouchableOpacity
               testID="transaction-notes-toggle"
+              disabled={isBusy}
               onPress={() => setNotesExpanded(true)}
               activeOpacity={0.75}
               style={{
@@ -1158,26 +1216,15 @@ export const AddTransactionScreen: React.FC = () => {
                 >
                   <AlignLeft size={15} color={colors.textSecondary} />
                 </View>
-                <View>
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_600SemiBold',
-                      fontSize: 14,
-                      color: colors.textPrimary,
-                    }}
-                  >
-                    Agregar nota
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_400Regular',
-                      fontSize: 12,
-                      color: colors.textMuted,
-                    }}
-                  >
-                    Opcional · comentarios o aclaraciones
-                  </Text>
-                </View>
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 14,
+                    color: colors.textPrimary,
+                  }}
+                >
+                  Agregar nota
+                </Text>
               </View>
               <Plus size={18} color={colors.textMuted} />
             </TouchableOpacity>
@@ -1200,10 +1247,11 @@ export const AddTransactionScreen: React.FC = () => {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Notas (opcional)
+                  Notas
                 </Text>
                 {notes.trim().length === 0 && (
                   <TouchableOpacity
+                    disabled={isBusy}
                     onPress={() => setNotesExpanded(false)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
@@ -1223,8 +1271,7 @@ export const AddTransactionScreen: React.FC = () => {
                 testID="transaction-notes-input"
                 value={notes}
                 onChangeText={setNotes}
-                placeholder="Ej: Almuerzo con el equipo, 3 cuotas sin interés..."
-                placeholderTextColor={colors.textMuted}
+                editable={!isBusy}
                 multiline
                 maxLength={500}
                 numberOfLines={3}
@@ -1246,6 +1293,7 @@ export const AddTransactionScreen: React.FC = () => {
             </View>
           )}
         </View>
+        </View>
       </ScrollView>
 
       {/* Bottom Sticky Save Bar */}
@@ -1262,12 +1310,12 @@ export const AddTransactionScreen: React.FC = () => {
         <TouchableOpacity
           testID="save-transaction-button"
           onPress={handleSubmit}
-          disabled={loading}
+          disabled={isBusy}
           activeOpacity={0.85}
           style={{
             width: '100%',
             backgroundColor: type === 'INCOME' ? colors.income : colors.brand,
-            opacity: loading ? 0.8 : 1,
+            opacity: isBusy ? 0.8 : 1,
             borderRadius: 15,
             paddingVertical: 16,
             flexDirection: 'row',
@@ -1489,6 +1537,58 @@ export const AddTransactionScreen: React.FC = () => {
                   </Text>
                 </View>
               </TouchableOpacity>
+
+              {__DEV__ && (
+                <TouchableOpacity
+                  testID="scan-receipt-sample-button"
+                  onPress={handleScanSampleReceipt}
+                  activeOpacity={0.8}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: colors.bgInput,
+                    borderWidth: 1,
+                    borderStyle: 'dashed',
+                    borderColor: `${colors.brand}60`,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      backgroundColor: colors.brandLight,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <ScanLine size={18} color={colors.brand} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 14,
+                        color: colors.brand,
+                      }}
+                    >
+                      Ticket de prueba (DEV)
+                    </Text>
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_400Regular',
+                        fontSize: 12,
+                        color: colors.textMuted,
+                      }}
+                    >
+                      Usa documentation/IMG_7265.jpeg en el simulador
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              )}
             </View>
           </Pressable>
         </Pressable>

@@ -53,28 +53,31 @@ export class ExpensesService {
    * Si se especifican → valida que la suma sea igual al monto total.
    */
   async addExpense(userId: string, groupId: string, dto: AddExpenseDto) {
-    await this.assertMember(userId, groupId);
-    await this.billingService.assertCanUseTransactionCurrency(
-      userId,
-      dto.currency,
-    );
-
     const totalAmount = parseFloat(dto.amount);
     if (isNaN(totalAmount) || totalAmount <= 0) {
       throw new BadRequestException('El monto debe ser un número positivo');
     }
 
-    // Obtener información del grupo y del usuario que paga
-    const group = await this.prisma.group.findUnique({
-      where: { id: groupId },
-      include: { members: { where: { status: 'ACTIVE' } } }, // pendientes no cuentan para la división
-    });
+    // Ejecutar validaciones y lecturas independientes en paralelo para reducir latencia
+    const [, group, payer, resolvedCategory] = await Promise.all([
+      this.billingService.assertCanUseTransactionCurrency(userId, dto.currency),
+      this.prisma.group.findUnique({
+        where: { id: groupId },
+        include: { members: { where: { status: 'ACTIVE' } } },
+      }),
+      this.prisma.user.findUnique({ where: { id: userId } }),
+      dto.categoryId
+        ? this.prisma.category.findUnique({ where: { id: dto.categoryId } })
+        : this.prisma.category.findFirst({
+            where: { name: 'Otros', userId: null, isDeleted: false },
+          }),
+    ]);
+
     if (!group) throw new NotFoundException('Grupo no encontrado');
     if (!group.members.some((m) => m.userId === userId)) {
       throw new ForbiddenException('No sos miembro de este grupo');
     }
 
-    const payer = await this.prisma.user.findUnique({ where: { id: userId } });
     const members = group.members;
 
     let splitsData: Array<{ userId: string; amountOwed: string }>;
@@ -127,33 +130,27 @@ export class ExpensesService {
       }));
     }
 
-    // Resolver y validar categoría (la elegida debe ser pública o del usuario pagador, tipo EXPENSE y activa)
+    // Validar categoría resuelta
     let categoryId = dto.categoryId;
     if (categoryId) {
-      const selectedCategory = await this.prisma.category.findUnique({
-        where: { id: categoryId },
-      });
-      if (!selectedCategory || selectedCategory.isDeleted) {
+      if (!resolvedCategory || resolvedCategory.isDeleted) {
         throw new BadRequestException('La categoría seleccionada no existe');
       }
       if (
-        selectedCategory.userId !== null &&
-        selectedCategory.userId !== userId
+        resolvedCategory.userId !== null &&
+        resolvedCategory.userId !== userId
       ) {
         throw new ForbiddenException(
           'No tenés permiso para usar esta categoría',
         );
       }
-      if (selectedCategory.type !== 'EXPENSE') {
+      if (resolvedCategory.type !== 'EXPENSE') {
         throw new BadRequestException(
           'Los gastos grupales deben asociarse a una categoría de tipo Gasto (EXPENSE)',
         );
       }
     } else {
-      const otrosCategory = await this.prisma.category.findFirst({
-        where: { name: 'Otros', userId: null, isDeleted: false },
-      });
-      categoryId = otrosCategory?.id;
+      categoryId = resolvedCategory?.id;
     }
 
     const isForeignCurrency = Boolean(dto.currency && dto.currency !== 'ARS');
@@ -174,8 +171,30 @@ export class ExpensesService {
     const expenseDate = dto.date ? new Date(dto.date) : new Date();
     let createdPayerPersonalTx = false;
 
-    // Crear el gasto y todos los splits en una transacción atómica
+    // Crear el gasto y todos los splits en una transacción atómica (con protección idempotente contra reintentos)
     const createdExpense = await this.prisma.$transaction(async (tx) => {
+      if (dto.date && typeof tx.groupExpense.findFirst === 'function') {
+        const existingDuplicate = await tx.groupExpense.findFirst({
+          where: {
+            groupId,
+            paidById: userId,
+            description: dto.description,
+            amount: dto.amount,
+            date: expenseDate,
+          },
+          include: {
+            paidBy: { select: { id: true, name: true } },
+            splits: {
+              include: { user: { select: { id: true, name: true } } },
+            },
+            items: { orderBy: { position: 'asc' } },
+          },
+        });
+        if (existingDuplicate) {
+          return existingDuplicate;
+        }
+      }
+
       const expense = await tx.groupExpense.create({
         data: {
           groupId,
@@ -188,7 +207,7 @@ export class ExpensesService {
             : null,
           exchangeRate: isForeignCurrency ? (dto.exchangeRate ?? null) : null,
           rateType: isForeignCurrency ? (dto.rateType ?? null) : null,
-          date: dto.date ? new Date(dto.date) : new Date(),
+          date: expenseDate,
           categoryId: categoryId || null,
           // El split del propio pagador (o de monto 0) nace saldado
           splits: {
@@ -268,11 +287,9 @@ export class ExpensesService {
     });
 
     if (createdPayerPersonalTx && categoryId) {
-      await this.budgetsService.checkAndNotifyBudgetAlert(
-        userId,
-        categoryId,
-        expenseDate,
-      );
+      await this.budgetsService
+        .checkAndNotifyBudgetAlert(userId, categoryId, expenseDate)
+        .catch(() => {});
     }
 
     return createdExpense;

@@ -181,10 +181,10 @@ describe('AddTransactionScreen (rediseño)', () => {
     );
     await fireEvent.press(screen.getByTestId('category-pill-cat-salidas'));
     await fireEvent.press(screen.getByTestId('transaction-notes-toggle'));
-    await fireEvent.changeText(
-      screen.getByTestId('transaction-notes-input'),
-      'Merienda con el equipo',
-    );
+    const notesInput = screen.getByTestId('transaction-notes-input');
+    expect(notesInput.props.placeholder).toBeUndefined();
+    expect(screen.getByText('Notas')).toBeTruthy();
+    await fireEvent.changeText(notesInput, 'Merienda con el equipo');
     await fireEvent.press(screen.getByTestId('save-transaction-button'));
 
     await waitFor(() => {
@@ -233,11 +233,76 @@ describe('AddTransactionScreen (rediseño)', () => {
     });
   });
 
-  it('abre el menú compacto de escaneo de ticket con cámara y galería', async () => {
+  it('abre el menú compacto de escaneo de ticket con cámara, galería y prueba DEV', async () => {
+    (apiClient.post as jest.Mock).mockResolvedValueOnce({
+      data: {
+        merchant: 'Supermercado Ejemplo',
+        description: 'Supermercado Ejemplo',
+        amount: '12450.00',
+        currency: 'ARS',
+        date: '2026-12-27T12:00:00.000Z',
+        suggestedCategoryId: 'cat-comida',
+        items: [{ name: 'Café', quantity: 1, unitPrice: '12450.00' }],
+        isFallback: false,
+      },
+    });
+
     await render(<AddTransactionScreen />);
 
     await fireEvent.press(screen.getByTestId('scan-receipt-open-button'));
     expect(screen.getByTestId('scan-receipt-camera-button')).toBeTruthy();
     expect(screen.getByTestId('scan-receipt-gallery-button')).toBeTruthy();
+    expect(screen.getByTestId('scan-receipt-sample-button')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('scan-receipt-sample-button'));
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/transactions/scan-receipt/sample',
+        {},
+        { timeout: 30000 },
+      );
+    });
+    expect(screen.getByTestId('transaction-title-input').props.value).toBe(
+      'Supermercado Ejemplo',
+    );
+  });
+
+  it('deshabilita inputs y evita doble envío mientras se está guardando', async () => {
+    let resolvePost!: () => void;
+    (apiClient.post as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePost = () => resolve({ data: { id: 'tx-slow' } });
+        }),
+    );
+
+    await render(<AddTransactionScreen />);
+
+    await fireEvent.changeText(screen.getByTestId('amount-hero-input'), '5000');
+    await fireEvent.changeText(
+      screen.getByTestId('transaction-title-input'),
+      'Almuerzo',
+    );
+
+    void fireEvent.press(screen.getByTestId('save-transaction-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('transaction-title-input').props.editable).toBe(
+        false,
+      );
+      expect(screen.getByTestId('amount-hero-input').props.editable).toBe(
+        false,
+      );
+    });
+
+    // Segundo toque mientras guarda no dispara otro POST
+    void fireEvent.press(screen.getByTestId('save-transaction-button'));
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+
+    resolvePost();
+    await waitFor(() => {
+      expect(mockGoBack).toHaveBeenCalled();
+    });
   });
 });

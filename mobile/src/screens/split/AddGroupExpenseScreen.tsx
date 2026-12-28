@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -98,6 +98,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
   );
   const [loading, setLoading] = useState(false);
   const [loadingMembers, setLoadingMembers] = useState(true);
+  const submittingRef = useRef(false);
 
   const [splitEqual, setSplitEqual] = useState(true);
   const [participants, setParticipants] = useState<ParticipantSplit[]>([]);
@@ -225,6 +226,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
     : true;
 
   const handleSubmit = async () => {
+    if (submittingRef.current || loading) return;
     if (!description.trim()) {
       await showAlert({
         title: 'Campo requerido',
@@ -285,6 +287,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       const includedList = participants.filter((p) => p.included);
@@ -312,7 +315,8 @@ export const AddGroupExpenseScreen: React.FC = () => {
         splits,
         ...(serializedItems.length > 0 ? { items: serializedItems } : {}),
       });
-      await awaitGroupDetailRefresh(groupId);
+      // Disparar actualización del grupo en segundo plano sin bloquear el cierre ni fallar el guardado
+      void awaitGroupDetailRefresh(groupId).catch(() => {});
       navigation.goBack();
     } catch (e: any) {
       const limitFeature = extractPlanLimitFeature(e);
@@ -327,6 +331,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
         message: Array.isArray(msg) ? msg[0] : msg,
       });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -363,6 +368,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
       >
         <TouchableOpacity
           onPress={() => navigation.goBack()}
+          disabled={loading}
           accessibilityLabel="Volver"
           style={{
             width: 38,
@@ -373,6 +379,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
             borderColor: colors.border,
             alignItems: 'center',
             justifyContent: 'center',
+            opacity: loading ? 0.5 : 1,
           }}
         >
           <ArrowLeft size={18} color={colors.textSecondary} />
@@ -394,6 +401,10 @@ export const AddGroupExpenseScreen: React.FC = () => {
         contentContainerStyle={{ paddingBottom: 28 }}
       >
         {/* Hero Amount + Compact Currency Selector (shared with AddTransactionScreen) */}
+        <View
+          pointerEvents={loading ? 'none' : 'auto'}
+          style={{ opacity: loading ? 0.65 : 1 }}
+        >
         <CurrencyAmountHero
           amount={amount}
           onChangeAmount={setAmount}
@@ -412,6 +423,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
           convertedForeignAmount={convertedForeignAmount}
           equivalentArsLabel="Total a dividir en Pesos (ARS)"
           autoFocusAmount
+          disabled={loading}
           containerStyle={{ marginHorizontal: 20, marginBottom: 14 }}
         />
 
@@ -437,7 +449,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
                 letterSpacing: 0.5,
               }}
             >
-              Nombre del gasto
+              Gasto
             </Text>
 
             <View
@@ -538,6 +550,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
               testID="group-expense-title-input"
               value={description}
               onChangeText={setDescription}
+              editable={!loading}
               returnKeyType="done"
               style={{
                 flex: 1,
@@ -916,6 +929,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
                             onChangeText={(v) =>
                               updateCustomAmount(p.userId, v)
                             }
+                            editable={!loading}
                             keyboardType="decimal-pad"
                             placeholder="0"
                             placeholderTextColor={colors.textMuted}
@@ -984,8 +998,10 @@ export const AddGroupExpenseScreen: React.FC = () => {
             setInputInArs(false);
             setAmount(formatNumberToAmountInput(itemsSum));
           }}
+          disabled={loading}
           containerStyle={{ ...cardStyle, padding: 16 }}
         />
+        </View>
       </ScrollView>
 
       {/* Bottom Sticky Save Bar matching AddTransactionScreen */}

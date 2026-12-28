@@ -275,17 +275,34 @@ export const DashboardScreen = () => {
   if (loading && !refreshing) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        {/* Header + Month navigator */}
         <View
           style={{ paddingHorizontal: 20, paddingTop: 58, paddingBottom: 14 }}
         >
-          <Skeleton width={150} height={28} borderRadius={8} marginBottom={10} />
-          <Skeleton width={130} height={26} borderRadius={10} />
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 10,
+            }}
+          >
+            <Skeleton width={150} height={28} borderRadius={8} />
+            <Skeleton width={88} height={32} borderRadius={11} />
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Skeleton width={30} height={30} borderRadius={9} />
+            <Skeleton width={136} height={30} borderRadius={10} />
+            <Skeleton width={30} height={30} borderRadius={9} />
+          </View>
         </View>
 
+        {/* Hero summary card */}
         <View style={{ paddingHorizontal: 20, paddingBottom: 14 }}>
-          <Skeleton width="100%" height={164} borderRadius={22} />
+          <Skeleton width="100%" height={182} borderRadius={22} />
         </View>
 
+        {/* Spending donut chart card */}
         <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>
           <View
             style={{
@@ -297,8 +314,9 @@ export const DashboardScreen = () => {
               borderColor: colors.borderSubtle,
             }}
           >
-            <Skeleton width={140} height={18} borderRadius={6} marginBottom={14} />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            <Skeleton width={140} height={16} borderRadius={6} marginBottom={6} />
+            <Skeleton width={160} height={11} borderRadius={4} marginBottom={14} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
               <View
                 style={{
                   width: 128,
@@ -308,7 +326,7 @@ export const DashboardScreen = () => {
                   borderColor: isDark ? '#334155' : '#E2E8F0',
                 }}
               />
-              <View style={{ flex: 1, gap: 12 }}>
+              <View style={{ flex: 1, gap: 11 }}>
                 {[1, 2, 3, 4].map((i) => (
                   <View
                     key={i}
@@ -318,8 +336,8 @@ export const DashboardScreen = () => {
                       justifyContent: 'space-between',
                     }}
                   >
-                    <Skeleton width={90} height={12} borderRadius={4} />
-                    <Skeleton width={46} height={12} borderRadius={4} />
+                    <Skeleton width={84} height={12} borderRadius={4} />
+                    <Skeleton width={52} height={12} borderRadius={4} />
                   </View>
                 ))}
               </View>
@@ -327,11 +345,58 @@ export const DashboardScreen = () => {
           </View>
         </View>
 
-        <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8 }}>
-          <Skeleton width={110} height={18} borderRadius={6} />
+        {/* Límites por categoría section */}
+        <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 10,
+            }}
+          >
+            <Skeleton width={145} height={16} borderRadius={6} />
+            <Skeleton width={102} height={28} borderRadius={10} />
+          </View>
+          <View
+            style={{
+              backgroundColor: colors.bgCard,
+              borderRadius: 14,
+              padding: 14,
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+              gap: 8,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Skeleton width={100} height={14} borderRadius={4} />
+              <Skeleton width={16} height={14} borderRadius={4} />
+            </View>
+            <Skeleton width="100%" height={8} borderRadius={4} />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Skeleton width={110} height={11} borderRadius={4} />
+              <Skeleton width={95} height={11} borderRadius={4} />
+            </View>
+          </View>
         </View>
 
+        {/* Movimientos header + Search bar + Filter pills */}
+        <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10, gap: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Skeleton width={110} height={18} borderRadius={6} />
+            <Skeleton width={24} height={14} borderRadius={4} />
+          </View>
+          <Skeleton width="100%" height={40} borderRadius={13} />
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            <Skeleton width={60} height={26} borderRadius={999} />
+            <Skeleton width={64} height={26} borderRadius={999} />
+            <Skeleton width={74} height={26} borderRadius={999} />
+          </View>
+        </View>
+
+        {/* Grouped day label + transactions card */}
         <View style={{ paddingHorizontal: 20 }}>
+          <Skeleton width={48} height={11} borderRadius={4} marginBottom={7} />
           <View
             style={{
               backgroundColor: colors.bgCard,
@@ -343,7 +408,7 @@ export const DashboardScreen = () => {
               gap: 14,
             }}
           >
-            {[1, 2, 3].map((i) => (
+            {[1, 2].map((i) => (
               <View
                 key={i}
                 style={{
@@ -882,7 +947,7 @@ export const DashboardScreen = () => {
                   testID="dashboard-search-input"
                   value={searchQuery}
                   onChangeText={setSearchQuery}
-                  placeholder="Buscar comercio, categoría, nota o monto"
+                  placeholder="Buscar por nombre, categoría, nota o monto"
                   placeholderTextColor={colors.textMuted}
                   returnKeyType="search"
                   autoCorrect={false}

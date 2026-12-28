@@ -38,6 +38,7 @@ interface CurrencyAmountHeroProps {
   equivalentArsLabel?: string;
   amountColor?: string;
   autoFocusAmount?: boolean;
+  disabled?: boolean;
   topSlot?: React.ReactNode;
   containerStyle?: object;
 }
@@ -61,6 +62,7 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
   equivalentArsLabel = 'Equivalente en Pesos (ARS)',
   amountColor,
   autoFocusAmount = false,
+  disabled = false,
   topSlot,
   containerStyle,
 }) => {
@@ -100,7 +102,7 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
       <View style={{ alignItems: 'center', marginBottom: 8 }}>
         <TouchableOpacity
           testID="currency-selector-trigger"
-          disabled={!canSwitchCurrency}
+          disabled={!canSwitchCurrency || disabled}
           onPress={() => setPickerOpen(true)}
           activeOpacity={0.75}
           style={{
@@ -161,6 +163,7 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
           testID="amount-hero-input"
           value={amount}
           onChangeText={(text) => onChangeAmount(formatAmountInput(text))}
+          editable={!disabled}
           placeholder="0,00"
           placeholderTextColor={colors.textMuted}
           keyboardType="decimal-pad"
@@ -214,6 +217,7 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
             >
               <TouchableOpacity
                 testID="input-mode-foreign"
+                disabled={disabled}
                 onPress={() => onChangeInputInArs(false)}
                 style={{
                   paddingHorizontal: 9,
@@ -234,6 +238,7 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
               </TouchableOpacity>
               <TouchableOpacity
                 testID="input-mode-ars"
+                disabled={disabled}
                 onPress={() => onChangeInputInArs(true)}
                 style={{
                   paddingHorizontal: 9,
@@ -293,6 +298,7 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
                   onChangeText={(text) =>
                     onChangeCustomRate(formatAmountInput(text))
                   }
+                  editable={!disabled}
                   keyboardType="decimal-pad"
                   placeholder={loadingRates ? '...' : '0'}
                   placeholderTextColor={colors.textMuted}
@@ -308,6 +314,7 @@ export const CurrencyAmountHero: React.FC<CurrencyAmountHeroProps> = ({
                 />
               </View>
               <TouchableOpacity
+                disabled={disabled}
                 onPress={onRefreshRate}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityLabel="Actualizar cotización"

@@ -1,14 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import apiClient from '../../api/client';
 import { ArrowLeft } from 'lucide-react-native';
+import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
@@ -20,7 +22,7 @@ import { extractPlanLimitFeature } from '../../utils/billingErrors';
 
 export const AddCategoryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
   const { refreshCategories } = useCategories();
   const { openPaywall, refreshStatus } = useSubscription();
@@ -29,21 +31,27 @@ export const AddCategoryScreen: React.FC = () => {
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [selectedColor, setSelectedColor] = useState(CATEGORY_PRESET_COLORS[0]);
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
 
   const handleSubmit = async () => {
+    if (submittingRef.current || loading) return;
     if (!name.trim()) {
-      await showAlert({ title: 'Nombre requerido', message: 'Por favor ingresá un nombre para la categoría.' });
+      await showAlert({
+        title: 'Nombre requerido',
+        message: 'Por favor ingresá un nombre para la categoría.',
+      });
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       await apiClient.post('/categories', {
         name: name.trim(),
         type,
-        icon: selectedColor, // guardamos el color hex en el campo icon
+        icon: selectedColor,
       });
-      await refreshCategories();
+      await refreshCategories().catch(() => {});
       void refreshStatus();
       navigation.goBack();
     } catch (e: any) {
@@ -53,18 +61,35 @@ export const AddCategoryScreen: React.FC = () => {
         return;
       }
       const msg = e.response?.data?.message || 'Error al guardar la categoría';
-      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
+      await showAlert({
+        title: 'Error',
+        message: Array.isArray(msg) ? msg[0] : msg,
+      });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16, gap: 12 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: 20,
+          paddingTop: 52,
+          paddingBottom: 14,
+          gap: 12,
+        }}
+      >
         <TouchableOpacity
           onPress={() => navigation.goBack()}
+          disabled={loading}
           style={{
             width: 38,
             height: 38,
@@ -74,114 +99,289 @@ export const AddCategoryScreen: React.FC = () => {
             borderColor: colors.border,
             alignItems: 'center',
             justifyContent: 'center',
+            opacity: loading ? 0.5 : 1,
           }}
         >
           <ArrowLeft size={18} color={colors.textSecondary} />
         </TouchableOpacity>
-        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 20, color: colors.textPrimary }}>
-          Nueva Categoría
+        <Text
+          style={{
+            fontFamily: 'Outfit_700Bold',
+            fontSize: 20,
+            color: colors.textPrimary,
+          }}
+        >
+          Nueva categoría
         </Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
-
-        {/* Type selector */}
-        <View style={{ flexDirection: 'row', backgroundColor: colors.bgCard, padding: 6, borderRadius: 16, marginBottom: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 }}>
-          <TouchableOpacity
-            onPress={() => setType('EXPENSE')}
-            style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, backgroundColor: type === 'EXPENSE' ? '#EFF6FF' : 'transparent' }}
-          >
-            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: type === 'EXPENSE' ? '#2563EB' : colors.textMuted }}>
-              Gasto
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setType('INCOME')}
-            style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, backgroundColor: type === 'INCOME' ? '#ECFDF5' : 'transparent' }}
-          >
-            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: type === 'INCOME' ? '#059669' : colors.textMuted }}>
-              Ingreso
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Name input */}
-        <View style={{ marginBottom: 20 }}>
-          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Nombre
-          </Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Ej: Suscripciones"
-            placeholderTextColor={colors.textMuted}
-            autoFocus
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 28 }}
+      >
+        <View
+          pointerEvents={loading ? 'none' : 'auto'}
+          style={{ opacity: loading ? 0.65 : 1 }}
+        >
+          {/* Large centered live tag preview (floating, no outer input-like box) */}
+          <View
             style={{
-              backgroundColor: colors.bgCard,
-              borderWidth: 1.5,
-              borderColor: colors.border,
-              borderRadius: 14,
-              paddingHorizontal: 16,
-              paddingVertical: 14,
-              fontFamily: 'Inter_500Medium',
-              fontSize: 16,
-              color: colors.textPrimary,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingTop: 10,
+              paddingBottom: 22,
             }}
-          />
-        </View>
-
-        {/* Color picker */}
-        <View style={{ marginBottom: 32 }}>
-          <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, marginBottom: 12, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Color del Tag
-          </Text>
-
-          {/* Preview */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, backgroundColor: colors.bgCard, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border }}>
-            <View style={{ backgroundColor: `${selectedColor}20`, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}>
-              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: selectedColor }}>
-                {name || 'Ejemplo'}
+          >
+            <View
+              testID="category-tag-preview"
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 9,
+                backgroundColor: `${selectedColor}20`,
+                borderWidth: 1.5,
+                borderColor: selectedColor,
+                paddingHorizontal: 22,
+                paddingVertical: 11,
+                borderRadius: 999,
+                maxWidth: '90%',
+              }}
+            >
+              <View
+                style={{
+                  width: 11,
+                  height: 11,
+                  borderRadius: 6,
+                  backgroundColor: selectedColor,
+                }}
+              />
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: 'Outfit_700Bold',
+                  fontSize: 18,
+                  color: selectedColor,
+                  flexShrink: 1,
+                }}
+              >
+                {name.trim() || 'Nueva categoría'}
               </Text>
             </View>
-            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: colors.textMuted }}>
-              Así va a verse el tag
-            </Text>
           </View>
 
-          <ColorPicker
-            value={selectedColor}
-            onChange={setSelectedColor}
-            disabled={loading}
-          />
-        </View>
+          {/* Type selector (dark-mode safe) */}
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: colors.bgCard,
+              padding: 4,
+              borderRadius: 14,
+              marginBottom: 16,
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+            }}
+          >
+            <TouchableOpacity
+              disabled={loading}
+              onPress={() => setType('EXPENSE')}
+              style={{
+                flex: 1,
+                paddingVertical: 10,
+                alignItems: 'center',
+                borderRadius: 10,
+                backgroundColor:
+                  type === 'EXPENSE' ? colors.brandLight : 'transparent',
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 13,
+                  color:
+                    type === 'EXPENSE' ? colors.brand : colors.textMuted,
+                }}
+              >
+                Gasto
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={loading}
+              onPress={() => setType('INCOME')}
+              style={{
+                flex: 1,
+                paddingVertical: 10,
+                alignItems: 'center',
+                borderRadius: 10,
+                backgroundColor:
+                  type === 'INCOME' ? `${colors.income}20` : 'transparent',
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 13,
+                  color:
+                    type === 'INCOME' ? colors.income : colors.textMuted,
+                }}
+              >
+                Ingreso
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-        {/* Submit */}
+          {/* Name input card */}
+          <View
+            style={{
+              backgroundColor: colors.bgCard,
+              borderRadius: 18,
+              padding: 16,
+              marginBottom: 16,
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 3 },
+              shadowOpacity: isDark ? 0.2 : 0.035,
+              shadowRadius: 12,
+              elevation: 2,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 11,
+                color: colors.textMuted,
+                marginBottom: 8,
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              Nombre
+            </Text>
+            <View
+              style={{
+                height: 46,
+                justifyContent: 'center',
+                backgroundColor: colors.bgInput,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                overflow: 'hidden',
+              }}
+            >
+              <TextInput
+                testID="category-name-input"
+                value={name}
+                onChangeText={setName}
+                editable={!loading}
+                autoFocus
+                returnKeyType="done"
+                style={{
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 15,
+                  color: colors.textPrimary,
+                  paddingVertical: 0,
+                }}
+              />
+            </View>
+          </View>
+
+          {/* Color picker card */}
+          <View
+            style={{
+              backgroundColor: colors.bgCard,
+              borderRadius: 18,
+              padding: 16,
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 3 },
+              shadowOpacity: isDark ? 0.2 : 0.035,
+              shadowRadius: 12,
+              elevation: 2,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 11,
+                color: colors.textMuted,
+                marginBottom: 12,
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              Color
+            </Text>
+
+            <ColorPicker
+              value={selectedColor}
+              onChange={setSelectedColor}
+              disabled={loading}
+            />
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Sticky Bottom Save Bar */}
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: Platform.OS === 'ios' ? 30 : 18,
+          backgroundColor: colors.bg,
+          borderTopWidth: 1,
+          borderTopColor: colors.borderSubtle,
+        }}
+      >
         <TouchableOpacity
+          testID="save-category-button"
           onPress={handleSubmit}
           disabled={loading}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
           style={{
             backgroundColor: colors.brand,
-            borderRadius: 14,
-            paddingVertical: 17,
+            opacity: loading ? 0.8 : 1,
+            borderRadius: 15,
+            paddingVertical: 16,
+            flexDirection: 'row',
+            gap: 10,
             alignItems: 'center',
             justifyContent: 'center',
             shadowColor: colors.brand,
             shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.4,
-            shadowRadius: 16,
+            shadowOpacity: 0.3,
+            shadowRadius: 14,
             elevation: 4,
           }}
         >
           {loading ? (
-            <Spinner size={18} color="#fff" />
+            <>
+              <Spinner size={18} color="#fff" />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 16,
+                  color: '#fff',
+                }}
+              >
+                Creando categoría...
+              </Text>
+            </>
           ) : (
-            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 16, color: '#fff' }}>
-              Crear Categoría
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 16,
+                color: '#fff',
+              }}
+            >
+              Crear categoría
             </Text>
           )}
         </TouchableOpacity>
-      </ScrollView>
-    </View>
+      </View>
+    </KeyboardAvoidingView>
   );
 };
