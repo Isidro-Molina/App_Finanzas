@@ -17,6 +17,7 @@ describe('transactionDisplay', () => {
       title: 'Carrefour Express',
       categoryName: 'Supermercado',
       hasCustomTitle: true,
+      groupName: null,
     });
   });
 
@@ -30,6 +31,37 @@ describe('transactionDisplay', () => {
       title: 'Salidas',
       categoryName: 'Salidas',
       hasCustomTitle: false,
+      groupName: null,
+    });
+  });
+
+  it('extrae el nombre del grupo y limpia el sufijo histórico "(Grupo)" del título', () => {
+    const legacy = getTransactionDisplayTitle({
+      description: 'Carnicería (Asado Finde)',
+      category: { name: 'Comida' },
+      expenseSplit: {
+        groupExpense: { group: { id: 'g-1', name: 'Asado Finde' } },
+      },
+    });
+    expect(legacy).toEqual({
+      title: 'Carnicería',
+      categoryName: 'Comida',
+      hasCustomTitle: true,
+      groupName: 'Asado Finde',
+    });
+
+    const legacyForeign = getTransactionDisplayTitle({
+      description: 'Airbnb Miami (Viaje USA · Pagado en USD)',
+      category: { name: 'Viajes' },
+      expenseSplit: {
+        groupExpense: { group: { id: 'g-2', name: 'Viaje USA' } },
+      },
+    });
+    expect(legacyForeign).toEqual({
+      title: 'Airbnb Miami',
+      categoryName: 'Viajes',
+      hasCustomTitle: true,
+      groupName: 'Viaje USA',
     });
   });
 

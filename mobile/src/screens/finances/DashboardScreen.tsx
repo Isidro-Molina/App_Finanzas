@@ -25,6 +25,7 @@ import {
   Plus,
   AlignLeft,
   Pencil,
+  Users,
 } from 'lucide-react-native';
 import apiClient from '../../api/client';
 import { SpendingChart } from '../../components/SpendingChart';
@@ -100,6 +101,17 @@ interface Transaction {
     icon: string | null;
   };
   items?: TransactionItemRow[];
+  expenseSplit?: {
+    id?: string;
+    paidCurrency?: string | null;
+    groupExpense?: {
+      id?: string;
+      group?: {
+        id?: string;
+        name: string;
+      } | null;
+    } | null;
+  } | null;
 }
 
 interface Budget {
@@ -1176,6 +1188,8 @@ export const DashboardScreen = () => {
                       ? getRateMeta(tx.rateType, tx.currency)
                       : null;
                     const timeStr = formatCompactTime(tx.date);
+                    const groupAccent = isDark ? '#818CF8' : '#6366F1';
+                    const isFromGroup = Boolean(titleMeta.groupName);
 
                     return (
                       <View key={tx.id}>
@@ -1198,13 +1212,32 @@ export const DashboardScreen = () => {
                             })
                           }
                           style={{
+                            position: 'relative',
                             paddingVertical: 13,
-                            paddingHorizontal: 14,
+                            paddingLeft: isFromGroup ? 16 : 14,
+                            paddingRight: 14,
                             flexDirection: 'row',
                             alignItems: 'center',
                             gap: 12,
                           }}
                         >
+                          {/* Subtle left ribbon identifying group-sourced expenses */}
+                          {isFromGroup && (
+                            <View
+                              testID={`tx-group-ribbon-${tx.id}`}
+                              style={{
+                                position: 'absolute',
+                                left: 0,
+                                top: 8,
+                                bottom: 8,
+                                width: 3.5,
+                                borderTopRightRadius: 4,
+                                borderBottomRightRadius: 4,
+                                backgroundColor: groupAccent,
+                              }}
+                            />
+                          )}
+
                           {/* Category Color Marker */}
                           <View
                             style={{
@@ -1269,6 +1302,36 @@ export const DashboardScreen = () => {
                                     numberOfLines={1}
                                   >
                                     {titleMeta.categoryName}
+                                  </Text>
+                                </View>
+                              )}
+
+                              {titleMeta.groupName && (
+                                <View
+                                  testID={`tx-group-badge-${tx.id}`}
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    backgroundColor: `${groupAccent}18`,
+                                    borderWidth: 1,
+                                    borderColor: `${groupAccent}35`,
+                                    paddingHorizontal: 7,
+                                    paddingVertical: 2,
+                                    borderRadius: 6,
+                                  }}
+                                >
+                                  <Users size={10} color={groupAccent} />
+                                  <Text
+                                    style={{
+                                      fontFamily: 'Inter_600SemiBold',
+                                      fontSize: 10,
+                                      color: groupAccent,
+                                      maxWidth: 120,
+                                    }}
+                                    numberOfLines={1}
+                                  >
+                                    {titleMeta.groupName}
                                   </Text>
                                 </View>
                               )}
@@ -1529,6 +1592,39 @@ export const DashboardScreen = () => {
                           {detailTitleMeta.categoryName}
                         </Text>
                       </View>
+                      {detailTitleMeta.groupName && (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            backgroundColor: isDark
+                              ? 'rgba(129, 140, 248, 0.18)'
+                              : 'rgba(99, 102, 241, 0.12)',
+                            borderWidth: 1,
+                            borderColor: isDark
+                              ? 'rgba(129, 140, 248, 0.35)'
+                              : 'rgba(99, 102, 241, 0.3)',
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 7,
+                          }}
+                        >
+                          <Users
+                            size={11}
+                            color={isDark ? '#818CF8' : '#6366F1'}
+                          />
+                          <Text
+                            style={{
+                              fontFamily: 'Inter_600SemiBold',
+                              fontSize: 11,
+                              color: isDark ? '#818CF8' : '#6366F1',
+                            }}
+                          >
+                            {detailTitleMeta.groupName}
+                          </Text>
+                        </View>
+                      )}
                       {detailIsForeign && detailRateMeta && (
                         <View
                           style={{

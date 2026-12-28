@@ -7,6 +7,13 @@ export interface SearchableTransaction {
   category?: {
     name?: string | null;
   } | null;
+  expenseSplit?: {
+    groupExpense?: {
+      group?: {
+        name?: string | null;
+      } | null;
+    } | null;
+  } | null;
 }
 
 export function normalizeSearchText(value: string): string {
@@ -81,6 +88,11 @@ export function filterTransactions<T extends SearchableTransaction>(
 
     const categoryName = normalizeSearchText(tx.category?.name ?? '');
     if (categoryName.includes(normalized)) return true;
+
+    const groupName = normalizeSearchText(
+      tx.expenseSplit?.groupExpense?.group?.name ?? '',
+    );
+    if (groupName && groupName.includes(normalized)) return true;
 
     const currency = normalizeSearchText(tx.currency ?? '');
     if (currency && currency.includes(normalized)) return true;

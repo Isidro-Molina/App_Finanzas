@@ -533,7 +533,8 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
             originalAmount: '50.00',
             exchangeRate: '1450.00',
             rateType: 'TARJETA',
-            description: 'Airbnb Miami (Viaje USA · Pagado en USD)',
+            description: 'Airbnb Miami',
+            notes: 'Pagado en USD',
           }),
         }),
       );
@@ -605,7 +606,8 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
             originalAmount: '50.00',
             exchangeRate: '1450.00',
             rateType: 'TARJETA',
-            description: 'Airbnb Miami (Viaje USA · Pagado en ARS)',
+            description: 'Airbnb Miami',
+            notes: 'Pagado en ARS',
           }),
         }),
       );

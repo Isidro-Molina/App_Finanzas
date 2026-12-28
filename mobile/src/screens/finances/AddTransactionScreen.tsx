@@ -23,6 +23,7 @@ import {
   AlignLeft,
   Plus,
   X,
+  Users,
 } from 'lucide-react-native';
 import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
@@ -53,7 +54,11 @@ import {
   getRateMeta,
   getVisibleRateOptions,
 } from '../../utils/exchangeRates';
-import { formatShortDateChip } from '../../utils/transactionDisplay';
+import {
+  formatShortDateChip,
+  getTransactionDisplayTitle,
+  getTransactionGroupName,
+} from '../../utils/transactionDisplay';
 
 export const AddTransactionScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -65,6 +70,15 @@ export const AddTransactionScreen: React.FC = () => {
 
   const transaction = route.params?.transaction;
   const isEditing = Boolean(transaction?.id);
+  const linkedGroupName = transaction
+    ? getTransactionGroupName(transaction)
+    : null;
+  const initialCleanTitle = transaction
+    ? (() => {
+        const meta = getTransactionDisplayTitle(transaction);
+        return meta.hasCustomTitle ? meta.title : '';
+      })()
+    : '';
 
   const rawInitialRateCode: RateOptionCode =
     transaction?.rateType &&
@@ -113,7 +127,7 @@ export const AddTransactionScreen: React.FC = () => {
         ? formatNumberToAmountInput(Math.abs(Number(transaction.amount)))
         : '',
   );
-  const [title, setTitle] = useState(transaction?.description || '');
+  const [title, setTitle] = useState(initialCleanTitle);
   const [notes, setNotes] = useState(transaction?.notes || '');
   const [notesExpanded, setNotesExpanded] = useState(
     Boolean(transaction?.notes && String(transaction.notes).trim().length > 0),
@@ -665,6 +679,42 @@ export const AddTransactionScreen: React.FC = () => {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: 28 }}
       >
+        {linkedGroupName && (
+          <View
+            testID="transaction-linked-group-banner"
+            style={{
+              marginHorizontal: 20,
+              marginBottom: 12,
+              paddingHorizontal: 13,
+              paddingVertical: 9,
+              borderRadius: 12,
+              backgroundColor: isDark
+                ? 'rgba(129, 140, 248, 0.16)'
+                : 'rgba(99, 102, 241, 0.1)',
+              borderWidth: 1,
+              borderColor: isDark
+                ? 'rgba(129, 140, 248, 0.35)'
+                : 'rgba(99, 102, 241, 0.28)',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <Users size={14} color={isDark ? '#818CF8' : '#6366F1'} />
+            <Text
+              style={{
+                flex: 1,
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 12,
+                color: isDark ? '#818CF8' : '#6366F1',
+              }}
+              numberOfLines={1}
+            >
+              Grupo: {linkedGroupName}
+            </Text>
+          </View>
+        )}
+
         {/* Inline OCR feedback banner (only while scanning or right after scan) */}
         {(scanningReceipt || ocrNotice) && (
           <View

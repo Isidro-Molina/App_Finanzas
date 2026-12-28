@@ -152,6 +152,7 @@ jest.mock('lucide-react-native', () => ({
   ChevronUp: () => null,
   Check: () => null,
   List: () => null,
+  Users: () => null,
 }));
 
 describe('AddTransactionScreen (rediseño)', () => {

@@ -113,6 +113,7 @@ jest.mock('lucide-react-native', () => ({
   Pencil: () => null,
   Trash2: () => null,
   Lock: () => null,
+  Users: () => null,
 }));
 
 const MOCK_SUMMARY = {
@@ -153,12 +154,20 @@ const MOCK_TXS = [
     originalAmount: '20.00',
     exchangeRate: '1450.00',
     rateType: 'TARJETA',
-    description: 'Spotify Premium',
+    description: 'Spotify Premium (Casa Compartida)',
     notes: null,
     type: 'EXPENSE',
     date: '2026-12-27T10:00:00.000Z',
     category: { id: 'cat-2', name: 'Servicios', icon: '#10B981' },
     items: [],
+    expenseSplit: {
+      id: 'split-2',
+      paidCurrency: 'USD',
+      groupExpense: {
+        id: 'ge-2',
+        group: { id: 'g-1', name: 'Casa Compartida' },
+      },
+    },
   },
   {
     id: 'tx-3',
@@ -211,11 +220,13 @@ describe('DashboardScreen (rediseño)', () => {
     expect(screen.getByTestId('tx-items-badge-tx-1')).toBeTruthy();
     expect(screen.getByTestId('tx-notes-badge-tx-1')).toBeTruthy();
 
-    // Moneda extranjera
+    // Moneda extranjera + gasto proveniente de grupo (limpia paréntesis y muestra tag + cinta)
     expect(screen.getByTestId('tx-title-tx-2').props.children).toBe(
       'Spotify Premium',
     );
     expect(screen.getByTestId('tx-currency-badge-tx-2')).toBeTruthy();
+    expect(screen.getByTestId('tx-group-badge-tx-2')).toBeTruthy();
+    expect(screen.getByTestId('tx-group-ribbon-tx-2')).toBeTruthy();
 
     // Sin descripción propia: usa categoría como título sin duplicar badge
     expect(screen.getByTestId('tx-title-tx-3').props.children).toBe('Sueldo');

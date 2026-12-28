@@ -48,6 +48,13 @@ export class TransactionsService {
         { notes: { contains: searchTerm, mode: 'insensitive' } },
         { category: { name: { contains: searchTerm, mode: 'insensitive' } } },
         { currency: { contains: searchTerm, mode: 'insensitive' } },
+        {
+          expenseSplit: {
+            groupExpense: {
+              group: { name: { contains: searchTerm, mode: 'insensitive' } },
+            },
+          },
+        },
       ];
 
       // Soporte para buscar por monto (ej: "15000", "15.000", "$15.000,50")
@@ -75,6 +82,18 @@ export class TransactionsService {
       include: {
         category: { select: { id: true, name: true, icon: true, type: true } },
         items: { orderBy: { position: 'asc' } },
+        expenseSplit: {
+          select: {
+            id: true,
+            paidCurrency: true,
+            groupExpense: {
+              select: {
+                id: true,
+                group: { select: { id: true, name: true } },
+              },
+            },
+          },
+        },
       },
       orderBy: { date: 'desc' },
     });

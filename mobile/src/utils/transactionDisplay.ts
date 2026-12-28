@@ -1,3 +1,15 @@
+export interface DisplayableTransactionGroupSplit {
+  id?: string;
+  paidCurrency?: string | null;
+  groupExpense?: {
+    id?: string;
+    group?: {
+      id?: string;
+      name?: string | null;
+    } | null;
+  } | null;
+}
+
 export interface DisplayableTransaction {
   id: string;
   description?: string | null;
@@ -7,12 +19,14 @@ export interface DisplayableTransaction {
     name?: string | null;
     icon?: string | null;
   } | null;
+  expenseSplit?: DisplayableTransactionGroupSplit | null;
 }
 
 export interface TransactionTitleMeta {
   title: string;
   categoryName: string;
   hasCustomTitle: boolean;
+  groupName: string | null;
 }
 
 export interface TransactionDayGroup<T extends DisplayableTransaction> {
@@ -62,10 +76,30 @@ function getLocalDayKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function getTransactionGroupName(
+  tx: Pick<DisplayableTransaction, 'expenseSplit'>,
+): string | null {
+  const raw = (tx.expenseSplit?.groupExpense?.group?.name ?? '').trim();
+  return raw.length > 0 ? raw : null;
+}
+
+function stripLegacyGroupSuffix(title: string, groupName: string | null): string {
+  if (!title || !groupName) return title;
+  const escaped = escapeRegExp(groupName);
+  const suffixRegex = new RegExp(`\\s*\\(${escaped}(?:\\s*·[^)]+)?\\)\\s*$`, 'i');
+  return title.replace(suffixRegex, '').trim();
+}
+
 export function getTransactionDisplayTitle(
-  tx: Pick<DisplayableTransaction, 'description' | 'category'>,
+  tx: Pick<DisplayableTransaction, 'description' | 'category' | 'expenseSplit'>,
 ): TransactionTitleMeta {
-  const cleanTitle = (tx.description ?? '').trim();
+  const groupName = getTransactionGroupName(tx);
+  const rawTitle = (tx.description ?? '').trim();
+  const cleanTitle = stripLegacyGroupSuffix(rawTitle, groupName);
   const categoryName = (tx.category?.name ?? '').trim() || 'Sin categoría';
 
   if (cleanTitle.length > 0) {
@@ -73,6 +107,7 @@ export function getTransactionDisplayTitle(
       title: cleanTitle,
       categoryName,
       hasCustomTitle: true,
+      groupName,
     };
   }
 
@@ -80,6 +115,7 @@ export function getTransactionDisplayTitle(
     title: categoryName,
     categoryName,
     hasCustomTitle: false,
+    groupName,
   };
 }
 

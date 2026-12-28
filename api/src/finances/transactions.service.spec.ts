@@ -518,6 +518,15 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
                 },
               },
               { currency: { contains: 'Supermercado', mode: 'insensitive' } },
+              {
+                expenseSplit: {
+                  groupExpense: {
+                    group: {
+                      name: { contains: 'Supermercado', mode: 'insensitive' },
+                    },
+                  },
+                },
+              },
             ],
           }),
         }),

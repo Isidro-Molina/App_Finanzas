@@ -25,6 +25,9 @@ const SAMPLE_TXS = [
     description: 'Compra semanal',
     notes: 'Pagado en 3 cuotas sin interés',
     category: { name: 'Supermercado' },
+    expenseSplit: {
+      groupExpense: { group: { name: 'Depto Palermo' } },
+    },
   },
 ];
 
@@ -57,5 +60,9 @@ describe('filterTransactions', () => {
 
   it('filtra por notas opcionales sin distinguir acentos', () => {
     expect(filterTransactions(SAMPLE_TXS, 'cuotas sin interes').map((t) => t.id)).toEqual(['3']);
+  });
+
+  it('filtra por nombre de grupo en movimientos provenientes de gastos grupales', () => {
+    expect(filterTransactions(SAMPLE_TXS, 'palermo').map((t) => t.id)).toEqual(['3']);
   });
 });

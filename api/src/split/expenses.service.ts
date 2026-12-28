@@ -254,7 +254,7 @@ export class ExpensesService {
             rateType: isForeignCurrency ? (dto.rateType ?? null) : null,
             type: 'EXPENSE',
             categoryId,
-            description: `${dto.description} (${group.name})`,
+            description: dto.description,
             date: expenseDate,
           },
         });
@@ -472,9 +472,10 @@ export class ExpensesService {
               rateType: isForeign ? split.groupExpense.rateType : null,
               type: 'EXPENSE',
               categoryId: targetCategoryId,
-              description: isForeign
-                ? `${split.groupExpense.description} (${split.groupExpense.group.name} · Pagado en ${resolvedPaidCurrency})`
-                : `${split.groupExpense.description} (${split.groupExpense.group.name})`,
+              description: split.groupExpense.description,
+              ...(isForeign && resolvedPaidCurrency
+                ? { notes: `Pagado en ${resolvedPaidCurrency}` }
+                : {}),
               date: paidAt,
             },
           });
