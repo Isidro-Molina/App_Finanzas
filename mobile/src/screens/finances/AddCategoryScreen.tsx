@@ -8,7 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { ArrowLeft } from 'lucide-react-native';
 import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
@@ -22,13 +22,17 @@ import { extractPlanLimitFeature } from '../../utils/billingErrors';
 
 export const AddCategoryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+  const defaultType: 'EXPENSE' | 'INCOME' =
+    route.params?.defaultType === 'INCOME' ? 'INCOME' : 'EXPENSE';
+  const lockType = Boolean(route.params?.lockType);
   const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
   const { refreshCategories } = useCategories();
   const { openPaywall, refreshStatus } = useSubscription();
 
   const [name, setName] = useState('');
-  const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
+  const [type, setType] = useState<'EXPENSE' | 'INCOME'>(defaultType);
   const [selectedColor, setSelectedColor] = useState(CATEGORY_PRESET_COLORS[0]);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
@@ -170,65 +174,67 @@ export const AddCategoryScreen: React.FC = () => {
             </View>
           </View>
 
-          {/* Type selector (dark-mode safe) */}
-          <View
-            style={{
-              flexDirection: 'row',
-              backgroundColor: colors.bgCard,
-              padding: 4,
-              borderRadius: 14,
-              marginBottom: 16,
-              borderWidth: 1,
-              borderColor: colors.borderSubtle,
-            }}
-          >
-            <TouchableOpacity
-              disabled={loading}
-              onPress={() => setType('EXPENSE')}
+          {/* Type selector (dark-mode safe; oculto si lockType=true desde gastos grupales) */}
+          {!lockType && (
+            <View
               style={{
-                flex: 1,
-                paddingVertical: 10,
-                alignItems: 'center',
-                borderRadius: 10,
-                backgroundColor:
-                  type === 'EXPENSE' ? colors.brandLight : 'transparent',
+                flexDirection: 'row',
+                backgroundColor: colors.bgCard,
+                padding: 4,
+                borderRadius: 14,
+                marginBottom: 16,
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
               }}
             >
-              <Text
+              <TouchableOpacity
+                disabled={loading}
+                onPress={() => setType('EXPENSE')}
                 style={{
-                  fontFamily: 'Inter_600SemiBold',
-                  fontSize: 13,
-                  color:
-                    type === 'EXPENSE' ? colors.brand : colors.textMuted,
+                  flex: 1,
+                  paddingVertical: 10,
+                  alignItems: 'center',
+                  borderRadius: 10,
+                  backgroundColor:
+                    type === 'EXPENSE' ? colors.brandLight : 'transparent',
                 }}
               >
-                Gasto
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              disabled={loading}
-              onPress={() => setType('INCOME')}
-              style={{
-                flex: 1,
-                paddingVertical: 10,
-                alignItems: 'center',
-                borderRadius: 10,
-                backgroundColor:
-                  type === 'INCOME' ? `${colors.income}20` : 'transparent',
-              }}
-            >
-              <Text
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 13,
+                    color:
+                      type === 'EXPENSE' ? colors.brand : colors.textMuted,
+                  }}
+                >
+                  Gasto
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={loading}
+                onPress={() => setType('INCOME')}
                 style={{
-                  fontFamily: 'Inter_600SemiBold',
-                  fontSize: 13,
-                  color:
-                    type === 'INCOME' ? colors.income : colors.textMuted,
+                  flex: 1,
+                  paddingVertical: 10,
+                  alignItems: 'center',
+                  borderRadius: 10,
+                  backgroundColor:
+                    type === 'INCOME' ? `${colors.income}20` : 'transparent',
                 }}
               >
-                Ingreso
-              </Text>
-            </TouchableOpacity>
-          </View>
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 13,
+                    color:
+                      type === 'INCOME' ? colors.income : colors.textMuted,
+                  }}
+                >
+                  Ingreso
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* Name input card */}
           <View

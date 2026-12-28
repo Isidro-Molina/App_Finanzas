@@ -22,6 +22,7 @@ import { AddMemberDto } from '../dto/add-member.dto';
 import { SetMemberRoleDto } from '../dto/set-member-role.dto';
 import { SuggestMemberDto } from '../dto/suggest-member.dto';
 import { AddExpenseDto } from '../dto/add-expense.dto';
+import { UpdateExpenseDto } from '../dto/update-expense.dto';
 import { ToggleSplitPaidDto } from '../dto/toggle-split-paid.dto';
 
 type AuthReq = { user: { userId: string } };
@@ -188,6 +189,22 @@ export class GroupsController {
     @Body() dto: AddExpenseDto,
   ) {
     return this.expensesService.addExpense(req.user.userId, id, dto);
+  }
+
+  /** PATCH /api/v1/groups/:id/expenses/:expenseId — Editar gasto (solo quien lo cargó) */
+  @Patch(':id/expenses/:expenseId')
+  updateExpense(
+    @Request() req: AuthReq,
+    @Param('id') groupId: string,
+    @Param('expenseId') expenseId: string,
+    @Body() dto: UpdateExpenseDto,
+  ) {
+    return this.expensesService.updateExpense(
+      req.user.userId,
+      groupId,
+      expenseId,
+      dto,
+    );
   }
 
   /** DELETE /api/v1/groups/:id/expenses/:expenseId */
