@@ -433,7 +433,7 @@ export class ExpensesService {
 
     if (hasConfirmedOtherPayments && (currencyChanged || rateChanged)) {
       throw new BadRequestException(
-        'No podés cambiar la moneda o cotización de un gasto que ya tiene pagos confirmados por otros miembros. Desmarcá los pagos primero.',
+        'No podés cambiar la moneda o cotización de un gasto que ya tiene pagos confirmados por otros miembros. Marcalos como pendientes primero.',
       );
     }
 
@@ -517,7 +517,7 @@ export class ExpensesService {
           ) > 0.01
         ) {
           throw new BadRequestException(
-            'No podés modificar el monto ni quitar participantes que ya tienen el pago confirmado. Desmarcá sus pagos primero.',
+            'No podés modificar el monto ni quitar participantes que ya tienen el pago confirmado. Marcalos como pendientes primero.',
           );
         }
       }
@@ -746,7 +746,7 @@ export class ExpensesService {
     );
     if (hasConfirmedOtherPayments) {
       throw new BadRequestException(
-        'No podés eliminar un gasto que ya tiene pagos confirmados por otros miembros. Desmarcá los pagos primero.',
+        'No podés eliminar un gasto que ya tiene pagos confirmados por otros miembros. Marcalos como pendientes primero.',
       );
     }
 

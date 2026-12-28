@@ -829,7 +829,8 @@ export const AddGroupExpenseScreen: React.FC = () => {
             >
               Este gasto ya tiene pagos confirmados por otros miembros. Podés
               editar el título, la fecha, la categoría y los ítems; para cambiar
-              el monto o la división, desmarcá esos pagos primero.
+              el monto o la división, primero marcalos como pendientes desde el
+              detalle del gasto.
             </Text>
           </View>
         )}

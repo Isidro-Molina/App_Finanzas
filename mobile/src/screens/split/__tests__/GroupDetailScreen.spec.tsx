@@ -328,4 +328,98 @@ describe('GroupDetailScreen (rediseño Bloque 4B)', () => {
       screen.getByTestId('edit-group-desc-input').props.placeholder,
     ).toBeUndefined();
   });
+
+  it('bloquea las demás acciones y el cierre del sheet mientras un pedido de pago está en curso', async () => {
+    const expenseWithTwoPaid = {
+      ...sampleForeignExpense,
+      id: 'exp-ars-paid',
+      currency: 'ARS',
+      originalAmount: null,
+      exchangeRate: null,
+      rateType: null,
+      splits: [
+        {
+          id: 'split-u1',
+          userId: 'u1',
+          amountOwed: '10000.00',
+          isPaid: true,
+          paidCurrency: 'ARS',
+          user: { id: 'u1', name: 'Ana' },
+        },
+        {
+          id: 'split-u2',
+          userId: 'u2',
+          amountOwed: '10000.00',
+          isPaid: true,
+          paidCurrency: 'ARS',
+          user: { id: 'u2', name: 'Luis' },
+        },
+        {
+          id: 'split-u3',
+          userId: 'u3',
+          amountOwed: '10000.00',
+          isPaid: true,
+          paidCurrency: 'ARS',
+          user: { id: 'u3', name: 'Carla' },
+        },
+      ],
+    };
+
+    (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+      if (url === '/groups/group-1') return Promise.resolve({ data: sampleGroup });
+      if (url === '/groups/group-1/expenses')
+        return Promise.resolve({ data: [expenseWithTwoPaid] });
+      if (url === '/groups/group-1/balance')
+        return Promise.resolve({ data: sampleBalance });
+      return Promise.resolve({ data: [] });
+    });
+
+    let resolvePatch!: (v: any) => void;
+    (apiClient.patch as jest.Mock).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePatch = resolve;
+        }),
+    );
+
+    await render(<GroupDetailScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('expense-card-exp-ars-paid')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('expense-card-exp-ars-paid'));
+
+    // Iniciar desmarcado del primer split (queda pendiente la promesa)
+    const pendingPress = fireEvent.press(
+      screen.getByTestId('mark-pending-button-split-u2'),
+    );
+
+    await waitFor(() => {
+      expect(apiClient.patch).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByTestId('mark-pending-button-split-u3').props
+          .accessibilityState?.disabled,
+      ).toBe(true);
+      expect(
+        screen.getByTestId('edit-expense-button').props.accessibilityState
+          ?.disabled,
+      ).toBe(true);
+      expect(
+        screen.getByTestId('expense-detail-close-button').props
+          .accessibilityState?.disabled,
+      ).toBe(true);
+      expect(
+        screen.getByTestId('expense-detail-backdrop').props.accessibilityState
+          ?.disabled,
+      ).toBe(true);
+    });
+
+    expect(screen.getByTestId('expense-detail-sheet')).toBeTruthy();
+
+    await act(async () => {
+      resolvePatch({ data: { isPaid: false, paidCurrency: null } });
+      await pendingPress;
+    });
+  });
 });

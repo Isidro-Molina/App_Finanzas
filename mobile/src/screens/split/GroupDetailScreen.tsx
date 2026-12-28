@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -190,8 +190,12 @@ export const GroupDetailScreen = () => {
   // Bottom sheet detalle de gasto
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [togglingSplitId, setTogglingSplitId] = useState<string | null>(null);
+  const [deletingExpense, setDeletingExpense] = useState(false);
+  const expenseActionBusyRef = useRef(false);
   const [confirmingPayment, setConfirmingPayment] =
     useState<ConfirmingPaymentState | null>(null);
+
+  const isExpenseActionBusy = togglingSplitId !== null || deletingExpense;
 
   // Bottom sheet detalles del grupo / miembros
   const [isManageMembersOpen, setIsManageMembersOpen] = useState(false);
@@ -203,7 +207,8 @@ export const GroupDetailScreen = () => {
   const currentMember = group?.members.find((m) => m.userId === user?.id);
   const isAdmin = currentMember?.role === 'ADMIN';
 
-  const closeExpenseSheet = () => {
+  const closeExpenseSheet = (force = false) => {
+    if (!force && (isExpenseActionBusy || expenseActionBusyRef.current)) return;
     setConfirmingPayment(null);
     setSelectedExpense(null);
   };
@@ -525,7 +530,8 @@ export const GroupDetailScreen = () => {
     splitId: string,
     paidCurrency?: CurrencyCode,
   ) => {
-    if (!selectedExpense) return;
+    if (!selectedExpense || expenseActionBusyRef.current) return;
+    expenseActionBusyRef.current = true;
     setTogglingSplitId(splitId);
     try {
       const res = await apiClient.patch(
@@ -558,12 +564,13 @@ export const GroupDetailScreen = () => {
         message: Array.isArray(msg) ? msg[0] : msg,
       });
     } finally {
+      expenseActionBusyRef.current = false;
       setTogglingSplitId(null);
     }
   };
 
   const handleOpenEditExpense = () => {
-    if (!selectedExpense) return;
+    if (!selectedExpense || isExpenseActionBusy) return;
     const target = selectedExpense;
     closeExpenseSheet();
     navigation.navigate('AddGroupExpense', { groupId, expense: target });
@@ -633,7 +640,7 @@ export const GroupDetailScreen = () => {
   };
 
   const handleDeleteExpense = async () => {
-    if (!selectedExpense) return;
+    if (!selectedExpense || expenseActionBusyRef.current) return;
     const expenseId = selectedExpense.id;
     const confirmed = await showConfirm({
       title: 'Eliminar gasto',
@@ -644,15 +651,20 @@ export const GroupDetailScreen = () => {
     });
     if (!confirmed) return;
 
+    expenseActionBusyRef.current = true;
+    setDeletingExpense(true);
     try {
       await apiClient.delete(`/groups/${groupId}/expenses/${expenseId}`);
-      closeExpenseSheet();
+      closeExpenseSheet(true);
       fetchData(true);
     } catch (e: any) {
       await showAlert({
         title: 'Error',
         message: apiError(e, 'No se pudo eliminar el gasto'),
       });
+    } finally {
+      expenseActionBusyRef.current = false;
+      setDeletingExpense(false);
     }
   };
 
@@ -2069,17 +2081,18 @@ export const GroupDetailScreen = () => {
         visible={!!selectedExpense}
         transparent
         animationType="slide"
-        onRequestClose={closeExpenseSheet}
+        onRequestClose={() => closeExpenseSheet()}
       >
         <View style={{ flex: 1, justifyContent: 'flex-end' }}>
           {/* Sibling backdrop: nunca envuelve al sheet ni al ScrollView */}
           <Pressable
             testID="expense-detail-backdrop"
+            disabled={isExpenseActionBusy}
             style={[
               StyleSheet.absoluteFill,
               { backgroundColor: 'rgba(0,0,0,0.5)' },
             ]}
-            onPress={closeExpenseSheet}
+            onPress={() => closeExpenseSheet()}
           />
           <View
             testID="expense-detail-sheet"
@@ -2213,7 +2226,9 @@ export const GroupDetailScreen = () => {
                     </View>
                   </View>
                   <TouchableOpacity
-                    onPress={closeExpenseSheet}
+                    testID="expense-detail-close-button"
+                    onPress={() => closeExpenseSheet()}
+                    disabled={isExpenseActionBusy}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     style={{
                       width: 32,
@@ -2222,6 +2237,7 @@ export const GroupDetailScreen = () => {
                       backgroundColor: colors.bgInput,
                       alignItems: 'center',
                       justifyContent: 'center',
+                      opacity: isExpenseActionBusy ? 0.45 : 1,
                     }}
                   >
                     <X size={18} color={colors.textSecondary} />
@@ -2284,6 +2300,7 @@ export const GroupDetailScreen = () => {
                           <TouchableOpacity
                             key={opt.code}
                             testID={`confirm-currency-option-${opt.code}`}
+                            disabled={isExpenseActionBusy}
                             onPress={() =>
                               setConfirmingPayment((prev) =>
                                 prev ? { ...prev, currency: opt.code } : null,
@@ -2303,6 +2320,7 @@ export const GroupDetailScreen = () => {
                               backgroundColor: selected
                                 ? colors.brandLight
                                 : colors.bgInput,
+                              opacity: isExpenseActionBusy ? 0.6 : 1,
                             }}
                           >
                             <View>
@@ -2340,9 +2358,7 @@ export const GroupDetailScreen = () => {
                     >
                       <TouchableOpacity
                         onPress={() => setConfirmingPayment(null)}
-                        disabled={
-                          togglingSplitId === confirmingPayment.split.id
-                        }
+                        disabled={isExpenseActionBusy}
                         style={{
                           flex: 1,
                           paddingVertical: 13,
@@ -2351,6 +2367,7 @@ export const GroupDetailScreen = () => {
                           borderWidth: 1,
                           borderColor: colors.border,
                           alignItems: 'center',
+                          opacity: isExpenseActionBusy ? 0.5 : 1,
                         }}
                       >
                         <Text
@@ -2371,9 +2388,7 @@ export const GroupDetailScreen = () => {
                             confirmingPayment.currency,
                           )
                         }
-                        disabled={
-                          togglingSplitId === confirmingPayment.split.id
-                        }
+                        disabled={isExpenseActionBusy}
                         style={{
                           flex: 1.4,
                           paddingVertical: 13,
@@ -2381,6 +2396,7 @@ export const GroupDetailScreen = () => {
                           backgroundColor: colors.brand,
                           alignItems: 'center',
                           justifyContent: 'center',
+                          opacity: isExpenseActionBusy ? 0.8 : 1,
                         }}
                       >
                         {togglingSplitId === confirmingPayment.split.id ? (
@@ -2803,13 +2819,19 @@ export const GroupDetailScreen = () => {
 
                                   {canUndoPaid && (
                                     <TouchableOpacity
+                                      testID={`mark-pending-button-${split.id}`}
                                       onPress={() =>
                                         handleToggleSplit(split.id, 'ARS')
                                       }
-                                      disabled={togglingSplitId === split.id}
+                                      disabled={isExpenseActionBusy}
                                       style={{
                                         paddingVertical: 2,
                                         paddingHorizontal: 4,
+                                        opacity:
+                                          isExpenseActionBusy &&
+                                          togglingSplitId !== split.id
+                                            ? 0.45
+                                            : 1,
                                       }}
                                     >
                                       {togglingSplitId === split.id ? (
@@ -2838,6 +2860,7 @@ export const GroupDetailScreen = () => {
                                 <View style={{ gap: 4 }}>
                                   <TouchableOpacity
                                     testID={`settle-split-button-${split.id}`}
+                                    disabled={isExpenseActionBusy}
                                     onPress={() =>
                                       openSettleForSplit(selectedExpense, split)
                                     }
@@ -2850,6 +2873,7 @@ export const GroupDetailScreen = () => {
                                       backgroundColor: colors.brand,
                                       borderRadius: 10,
                                       paddingVertical: 10,
+                                      opacity: isExpenseActionBusy ? 0.5 : 1,
                                     }}
                                   >
                                     <Wallet size={14} color="#fff" />
@@ -2896,7 +2920,7 @@ export const GroupDetailScreen = () => {
                                         handleToggleSplit(split.id, 'ARS');
                                       }
                                     }}
-                                    disabled={togglingSplitId === split.id}
+                                    disabled={isExpenseActionBusy}
                                     activeOpacity={0.8}
                                     style={{
                                       flexDirection: 'row',
@@ -2908,6 +2932,11 @@ export const GroupDetailScreen = () => {
                                       borderColor: `${colors.brand}35`,
                                       borderRadius: 10,
                                       paddingVertical: 10,
+                                      opacity:
+                                        isExpenseActionBusy &&
+                                        togglingSplitId !== split.id
+                                          ? 0.45
+                                          : 1,
                                     }}
                                   >
                                     {togglingSplitId === split.id ? (
@@ -2952,6 +2981,7 @@ export const GroupDetailScreen = () => {
                         <TouchableOpacity
                           testID="edit-expense-button"
                           onPress={handleOpenEditExpense}
+                          disabled={isExpenseActionBusy}
                           activeOpacity={0.8}
                           style={{
                             flex: 1,
@@ -2964,6 +2994,7 @@ export const GroupDetailScreen = () => {
                             backgroundColor: colors.brandLight,
                             borderWidth: 1,
                             borderColor: `${colors.brand}30`,
+                            opacity: isExpenseActionBusy ? 0.5 : 1,
                           }}
                         >
                           <Pencil size={15} color={colors.brand} />
@@ -2981,6 +3012,7 @@ export const GroupDetailScreen = () => {
                         <TouchableOpacity
                           testID="delete-expense-button"
                           onPress={handleDeleteExpense}
+                          disabled={isExpenseActionBusy}
                           activeOpacity={0.8}
                           style={{
                             paddingHorizontal: 16,
@@ -2993,18 +3025,25 @@ export const GroupDetailScreen = () => {
                             backgroundColor: isDark ? '#EF444415' : '#FEF2F2',
                             borderWidth: 1,
                             borderColor: '#EF444430',
+                            opacity: isExpenseActionBusy ? 0.6 : 1,
                           }}
                         >
-                          <Trash2 size={15} color={colors.expense} />
-                          <Text
-                            style={{
-                              fontFamily: 'Inter_600SemiBold',
-                              fontSize: 14,
-                              color: colors.expense,
-                            }}
-                          >
-                            Eliminar
-                          </Text>
+                          {deletingExpense ? (
+                            <Spinner size={15} color={colors.expense} />
+                          ) : (
+                            <>
+                              <Trash2 size={15} color={colors.expense} />
+                              <Text
+                                style={{
+                                  fontFamily: 'Inter_600SemiBold',
+                                  fontSize: 14,
+                                  color: colors.expense,
+                                }}
+                              >
+                                Eliminar
+                              </Text>
+                            </>
+                          )}
                         </TouchableOpacity>
                       </View>
                     )}
