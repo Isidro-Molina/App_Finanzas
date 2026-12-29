@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import {
   Award,
   BarChart2,
@@ -265,6 +265,7 @@ const AchievementRow = React.memo(
 );
 
 export const ProfileScreen = () => {
+  const navigation = useNavigation<any>();
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
 
@@ -622,30 +623,65 @@ export const ProfileScreen = () => {
                 style={{
                   flexDirection: 'row',
                   justifyContent: 'space-between',
-                  alignItems: 'baseline',
-                  marginBottom: 20,
+                  alignItems: 'center',
+                  marginBottom: 18,
+                  gap: 10,
                 }}
               >
-                <Text
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Outfit_700Bold',
+                      fontSize: 15,
+                      color: colors.textPrimary,
+                    }}
+                  >
+                    Historial de Gastos
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_500Medium',
+                      fontSize: 12,
+                      color: colors.brand,
+                      marginTop: 2,
+                    }}
+                  >
+                    {selectedMonth
+                      ? `${selectedMonth.fullMonthName} ${selectedMonth.year}${selectedMonth.isCurrent ? ' · En curso' : ''}`
+                      : 'Últimos 6 meses'}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  testID="profile-open-analytics-button"
+                  onPress={() =>
+                    navigation.navigate('Analytics', {
+                      month: selectedMonth?.monthNum,
+                      year: selectedMonth?.year,
+                    })
+                  }
+                  activeOpacity={0.8}
                   style={{
-                    fontFamily: 'Outfit_700Bold',
-                    fontSize: 15,
-                    color: colors.textPrimary,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 10,
+                    backgroundColor: colors.brandLight,
                   }}
                 >
-                  Historial de Gastos
-                </Text>
-                <Text
-                  style={{
-                    fontFamily: 'Inter_500Medium',
-                    fontSize: 12,
-                    color: colors.brand,
-                  }}
-                >
-                  {selectedMonth
-                    ? `${selectedMonth.fullMonthName} ${selectedMonth.year}${selectedMonth.isCurrent ? ' · En curso' : ''}`
-                    : 'Últimos 6 meses'}
-                </Text>
+                  <BarChart2 size={13} color={colors.brand} />
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 11,
+                      color: colors.brand,
+                    }}
+                  >
+                    Ver análisis
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               <View
