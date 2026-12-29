@@ -868,8 +868,19 @@ export const ImportStatementsScreen: React.FC = () => {
               >
                 Elegir categoría
               </Text>
-              <TouchableOpacity onPress={() => setEditingCategoryFor(null)}>
-                <X size={20} color={colors.textMuted} />
+              <TouchableOpacity
+                onPress={() => setEditingCategoryFor(null)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgInput,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 

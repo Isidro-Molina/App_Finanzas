@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, TextInput } from 'react-native';
-import { Check, Percent, Users, RotateCcw } from 'lucide-react-native';
+import { Check, RotateCcw } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { UserAvatar } from '../UserAvatar';
 
@@ -25,10 +25,8 @@ export interface EditableDefaultSplitMember {
 
 interface DefaultSplitEditorProps {
   enabled: boolean;
-  mode: 'EQUAL' | 'PERCENTAGE';
   members: EditableDefaultSplitMember[];
   onToggleEnabled: (enabled: boolean) => void;
-  onChangeMode: (mode: 'EQUAL' | 'PERCENTAGE') => void;
   onToggleMember: (userId: string) => void;
   onChangePercentage: (userId: string, value: string) => void;
   onDistributeEqually: () => void;
@@ -36,7 +34,6 @@ interface DefaultSplitEditorProps {
 
 export function buildDefaultSplitPayload(
   enabled: boolean,
-  mode: 'EQUAL' | 'PERCENTAGE',
   members: EditableDefaultSplitMember[],
 ): {
   valid: boolean;
@@ -51,61 +48,46 @@ export function buildDefaultSplitPayload(
   if (included.length === 0) {
     return {
       valid: false,
-      error: 'Incluí al menos un participante en la división por defecto.',
+      error: 'Incluí al menos un integrante en la división por porcentajes.',
       payload: null,
     };
   }
 
-  if (mode === 'PERCENTAGE') {
-    const participants = members.map((m) => {
-      const parsed = parseFloat(m.percentageText.replace(',', '.'));
-      const pct =
-        m.included && Number.isFinite(parsed) && parsed >= 0
-          ? Number(parsed.toFixed(2))
-          : 0;
-      return {
-        userId: m.userId,
-        included: m.included,
-        percentage: pct,
-      };
-    });
-
-    const sum = participants
-      .filter((p) => p.included)
-      .reduce((acc, p) => acc + p.percentage, 0);
-
-    if (Math.abs(sum - 100) > 0.05) {
-      return {
-        valid: false,
-        error: `Los porcentajes deben sumar 100% (actualmente suman ${sum.toFixed(1)}%).`,
-        payload: null,
-      };
-    }
-
+  const participants = members.map((m) => {
+    const parsed = parseFloat(m.percentageText.replace(',', '.'));
+    const pct =
+      m.included && Number.isFinite(parsed) && parsed >= 0
+        ? Number(parsed.toFixed(2))
+        : 0;
     return {
-      valid: true,
-      payload: { mode: 'PERCENTAGE', participants },
+      userId: m.userId,
+      included: m.included,
+      percentage: pct,
+    };
+  });
+
+  const sum = participants
+    .filter((p) => p.included)
+    .reduce((acc, p) => acc + p.percentage, 0);
+
+  if (Math.abs(sum - 100) > 0.05) {
+    return {
+      valid: false,
+      error: `Los porcentajes deben sumar 100% (actualmente suman ${sum.toFixed(1)}%).`,
+      payload: null,
     };
   }
 
   return {
     valid: true,
-    payload: {
-      mode: 'EQUAL',
-      participants: members.map((m) => ({
-        userId: m.userId,
-        included: m.included,
-      })),
-    },
+    payload: { mode: 'PERCENTAGE', participants },
   };
 }
 
 export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
   enabled,
-  mode,
   members,
   onToggleEnabled,
-  onChangeMode,
   onToggleMember,
   onChangePercentage,
   onDistributeEqually,
@@ -122,18 +104,7 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
   const pctValid = Math.abs(pctSum - 100) <= 0.05;
 
   return (
-    <View
-      testID="default-split-editor"
-      style={{
-        backgroundColor: colors.bgInput,
-        borderRadius: 14,
-        padding: 14,
-        marginBottom: 18,
-        borderWidth: 1,
-        borderColor: colors.borderSubtle,
-        gap: 12,
-      }}
-    >
+    <View testID="default-split-editor" style={{ gap: 14 }}>
       {/* Header con toggle */}
       <View
         style={{
@@ -147,23 +118,23 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
           <Text
             style={{
               fontFamily: 'Inter_600SemiBold',
-              fontSize: 13,
+              fontSize: 14,
               color: colors.textPrimary,
-              marginBottom: 2,
+              marginBottom: 3,
             }}
           >
-            Reparto automático de gastos
+            División por porcentajes
           </Text>
           <Text
             style={{
               fontFamily: 'Inter_400Regular',
-              fontSize: 11,
-              lineHeight: 16,
+              fontSize: 12,
+              lineHeight: 17,
               color: colors.textMuted,
             }}
           >
-            Ideal para pareja o convivencia: precargá porcentajes fijos (ej.
-            60/40) o quiénes participan siempre al cargar un gasto nuevo.
+            Definí un porcentaje fijo para cada integrante (ej. 60% / 40%). Se
+            precarga automáticamente al cargar un gasto nuevo.
           </Text>
         </View>
         <TouchableOpacity
@@ -171,9 +142,9 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
           activeOpacity={0.8}
           onPress={() => onToggleEnabled(!enabled)}
           style={{
-            width: 44,
-            height: 24,
-            borderRadius: 12,
+            width: 46,
+            height: 26,
+            borderRadius: 13,
             backgroundColor: enabled
               ? colors.brand
               : isDark
@@ -184,9 +155,9 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
         >
           <View
             style={{
-              width: 18,
-              height: 18,
-              borderRadius: 9,
+              width: 20,
+              height: 20,
+              borderRadius: 10,
               backgroundColor: '#FFFFFF',
               position: 'absolute',
               left: enabled ? 23 : 3,
@@ -197,80 +168,7 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
 
       {enabled && (
         <>
-          {/* Selector modo */}
-          <View
-            style={{
-              flexDirection: 'row',
-              backgroundColor: colors.bgCard,
-              borderRadius: 10,
-              padding: 3,
-              borderWidth: 1,
-              borderColor: colors.border,
-            }}
-          >
-            <TouchableOpacity
-              testID="default-split-mode-equal"
-              onPress={() => onChangeMode('EQUAL')}
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                paddingVertical: 7,
-                borderRadius: 8,
-                backgroundColor:
-                  mode === 'EQUAL' ? colors.brandLight : 'transparent',
-              }}
-            >
-              <Users
-                size={13}
-                color={mode === 'EQUAL' ? colors.brand : colors.textMuted}
-              />
-              <Text
-                style={{
-                  fontFamily: 'Inter_600SemiBold',
-                  fontSize: 12,
-                  color: mode === 'EQUAL' ? colors.brand : colors.textMuted,
-                }}
-              >
-                Partes iguales
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              testID="default-split-mode-percentage"
-              onPress={() => onChangeMode('PERCENTAGE')}
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                paddingVertical: 7,
-                borderRadius: 8,
-                backgroundColor:
-                  mode === 'PERCENTAGE' ? colors.brandLight : 'transparent',
-              }}
-            >
-              <Percent
-                size={13}
-                color={mode === 'PERCENTAGE' ? colors.brand : colors.textMuted}
-              />
-              <Text
-                style={{
-                  fontFamily: 'Inter_600SemiBold',
-                  fontSize: 12,
-                  color:
-                    mode === 'PERCENTAGE' ? colors.brand : colors.textMuted,
-                }}
-              >
-                Porcentajes
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Lista de participantes */}
+          {/* Lista de integrantes con porcentaje */}
           <View style={{ gap: 8 }}>
             {members.map((m) => (
               <View
@@ -279,10 +177,10 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  backgroundColor: colors.bgCard,
-                  borderRadius: 12,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
+                  backgroundColor: colors.bgInput,
+                  borderRadius: 14,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
                   borderWidth: 1,
                   borderColor: m.included
                     ? `${colors.brand}35`
@@ -319,7 +217,7 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
                   <UserAvatar
                     name={m.name}
                     avatarUrl={m.avatarUrl}
-                    size={26}
+                    size={28}
                     backgroundColor={colors.brandLight}
                     textColor={colors.brand}
                   />
@@ -328,7 +226,7 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
                     style={{
                       flex: 1,
                       fontFamily: 'Inter_500Medium',
-                      fontSize: 13,
+                      fontSize: 14,
                       color: m.included
                         ? colors.textPrimary
                         : colors.textMuted,
@@ -338,102 +236,100 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
                   </Text>
                 </TouchableOpacity>
 
-                {mode === 'PERCENTAGE' && (
-                  <View
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: colors.bgCard,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: m.included ? colors.border : 'transparent',
+                    paddingHorizontal: 9,
+                    width: 82,
+                    height: 36,
+                    opacity: m.included ? 1 : 0.4,
+                  }}
+                >
+                  <TextInput
+                    testID={`default-split-pct-${m.userId}`}
+                    value={m.included ? m.percentageText : '0'}
+                    onChangeText={(txt) =>
+                      onChangePercentage(
+                        m.userId,
+                        txt.replace(/[^0-9.,]/g, ''),
+                      )
+                    }
+                    editable={m.included}
+                    keyboardType="decimal-pad"
                     style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      backgroundColor: colors.bgInput,
-                      borderRadius: 9,
-                      borderWidth: 1,
-                      borderColor: m.included ? colors.border : 'transparent',
-                      paddingHorizontal: 8,
-                      width: 78,
-                      height: 34,
-                      opacity: m.included ? 1 : 0.4,
+                      flex: 1,
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 14,
+                      color: colors.textPrimary,
+                      textAlign: 'right',
+                      padding: 0,
+                    }}
+                  />
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 12,
+                      color: colors.textMuted,
+                      marginLeft: 3,
                     }}
                   >
-                    <TextInput
-                      testID={`default-split-pct-${m.userId}`}
-                      value={m.included ? m.percentageText : '0'}
-                      onChangeText={(txt) =>
-                        onChangePercentage(
-                          m.userId,
-                          txt.replace(/[^0-9.,]/g, ''),
-                        )
-                      }
-                      editable={m.included}
-                      keyboardType="decimal-pad"
-                      style={{
-                        flex: 1,
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 13,
-                        color: colors.textPrimary,
-                        textAlign: 'right',
-                        padding: 0,
-                      }}
-                    />
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 12,
-                        color: colors.textMuted,
-                        marginLeft: 3,
-                      }}
-                    >
-                      %
-                    </Text>
-                  </View>
-                )}
+                    %
+                  </Text>
+                </View>
               </View>
             ))}
           </View>
 
-          {mode === 'PERCENTAGE' && (
-            <View
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingTop: 2,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 12,
+                color: pctValid ? colors.income : colors.expense,
+                fontVariant: ['tabular-nums'],
+              }}
+            >
+              Suma: {pctSum.toFixed(1)}%{' '}
+              {pctValid ? '(Listo)' : '(Debe ser 100%)'}
+            </Text>
+            <TouchableOpacity
+              testID="default-split-distribute-equal"
+              onPress={onDistributeEqually}
+              disabled={includedCount === 0}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingTop: 2,
+                gap: 5,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: 9,
+                backgroundColor: colors.brandLight,
               }}
             >
+              <RotateCcw size={12} color={colors.brand} />
               <Text
                 style={{
                   fontFamily: 'Inter_600SemiBold',
                   fontSize: 12,
-                  color: pctValid ? colors.income : colors.expense,
-                  fontVariant: ['tabular-nums'],
+                  color: colors.brand,
                 }}
               >
-                Suma: {pctSum.toFixed(1)}% {pctValid ? '(Listo)' : '(Debe ser 100%)'}
+                Repartir igual
               </Text>
-              <TouchableOpacity
-                onPress={onDistributeEqually}
-                disabled={includedCount === 0}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 4,
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
-                  borderRadius: 8,
-                  backgroundColor: colors.brandLight,
-                }}
-              >
-                <RotateCcw size={12} color={colors.brand} />
-                <Text
-                  style={{
-                    fontFamily: 'Inter_600SemiBold',
-                    fontSize: 11,
-                    color: colors.brand,
-                  }}
-                >
-                  Repartir igual
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
+            </TouchableOpacity>
+          </View>
         </>
       )}
     </View>

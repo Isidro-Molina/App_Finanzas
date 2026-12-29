@@ -440,8 +440,16 @@ export const PaymentSettingsScreen: React.FC = () => {
                     setFormOpen(false);
                   }}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: 9,
+                    backgroundColor: colors.bgInput,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                 >
-                  <X size={18} color={colors.textMuted} />
+                  <X size={16} color={colors.textSecondary} />
                 </TouchableOpacity>
               )}
             </View>

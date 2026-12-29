@@ -23,6 +23,7 @@ import { AnalyticsScreen } from '../screens/finances/AnalyticsScreen';
 import { AddTransactionScreen } from '../screens/finances/AddTransactionScreen';
 import { GroupsScreen } from '../screens/split/GroupsScreen';
 import { GroupDetailScreen } from '../screens/split/GroupDetailScreen';
+import { EditGroupScreen } from '../screens/split/EditGroupScreen';
 import { AddGroupExpenseScreen } from '../screens/split/AddGroupExpenseScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
@@ -248,6 +249,11 @@ export const RootNavigator = () => {
             <RootStack.Screen
               name="AddGroupExpense"
               component={AddGroupExpenseScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="EditGroup"
+              component={EditGroupScreen}
               options={{ animation: 'slide_from_bottom' }}
             />
             <RootStack.Screen
