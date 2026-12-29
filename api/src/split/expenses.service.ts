@@ -11,6 +11,7 @@ import { BillingService } from 'src/billing/billing.service';
 import { normalizeAndValidateExpenseItems } from 'src/common/dto/expense-item.dto';
 import type { CurrencyCode } from 'src/users/user-preferences.constants';
 import { AddExpenseDto } from './dto/add-expense.dto';
+import { UpdateExpenseDto } from './dto/update-expense.dto';
 
 @Injectable()
 export class ExpensesService {
@@ -36,6 +37,14 @@ export class ExpensesService {
             paymentAlias: true,
             paymentBank: true,
             paymentMethods: true,
+          },
+        },
+        category: {
+          select: {
+            id: true,
+            name: true,
+            icon: true,
+            type: true,
           },
         },
         splits: { include: { user: { select: { id: true, name: true } } } },
@@ -295,6 +304,422 @@ export class ExpensesService {
     return createdExpense;
   }
 
+  // ── Editar gasto ────────────────────────────────────────────────────────────
+
+  /**
+   * Edita un gasto grupal existente. Solo puede hacerlo quien cargó el gasto.
+   * Protege splits ya pagados por otros miembros:
+   * - Permite editar descripción, fecha, categoría e ítems (si coinciden con el total) aunque haya pagos confirmados.
+   * - Bloquea cambios de moneda/cotización o modificaciones/eliminaciones de splits ya pagados por otros miembros.
+   */
+  async updateExpense(
+    userId: string,
+    groupId: string,
+    expenseId: string,
+    dto: UpdateExpenseDto,
+  ) {
+    await this.assertMember(userId, groupId);
+
+    const existing = await this.prisma.groupExpense.findUnique({
+      where: { id: expenseId },
+      include: {
+        group: {
+          include: { members: { where: { status: 'ACTIVE' } } },
+        },
+        splits: {
+          include: { user: { select: { id: true, name: true } } },
+        },
+        items: { orderBy: { position: 'asc' } },
+      },
+    });
+
+    if (!existing) throw new NotFoundException('Gasto no encontrado');
+    if (existing.groupId !== groupId) {
+      throw new BadRequestException('El gasto no pertenece a este grupo');
+    }
+    if (existing.paidById !== userId) {
+      throw new ForbiddenException('Solo quien cargó el gasto puede editarlo');
+    }
+
+    const nextDescription =
+      dto.description !== undefined
+        ? dto.description.trim()
+        : existing.description;
+    if (!nextDescription) {
+      throw new BadRequestException('La descripción del gasto es obligatoria');
+    }
+
+    const existingCurrency = existing.currency || 'ARS';
+    const nextCurrency = dto.currency ?? existingCurrency;
+    const nextIsForeign = nextCurrency !== 'ARS';
+
+    if (dto.currency && dto.currency !== existingCurrency) {
+      await this.billingService.assertCanUseTransactionCurrency(
+        userId,
+        dto.currency,
+      );
+    }
+
+    const nextAmountStr = dto.amount ?? String(existing.amount);
+    const nextTotalAmount = parseFloat(nextAmountStr);
+    if (isNaN(nextTotalAmount) || nextTotalAmount <= 0) {
+      throw new BadRequestException('El monto debe ser un número positivo');
+    }
+
+    const nextOriginalAmount = nextIsForeign
+      ? dto.originalAmount !== undefined
+        ? dto.originalAmount
+        : existing.originalAmount != null
+          ? String(existing.originalAmount)
+          : null
+      : null;
+    const nextExchangeRate = nextIsForeign
+      ? dto.exchangeRate !== undefined
+        ? dto.exchangeRate
+        : existing.exchangeRate != null
+          ? String(existing.exchangeRate)
+          : null
+      : null;
+    const nextRateType = nextIsForeign
+      ? dto.rateType !== undefined
+        ? dto.rateType
+        : existing.rateType
+      : null;
+
+    if (
+      nextIsForeign &&
+      (!nextExchangeRate || parseFloat(nextExchangeRate) <= 0)
+    ) {
+      throw new BadRequestException(
+        'Ingresá una cotización válida mayor a cero para gastos en moneda extranjera',
+      );
+    }
+
+    // Validar categoría si se envió
+    let nextCategoryId = existing.categoryId;
+    if (dto.categoryId !== undefined) {
+      const cat = await this.prisma.category.findUnique({
+        where: { id: dto.categoryId },
+      });
+      if (!cat || cat.isDeleted) {
+        throw new BadRequestException('La categoría seleccionada no existe');
+      }
+      if (cat.userId !== null && cat.userId !== userId) {
+        throw new ForbiddenException(
+          'No tenés permiso para usar esta categoría',
+        );
+      }
+      if (cat.type !== 'EXPENSE') {
+        throw new BadRequestException(
+          'Los gastos grupales deben asociarse a una categoría de tipo Gasto (EXPENSE)',
+        );
+      }
+      nextCategoryId = cat.id;
+    }
+
+    const paidOtherSplits = existing.splits.filter(
+      (s) => s.userId !== userId && s.isPaid,
+    );
+    const hasConfirmedOtherPayments = paidOtherSplits.length > 0;
+
+    const currencyChanged = nextCurrency !== existingCurrency;
+    const rateChanged =
+      nextIsForeign &&
+      dto.exchangeRate !== undefined &&
+      Math.abs(
+        parseFloat(nextExchangeRate || '0') -
+          Number(existing.exchangeRate || 0),
+      ) > 0.005;
+
+    if (hasConfirmedOtherPayments && (currencyChanged || rateChanged)) {
+      throw new BadRequestException(
+        'No podés cambiar la moneda o cotización de un gasto que ya tiene pagos confirmados por otros miembros. Marcalos como pendientes primero.',
+      );
+    }
+
+    const amountChanged =
+      Math.abs(nextTotalAmount - Number(existing.amount)) > 0.005;
+    const shouldUpdateSplits = dto.splits !== undefined || amountChanged;
+
+    let splitsData: Array<{ userId: string; amountOwed: string }> | null = null;
+    if (shouldUpdateSplits) {
+      const activeMemberIds = new Set(
+        existing.group.members.map((m) => m.userId),
+      );
+      const existingSplitUserIds = new Set(
+        existing.splits.map((s) => s.userId),
+      );
+
+      if (dto.splits !== undefined) {
+        if (dto.splits.length === 0) {
+          throw new BadRequestException(
+            'Seleccioná al menos un participante para dividir el gasto',
+          );
+        }
+
+        const uniqueUsers = new Set(dto.splits.map((s) => s.userId));
+        if (uniqueUsers.size !== dto.splits.length) {
+          throw new BadRequestException(
+            'No se puede incluir al mismo miembro más de una vez en la división del gasto',
+          );
+        }
+
+        const splitsSum = dto.splits.reduce(
+          (acc, s) => acc + parseFloat(s.amount),
+          0,
+        );
+        if (Math.abs(splitsSum - nextTotalAmount) > 0.02) {
+          throw new BadRequestException(
+            `La suma de los splits (${splitsSum}) debe ser igual al monto total (${nextTotalAmount})`,
+          );
+        }
+
+        for (const split of dto.splits) {
+          if (
+            !activeMemberIds.has(split.userId) &&
+            !existingSplitUserIds.has(split.userId)
+          ) {
+            throw new BadRequestException(
+              `El usuario ${split.userId} no es miembro del grupo`,
+            );
+          }
+        }
+
+        splitsData = dto.splits.map((s) => ({
+          userId: s.userId,
+          amountOwed: parseFloat(s.amount).toFixed(2),
+        }));
+      } else {
+        // Solo cambió el monto sin especificar splits: recalcular división igualitaria
+        const participantIds =
+          existing.splits.length > 0
+            ? existing.splits.map((s) => s.userId)
+            : existing.group.members.map((m) => m.userId);
+        const perPerson = nextTotalAmount / participantIds.length;
+        const rounded = Math.floor(perPerson * 100) / 100;
+        const remainder = +(
+          nextTotalAmount -
+          rounded * participantIds.length
+        ).toFixed(2);
+        splitsData = participantIds.map((pid, idx) => ({
+          userId: pid,
+          amountOwed: (idx === 0 ? rounded + remainder : rounded).toFixed(2),
+        }));
+      }
+
+      // Cuidar splits ya pagados por otros miembros
+      for (const paidSplit of paidOtherSplits) {
+        const match = splitsData.find((s) => s.userId === paidSplit.userId);
+        if (
+          !match ||
+          Math.abs(
+            parseFloat(match.amountOwed) - Number(paidSplit.amountOwed),
+          ) > 0.01
+        ) {
+          throw new BadRequestException(
+            'No podés modificar el monto ni quitar participantes que ya tienen el pago confirmado. Marcalos como pendientes primero.',
+          );
+        }
+      }
+    }
+
+    const expectedItemsTotal =
+      nextIsForeign && nextOriginalAmount
+        ? parseFloat(nextOriginalAmount)
+        : nextTotalAmount;
+    const normalizedItems =
+      dto.items !== undefined
+        ? normalizeAndValidateExpenseItems(dto.items, expectedItemsTotal)
+        : null;
+
+    const nextDate = dto.date ? new Date(dto.date) : existing.date;
+    const parsedExchangeRate =
+      nextIsForeign && nextExchangeRate ? parseFloat(nextExchangeRate) : null;
+
+    let shouldCheckBudget = false;
+
+    const updatedExpense = await this.prisma.$transaction(async (tx) => {
+      await tx.groupExpense.update({
+        where: { id: expenseId },
+        data: {
+          description: nextDescription,
+          amount: nextTotalAmount.toFixed(2),
+          currency: nextCurrency,
+          originalAmount: nextOriginalAmount,
+          exchangeRate: nextExchangeRate,
+          rateType: nextRateType,
+          date: nextDate,
+          categoryId: nextCategoryId,
+          ...(normalizedItems !== null
+            ? {
+                items: {
+                  deleteMany: {},
+                  ...(normalizedItems.length > 0
+                    ? { create: normalizedItems }
+                    : {}),
+                },
+              }
+            : {}),
+        },
+      });
+
+      const existingByUserId = new Map(
+        existing.splits.map((s) => [s.userId, s]),
+      );
+      const paidOtherUserIds = new Set(paidOtherSplits.map((s) => s.userId));
+      const oldPayerSplit = existingByUserId.get(userId);
+      let payerSplitId: string | null = oldPayerSplit?.id ?? null;
+      let payerTransactionId: string | null =
+        oldPayerSplit?.transactionId ?? null;
+      let payerAmountOwed = oldPayerSplit
+        ? parseFloat(String(oldPayerSplit.amountOwed))
+        : 0;
+
+      if (splitsData) {
+        const nextUserIds = new Set(splitsData.map((s) => s.userId));
+
+        // Eliminar splits que salieron (nunca serán paidOtherSplits por validación previa)
+        for (const oldSplit of existing.splits) {
+          if (!nextUserIds.has(oldSplit.userId)) {
+            if (oldSplit.userId === userId) {
+              payerSplitId = null;
+              payerAmountOwed = 0;
+            }
+            await tx.expenseSplit.delete({ where: { id: oldSplit.id } });
+          }
+        }
+
+        // Actualizar o crear splits
+        for (const splitItem of splitsData) {
+          if (paidOtherUserIds.has(splitItem.userId)) {
+            continue;
+          }
+
+          const isPayerSplit = splitItem.userId === userId;
+          const amountNum = parseFloat(splitItem.amountOwed);
+          const existingSplit = existingByUserId.get(splitItem.userId);
+
+          if (existingSplit) {
+            await tx.expenseSplit.update({
+              where: { id: existingSplit.id },
+              data: {
+                amountOwed: splitItem.amountOwed,
+                isPaid: isPayerSplit || amountNum <= 0,
+                paidCurrency: isPayerSplit ? nextCurrency : null,
+              },
+            });
+            if (isPayerSplit) {
+              payerSplitId = existingSplit.id;
+              payerAmountOwed = amountNum;
+            }
+          } else {
+            const createdSplit = await tx.expenseSplit.create({
+              data: {
+                groupExpenseId: expenseId,
+                userId: splitItem.userId,
+                amountOwed: splitItem.amountOwed,
+                isPaid: isPayerSplit || amountNum <= 0,
+                paidCurrency: isPayerSplit ? nextCurrency : null,
+              },
+            });
+            if (isPayerSplit) {
+              payerSplitId = createdSplit.id;
+              payerAmountOwed = amountNum;
+              payerTransactionId = null;
+            }
+          }
+        }
+      }
+
+      // Sincronizar la transacción personal del pagador
+      if (payerSplitId && nextCategoryId && payerAmountOwed > 0) {
+        const payerOriginalAmount =
+          nextIsForeign && parsedExchangeRate && parsedExchangeRate > 0
+            ? (payerAmountOwed / parsedExchangeRate).toFixed(2)
+            : null;
+
+        if (payerTransactionId) {
+          await tx.transaction.update({
+            where: { id: payerTransactionId },
+            data: {
+              amount: payerAmountOwed.toFixed(2),
+              currency: nextCurrency,
+              originalAmount: payerOriginalAmount,
+              exchangeRate: nextExchangeRate,
+              rateType: nextRateType,
+              categoryId: nextCategoryId,
+              description: nextDescription,
+              date: nextDate,
+            },
+          });
+        } else {
+          const createdTx = await tx.transaction.create({
+            data: {
+              userId,
+              amount: payerAmountOwed.toFixed(2),
+              currency: nextCurrency,
+              originalAmount: payerOriginalAmount,
+              exchangeRate: nextExchangeRate,
+              rateType: nextRateType,
+              type: 'EXPENSE',
+              categoryId: nextCategoryId,
+              description: nextDescription,
+              date: nextDate,
+            },
+          });
+          await tx.expenseSplit.update({
+            where: { id: payerSplitId },
+            data: { transactionId: createdTx.id },
+          });
+        }
+        shouldCheckBudget = true;
+      } else if (payerTransactionId) {
+        await tx.transaction.deleteMany({
+          where: { id: payerTransactionId, userId },
+        });
+        if (payerSplitId) {
+          await tx.expenseSplit.update({
+            where: { id: payerSplitId },
+            data: { transactionId: null },
+          });
+        }
+      }
+
+      return tx.groupExpense.findUnique({
+        where: { id: expenseId },
+        include: {
+          paidBy: {
+            select: {
+              id: true,
+              name: true,
+              paymentAlias: true,
+              paymentBank: true,
+              paymentMethods: true,
+            },
+          },
+          category: {
+            select: {
+              id: true,
+              name: true,
+              icon: true,
+              type: true,
+            },
+          },
+          splits: { include: { user: { select: { id: true, name: true } } } },
+          items: { orderBy: { position: 'asc' } },
+        },
+      });
+    });
+
+    if (shouldCheckBudget && nextCategoryId) {
+      await this.budgetsService
+        .checkAndNotifyBudgetAlert(userId, nextCategoryId, nextDate)
+        .catch(() => {});
+    }
+
+    return updatedExpense;
+  }
+
   // ── Eliminar gasto ──────────────────────────────────────────────────────────
 
   async remove(userId: string, groupId: string, expenseId: string) {
@@ -321,7 +746,7 @@ export class ExpensesService {
     );
     if (hasConfirmedOtherPayments) {
       throw new BadRequestException(
-        'No podés eliminar un gasto que ya tiene pagos confirmados por otros miembros. Desmarcá los pagos primero.',
+        'No podés eliminar un gasto que ya tiene pagos confirmados por otros miembros. Marcalos como pendientes primero.',
       );
     }
 

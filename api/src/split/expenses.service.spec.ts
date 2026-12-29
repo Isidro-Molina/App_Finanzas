@@ -31,14 +31,18 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
         create: jest.fn(),
         findFirst: jest.fn().mockResolvedValue(null),
         findUnique: jest.fn(),
+        update: jest.fn(),
         delete: jest.fn(),
       },
       expenseSplit: {
         findUnique: jest.fn(),
+        create: jest.fn(),
         update: jest.fn(),
+        delete: jest.fn(),
       },
       transaction: {
         create: jest.fn(),
+        update: jest.fn(),
         deleteMany: jest.fn(),
       },
       $transaction: jest.fn((cb: (tx: any) => unknown) => cb(mockPrisma)),
@@ -347,6 +351,208 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
       expect(res.id).toBe('exp-existing');
       expect(mockPrisma.groupExpense.create).not.toHaveBeenCalled();
       expect(mockPrisma.transaction.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateExpense', () => {
+    const baseExisting = {
+      id: 'exp-1',
+      groupId: 'group-1',
+      paidById: 'user-1',
+      description: 'Asado original',
+      amount: '20000.00',
+      currency: 'ARS',
+      originalAmount: null,
+      exchangeRate: null,
+      rateType: null,
+      date: new Date('2026-12-27T18:00:00.000Z'),
+      categoryId: 'cat-comida',
+      group: {
+        id: 'group-1',
+        name: 'Amigos',
+        members: [
+          { userId: 'user-1', status: 'ACTIVE' },
+          { userId: 'user-2', status: 'ACTIVE' },
+        ],
+      },
+      splits: [
+        {
+          id: 'split-1',
+          userId: 'user-1',
+          amountOwed: '10000.00',
+          isPaid: true,
+          paidCurrency: 'ARS',
+          transactionId: 'tx-payer-1',
+          user: { id: 'user-1', name: 'Isidro' },
+        },
+        {
+          id: 'split-2',
+          userId: 'user-2',
+          amountOwed: '10000.00',
+          isPaid: false,
+          paidCurrency: null,
+          transactionId: null,
+          user: { id: 'user-2', name: 'Mateo' },
+        },
+      ],
+      items: [],
+    };
+
+    it('debe rechazar la edición si el usuario no es quien cargó el gasto', async () => {
+      mockPrisma.groupMember.findUnique.mockResolvedValue({
+        userId: 'user-2',
+        status: 'ACTIVE',
+      });
+      mockPrisma.groupExpense.findUnique.mockResolvedValue(baseExisting);
+
+      await expect(
+        service.updateExpense('user-2', 'group-1', 'exp-1', {
+          description: 'Cambio no autorizado',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('debe actualizar descripción, monto, splits e ítems y sincronizar la transacción personal del pagador', async () => {
+      mockPrisma.groupExpense.findUnique
+        .mockResolvedValueOnce(baseExisting)
+        .mockResolvedValueOnce({
+          ...baseExisting,
+          description: 'Asado completo',
+          amount: '30000.00',
+        });
+      mockPrisma.category.findUnique.mockResolvedValue({
+        id: 'cat-salidas',
+        name: 'Salidas',
+        userId: null,
+        type: 'EXPENSE',
+        isDeleted: false,
+      });
+
+      const result = await service.updateExpense('user-1', 'group-1', 'exp-1', {
+        description: 'Asado completo',
+        amount: '30000.00',
+        categoryId: 'cat-salidas',
+        splits: [
+          { userId: 'user-1', amount: '15000.00' },
+          { userId: 'user-2', amount: '15000.00' },
+        ],
+        items: [
+          { name: 'Carne', quantity: 1, unitPrice: '20000.00' },
+          { name: 'Bebidas', quantity: 1, unitPrice: '10000.00' },
+        ],
+      });
+
+      expect(result?.description).toBe('Asado completo');
+      expect(mockPrisma.groupExpense.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'exp-1' },
+          data: expect.objectContaining({
+            description: 'Asado completo',
+            amount: '30000.00',
+            categoryId: 'cat-salidas',
+          }),
+        }),
+      );
+      expect(mockPrisma.expenseSplit.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'split-1' },
+          data: expect.objectContaining({
+            amountOwed: '15000.00',
+            isPaid: true,
+          }),
+        }),
+      );
+      expect(mockPrisma.expenseSplit.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'split-2' },
+          data: expect.objectContaining({
+            amountOwed: '15000.00',
+            isPaid: false,
+          }),
+        }),
+      );
+      expect(mockPrisma.transaction.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'tx-payer-1' },
+          data: expect.objectContaining({
+            amount: '15000.00',
+            categoryId: 'cat-salidas',
+            description: 'Asado completo',
+          }),
+        }),
+      );
+    });
+
+    it('debe permitir editar descripción/categoría aun cuando otro miembro ya pagó su parte', async () => {
+      const withPaidOther = {
+        ...baseExisting,
+        splits: [
+          baseExisting.splits[0],
+          { ...baseExisting.splits[1], isPaid: true, paidCurrency: 'ARS' },
+        ],
+      };
+      mockPrisma.groupExpense.findUnique
+        .mockResolvedValueOnce(withPaidOther)
+        .mockResolvedValueOnce({
+          ...withPaidOther,
+          description: 'Asado corregido',
+        });
+
+      const res = await service.updateExpense('user-1', 'group-1', 'exp-1', {
+        description: 'Asado corregido',
+      });
+
+      expect(res?.description).toBe('Asado corregido');
+      expect(mockPrisma.expenseSplit.delete).not.toHaveBeenCalled();
+      expect(mockPrisma.transaction.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'tx-payer-1' },
+          data: expect.objectContaining({
+            description: 'Asado corregido',
+          }),
+        }),
+      );
+    });
+
+    it('debe bloquear cambios en el monto de un split ya pagado por otro miembro', async () => {
+      const withPaidOther = {
+        ...baseExisting,
+        splits: [
+          baseExisting.splits[0],
+          { ...baseExisting.splits[1], isPaid: true, paidCurrency: 'ARS' },
+        ],
+      };
+      mockPrisma.groupExpense.findUnique.mockResolvedValue(withPaidOther);
+
+      await expect(
+        service.updateExpense('user-1', 'group-1', 'exp-1', {
+          amount: '30000.00',
+          splits: [
+            { userId: 'user-1', amount: '15000.00' },
+            { userId: 'user-2', amount: '15000.00' },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('debe bloquear cambio de moneda si otro miembro ya confirmó su pago', async () => {
+      const withPaidOther = {
+        ...baseExisting,
+        splits: [
+          baseExisting.splits[0],
+          { ...baseExisting.splits[1], isPaid: true, paidCurrency: 'ARS' },
+        ],
+      };
+      mockPrisma.groupExpense.findUnique.mockResolvedValue(withPaidOther);
+
+      await expect(
+        service.updateExpense('user-1', 'group-1', 'exp-1', {
+          currency: 'USD',
+          originalAmount: '20.00',
+          exchangeRate: '1000.00',
+          rateType: 'TARJETA',
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 

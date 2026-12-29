@@ -19,7 +19,7 @@ import {
   SUPPORTED_RATE_TYPES,
 } from 'src/users/user-preferences.constants';
 
-class SplitItemDto {
+export class SplitItemDto {
   @IsUUID()
   userId: string;
 
