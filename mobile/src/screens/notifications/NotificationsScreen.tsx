@@ -721,37 +721,14 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
   );
 
   const skeletonBg = isDark ? '#334155' : '#E2E8F0';
-  const subtitleText =
-    unreadCount > 0
-      ? `${unreadCount} sin leer`
-      : items.length > 0
-        ? 'Todo al día'
-        : null;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       {/* Header limpio alineado con Mis Finanzas */}
       <View style={styles.header}>
-        <View style={styles.headerTitleCol}>
-          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-            Notificaciones
-          </Text>
-          {!loading && subtitleText ? (
-            <Text
-              testID="notifications-subtitle"
-              style={[
-                styles.headerSubtitle,
-                {
-                  color: unreadCount > 0 ? colors.brand : colors.textMuted,
-                  fontFamily:
-                    unreadCount > 0 ? 'Inter_600SemiBold' : 'Inter_400Regular',
-                },
-              ]}
-            >
-              {subtitleText}
-            </Text>
-          ) : null}
-        </View>
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+          Notificaciones
+        </Text>
 
         {!loading && items.length > 0 && (
           <TouchableOpacity
@@ -777,7 +754,7 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
         )}
       </View>
 
-      {/* Barra sutil de filtros y acción rápida */}
+      {/* Barra sutil de filtros */}
       {!loading && items.length > 0 && (
         <View style={styles.filterBar}>
           <View style={styles.filterPills}>
@@ -843,21 +820,6 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
               </Text>
             </TouchableOpacity>
           </View>
-
-          {unreadCount > 0 && (
-            <TouchableOpacity
-              testID="notifications-quick-mark-read"
-              onPress={() => void handleMarkAllRead()}
-              activeOpacity={0.75}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={styles.quickReadBtn}
-            >
-              <CheckCheck size={14} color={colors.brand} />
-              <Text style={[styles.quickReadText, { color: colors.brand }]}>
-                Marcar leídas
-              </Text>
-            </TouchableOpacity>
-          )}
         </View>
       )}
 
@@ -990,13 +952,6 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
               }}
               tintColor={colors.brand}
             />
-          }
-          ListFooterComponent={
-            visibleItems.length > 0 ? (
-              <Text style={[styles.swipeHint, { color: colors.textMuted }]}>
-                Deslizá una notificación hacia la izquierda para eliminarla
-              </Text>
-            ) : null
           }
           ListEmptyComponent={
             filterMode === 'UNREAD' && items.length > 0 ? (
@@ -1297,17 +1252,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  headerTitleCol: {
-    flex: 1,
-  },
   headerTitle: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 24,
     letterSpacing: -0.3,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    marginTop: 2,
   },
   headerActionBtn: {
     width: 36,
@@ -1322,8 +1270,6 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
   },
   filterPills: {
     flexDirection: 'row',
@@ -1337,17 +1283,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   filterPillText: {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 12,
-  },
-  quickReadBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-  },
-  quickReadText: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 12,
   },
@@ -1475,12 +1410,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_500Medium',
     fontSize: 12,
     marginTop: 8,
-  },
-  swipeHint: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 11,
-    textAlign: 'center',
-    marginTop: 12,
   },
   skeletonContainer: {
     paddingHorizontal: 20,

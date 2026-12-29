@@ -172,12 +172,17 @@ describe('NotificationsScreen (rediseño Bloque 4C)', () => {
     expect(screen.queryByTestId('notification-unread-bar-n-budget')).toBeNull();
     expect(screen.queryByTestId('notification-unread-dot-n-budget')).toBeNull();
 
-    // Header limpio sin botón "Vaciar" ruidoso; usa menú de acciones
+    // Header limpio sin botón "Vaciar", subtítulo redundante ni disclaimer de swipe
     expect(screen.queryByText('Vaciar')).toBeNull();
+    expect(screen.queryByText('Marcar leídas')).toBeNull();
+    expect(screen.queryByText('2 sin leer')).toBeNull();
+    expect(
+      screen.queryByText(
+        'Deslizá una notificación hacia la izquierda para eliminarla',
+      ),
+    ).toBeNull();
     expect(screen.getByTestId('notifications-actions-button')).toBeTruthy();
-    expect(screen.getByTestId('notifications-subtitle').props.children).toBe(
-      '2 sin leer',
-    );
+    expect(screen.getByText('Sin leer (2)')).toBeTruthy();
     expect(onUnreadChange).toHaveBeenCalledWith(2);
 
     // Filtro Sin leer oculta notificaciones leídas
@@ -272,10 +277,11 @@ describe('NotificationsScreen (rediseño Bloque 4C)', () => {
     await render(<NotificationsScreen onUnreadChange={onUnreadChange} />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('notifications-quick-mark-read')).toBeTruthy();
+      expect(screen.getByTestId('notifications-actions-button')).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByTestId('notifications-quick-mark-read'));
+    await fireEvent.press(screen.getByTestId('notifications-actions-button'));
+    await fireEvent.press(screen.getByTestId('action-mark-all-read'));
 
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith(
