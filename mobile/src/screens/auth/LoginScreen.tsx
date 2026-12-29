@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -84,7 +84,7 @@ interface GoogleSignInButtonProps {
   onError: (message: string) => void;
 }
 
-const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
+const GoogleSignInButton = React.memo<GoogleSignInButtonProps>(({
   iosClientId,
   androidClientId,
   webClientId,
@@ -97,17 +97,22 @@ const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   onIdToken,
   onError,
 }) => {
-  const [request, response, promptAsync] = Google.useAuthRequest({
-    iosClientId,
-    androidClientId,
-    webClientId,
-    clientId: Platform.select({
-      ios: iosClientId,
-      android: androidClientId,
-      default: webClientId,
+  const authConfig = useMemo(
+    () => ({
+      iosClientId,
+      androidClientId,
+      webClientId,
+      clientId: Platform.select({
+        ios: iosClientId,
+        android: androidClientId,
+        default: webClientId,
+      }),
+      redirectUri,
     }),
-    redirectUri,
-  });
+    [iosClientId, androidClientId, webClientId, redirectUri],
+  );
+
+  const [request, response, promptAsync] = Google.useAuthRequest(authConfig);
 
   useEffect(() => {
     if (!response) return;
@@ -184,7 +189,7 @@ const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       )}
     </TouchableOpacity>
   );
-};
+});
 
 export const LoginScreen = () => {
   const { login, register, loginWithToken } = useAuth();
@@ -246,24 +251,34 @@ export const LoginScreen = () => {
   const anySocialBusy = googleLoading || appleLoading;
   const anyBusy = loading || anySocialBusy;
 
-  const handleGoogleToken = async (idToken: string) => {
-    setGoogleLoading(true);
-    setErrorMsg('');
-    try {
-      const res = await apiClient.post('/auth/google', { idToken });
-      const { accessToken, user: userData } = res.data;
-      captureEvent(isRegisterMode ? 'signup_completed' : 'login_completed', {
-        method: 'google',
-      });
-      await loginWithToken(accessToken, userData);
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.message || 'Error al autenticar con Google.';
-      setErrorMsg(Array.isArray(msg) ? msg[0] : msg);
-    } finally {
-      setGoogleLoading(false);
-    }
-  };
+  const handleGoogleToken = useCallback(
+    async (idToken: string) => {
+      setGoogleLoading(true);
+      setErrorMsg('');
+      try {
+        const res = await apiClient.post('/auth/google', { idToken });
+        const { accessToken, user: userData } = res.data;
+        captureEvent(isRegisterMode ? 'signup_completed' : 'login_completed', {
+          method: 'google',
+        });
+        await loginWithToken(accessToken, userData);
+      } catch (err: any) {
+        const msg =
+          err.response?.data?.message || 'Error al autenticar con Google.';
+        setErrorMsg(Array.isArray(msg) ? msg[0] : msg);
+      } finally {
+        setGoogleLoading(false);
+      }
+    },
+    [isRegisterMode, loginWithToken],
+  );
+
+  const handleGoogleIdToken = useCallback(
+    (idToken: string) => {
+      void handleGoogleToken(idToken);
+    },
+    [handleGoogleToken],
+  );
 
   const handleApplePress = async () => {
     if (anyBusy) return;
@@ -371,11 +386,12 @@ export const LoginScreen = () => {
     }
   };
 
-  const getInputContainerStyle = (field: FocusedField) => {
+  const getInputStyle = (field: FocusedField) => {
     const isFocused = focusedField === field;
     return {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
+      width: '100%' as const,
+      paddingHorizontal: 16,
+      paddingVertical: 15,
       borderRadius: 14,
       borderWidth: 1.5,
       borderColor: isFocused ? colors.brand : colors.border,
@@ -384,8 +400,9 @@ export const LoginScreen = () => {
           ? '#0B162C'
           : '#FFFFFF'
         : colors.bgInput,
-      paddingHorizontal: 16,
-      minHeight: 52,
+      fontSize: 15,
+      fontFamily: 'Inter_400Regular',
+      color: colors.textPrimary,
     };
   };
 
@@ -663,9 +680,7 @@ export const LoginScreen = () => {
                     brandColor={colors.brand}
                     disabled={anyBusy}
                     loading={googleLoading}
-                    onIdToken={(idToken) => {
-                      void handleGoogleToken(idToken);
-                    }}
+                    onIdToken={handleGoogleIdToken}
                     onError={setErrorMsg}
                   />
                 )}
@@ -711,58 +726,39 @@ export const LoginScreen = () => {
               {isRegisterMode && (
                 <View>
                   <Text style={labelStyle}>Nombre completo</Text>
-                  <View style={getInputContainerStyle('name')}>
-                    <TextInput
-                      testID="auth-name-input"
-                      value={name}
-                      onChangeText={setName}
-                      onFocus={() => setFocusedField('name')}
-                      onBlur={() => setFocusedField(null)}
-                      autoCapitalize="words"
-                      autoComplete="name"
-                      textContentType="name"
-                      editable={!anyBusy}
-                      style={{
-                        flex: 1,
-                        fontSize: 15,
-                        fontFamily: 'Inter_400Regular',
-                        color: colors.textPrimary,
-                        paddingVertical: 12,
-                      }}
-                    />
-                  </View>
+                  <TextInput
+                    testID="auth-name-input"
+                    value={name}
+                    onChangeText={setName}
+                    onFocus={() => setFocusedField('name')}
+                    onBlur={() => setFocusedField(null)}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    editable={!anyBusy}
+                    style={getInputStyle('name')}
+                  />
                 </View>
               )}
 
               <View>
                 <Text style={labelStyle}>Email</Text>
-                <View style={getInputContainerStyle('email')}>
-                  <TextInput
-                    testID="auth-email-input"
-                    value={email}
-                    onChangeText={setEmail}
-                    onFocus={() => setFocusedField('email')}
-                    onBlur={() => setFocusedField(null)}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete="email"
-                    textContentType="emailAddress"
-                    editable={!anyBusy}
-                    style={{
-                      flex: 1,
-                      fontSize: 15,
-                      fontFamily: 'Inter_400Regular',
-                      color: colors.textPrimary,
-                      paddingVertical: 12,
-                    }}
-                  />
-                </View>
+                <TextInput
+                  testID="auth-email-input"
+                  value={email}
+                  onChangeText={setEmail}
+                  onFocus={() => setFocusedField('email')}
+                  onBlur={() => setFocusedField(null)}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!anyBusy}
+                  style={getInputStyle('email')}
+                />
               </View>
 
               <View>
                 <Text style={labelStyle}>Contraseña</Text>
-                <View style={getInputContainerStyle('password')}>
+                <View style={{ position: 'relative', justifyContent: 'center' }}>
                   <TextInput
                     testID="auth-password-input"
                     value={password}
@@ -771,20 +767,11 @@ export const LoginScreen = () => {
                     onBlur={() => setFocusedField(null)}
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
-                    autoComplete={
-                      isRegisterMode ? 'new-password' : 'current-password'
-                    }
-                    textContentType={
-                      isRegisterMode ? 'newPassword' : 'password'
-                    }
+                    autoCorrect={false}
                     editable={!anyBusy}
                     style={{
-                      flex: 1,
-                      fontSize: 15,
-                      fontFamily: 'Inter_400Regular',
-                      color: colors.textPrimary,
-                      paddingVertical: 12,
-                      paddingRight: 8,
+                      ...getInputStyle('password'),
+                      paddingRight: 48,
                     }}
                   />
                   <TouchableOpacity
@@ -796,6 +783,13 @@ export const LoginScreen = () => {
                         ? 'Ocultar contraseña'
                         : 'Mostrar contraseña'
                     }
+                    style={{
+                      position: 'absolute',
+                      right: 14,
+                      top: 0,
+                      bottom: 0,
+                      justifyContent: 'center',
+                    }}
                   >
                     {showPassword ? (
                       <EyeOff size={19} color={colors.textMuted} />

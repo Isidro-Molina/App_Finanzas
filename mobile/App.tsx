@@ -58,18 +58,19 @@ function AppTree() {
   );
 }
 
-function AppInner() {
-  const posthogConfig = getPostHogConfig();
+const POSTHOG_CONFIG = getPostHogConfig();
+const POSTHOG_AUTOCAPTURE = {
+  captureScreens: false,
+  captureTouches: false,
+};
 
-  if (posthogConfig.enabled) {
+function AppInner() {
+  if (POSTHOG_CONFIG.enabled) {
     return (
       <PostHogProvider
-        projectToken={posthogConfig.apiKey}
-        options={posthogConfig.options}
-        autocapture={{
-          captureScreens: false,
-          captureTouches: false,
-        }}
+        projectToken={POSTHOG_CONFIG.apiKey}
+        options={POSTHOG_CONFIG.options}
+        autocapture={POSTHOG_AUTOCAPTURE}
       >
         <PostHogClientBridge />
         <AppTree />

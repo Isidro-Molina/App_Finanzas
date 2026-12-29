@@ -59,12 +59,20 @@ const VoiceRecorderContent: React.FC<{
   const [manualText, setManualText] = useState('');
   const [showTextMode, setShowTextMode] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isRecordingRef = useRef(false);
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      if (audioRecorder.isRecording) {
-        audioRecorder.stop().catch(() => {});
+      // Nunca leer propiedades del objeto nativo audioRecorder al desmontar:
+      // useAudioRecorder puede haber liberado ya el shared object nativo en Swift.
+      if (isRecordingRef.current) {
+        isRecordingRef.current = false;
+        try {
+          void audioRecorder.stop().catch(() => {});
+        } catch {
+          // Shared object ya liberado por expo-audio
+        }
       }
     };
   }, [audioRecorder]);
@@ -96,6 +104,7 @@ const VoiceRecorderContent: React.FC<{
 
       await audioRecorder.prepareToRecordAsync();
       audioRecorder.record();
+      isRecordingRef.current = true;
       setIsRecording(true);
       setSeconds(0);
 
@@ -114,6 +123,7 @@ const VoiceRecorderContent: React.FC<{
   const handleStopAndParse = async () => {
     if (!isRecording || processing) return;
     stopTimer();
+    isRecordingRef.current = false;
     setIsRecording(false);
     setProcessing(true);
     setErrorMsg(null);

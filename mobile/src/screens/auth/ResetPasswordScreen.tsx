@@ -79,11 +79,12 @@ export const ResetPasswordScreen = () => {
     }
   };
 
-  const getFieldBox = (field: FocusedField) => {
+  const getInputStyle = (field: FocusedField) => {
     const isFocused = focusedField === field;
     return {
-      flexDirection: 'row' as const,
-      alignItems: 'center' as const,
+      width: '100%' as const,
+      paddingHorizontal: 16,
+      paddingVertical: 15,
       borderRadius: 14,
       borderWidth: 1.5,
       borderColor: isFocused ? colors.brand : colors.border,
@@ -92,8 +93,9 @@ export const ResetPasswordScreen = () => {
           ? '#0B162C'
           : '#FFFFFF'
         : colors.bgInput,
-      paddingHorizontal: 16,
-      minHeight: 52,
+      fontSize: 15,
+      fontFamily: 'Inter_400Regular',
+      color: colors.textPrimary,
     };
   };
 
@@ -221,54 +223,43 @@ export const ResetPasswordScreen = () => {
 
           <View>
             <Text style={labelStyle}>Email</Text>
-            <View style={getFieldBox('email')}>
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                onFocus={() => setFocusedField('email')}
-                onBlur={() => setFocusedField(null)}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!loading}
-                style={{
-                  flex: 1,
-                  fontSize: 15,
-                  fontFamily: 'Inter_400Regular',
-                  color: colors.textPrimary,
-                  paddingVertical: 12,
-                }}
-              />
-            </View>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              onFocus={() => setFocusedField('email')}
+              onBlur={() => setFocusedField(null)}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!loading}
+              style={getInputStyle('email')}
+            />
           </View>
 
           <View>
             <Text style={labelStyle}>Código de 6 dígitos</Text>
-            <View style={getFieldBox('code')}>
-              <TextInput
-                value={code}
-                onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
-                onFocus={() => setFocusedField('code')}
-                onBlur={() => setFocusedField(null)}
-                keyboardType="number-pad"
-                maxLength={6}
-                editable={!loading}
-                style={{
-                  flex: 1,
-                  textAlign: 'center',
-                  fontSize: 22,
-                  letterSpacing: 8,
-                  fontFamily: 'Outfit_700Bold',
-                  color: colors.textPrimary,
-                  paddingVertical: 10,
-                }}
-              />
-            </View>
+            <TextInput
+              value={code}
+              onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
+              onFocus={() => setFocusedField('code')}
+              onBlur={() => setFocusedField(null)}
+              keyboardType="number-pad"
+              maxLength={6}
+              editable={!loading}
+              style={{
+                ...getInputStyle('code'),
+                textAlign: 'center',
+                fontSize: 22,
+                letterSpacing: 8,
+                fontFamily: 'Outfit_700Bold',
+                paddingVertical: 12,
+              }}
+            />
           </View>
 
           <View>
             <Text style={labelStyle}>Nueva contraseña</Text>
-            <View style={getFieldBox('password')}>
+            <View style={{ position: 'relative', justifyContent: 'center' }}>
               <TextInput
                 value={newPassword}
                 onChangeText={setNewPassword}
@@ -276,19 +267,23 @@ export const ResetPasswordScreen = () => {
                 onBlur={() => setFocusedField(null)}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
+                autoCorrect={false}
                 editable={!loading}
                 style={{
-                  flex: 1,
-                  fontSize: 15,
-                  fontFamily: 'Inter_400Regular',
-                  color: colors.textPrimary,
-                  paddingVertical: 12,
-                  paddingRight: 8,
+                  ...getInputStyle('password'),
+                  paddingRight: 48,
                 }}
               />
               <TouchableOpacity
                 onPress={() => setShowPassword((prev) => !prev)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  position: 'absolute',
+                  right: 14,
+                  top: 0,
+                  bottom: 0,
+                  justifyContent: 'center',
+                }}
               >
                 {showPassword ? (
                   <EyeOff size={19} color={colors.textMuted} />
@@ -324,24 +319,17 @@ export const ResetPasswordScreen = () => {
 
           <View>
             <Text style={labelStyle}>Confirmar contraseña</Text>
-            <View style={getFieldBox('confirm')}>
-              <TextInput
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                onFocus={() => setFocusedField('confirm')}
-                onBlur={() => setFocusedField(null)}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                editable={!loading}
-                style={{
-                  flex: 1,
-                  fontSize: 15,
-                  fontFamily: 'Inter_400Regular',
-                  color: colors.textPrimary,
-                  paddingVertical: 12,
-                }}
-              />
-            </View>
+            <TextInput
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              onFocus={() => setFocusedField('confirm')}
+              onBlur={() => setFocusedField(null)}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!loading}
+              style={getInputStyle('confirm')}
+            />
           </View>
 
           <TouchableOpacity

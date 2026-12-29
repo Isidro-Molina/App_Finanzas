@@ -180,8 +180,6 @@ export const ForgotPasswordScreen = () => {
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
-              autoComplete="email"
-              textContentType="emailAddress"
               editable={!loading}
               style={{
                 width: '100%',
