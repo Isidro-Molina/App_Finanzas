@@ -1929,18 +1929,21 @@ export const GroupDetailScreen = () => {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Modal Editar Grupo (Solo Admin) */}
+      {/* Bottom Sheet Editar Grupo (Solo Admin) */}
       <Modal
         visible={isEditGroupOpen}
         transparent
-        animationType="fade"
-        onRequestClose={() => setIsEditGroupOpen(false)}
+        animationType="slide"
+        onRequestClose={() => {
+          if (!savingGroup) setIsEditGroupOpen(false);
+        }}
       >
         <KeyboardAvoidingView
-          style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24 }}
+          style={{ flex: 1, justifyContent: 'flex-end' }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <Pressable
+            disabled={savingGroup}
             style={[
               StyleSheet.absoluteFill,
               { backgroundColor: 'rgba(0,0,0,0.5)' },
@@ -1948,32 +1951,51 @@ export const GroupDetailScreen = () => {
             onPress={() => setIsEditGroupOpen(false)}
           />
           <View
+            testID="edit-group-sheet"
             style={{
               backgroundColor: colors.bgCard,
-              borderRadius: 24,
-              padding: 24,
-              maxHeight: '85%',
-              borderWidth: 1,
+              borderTopLeftRadius: 26,
+              borderTopRightRadius: 26,
+              maxHeight: '90%',
+              paddingTop: 10,
+              paddingBottom: Platform.OS === 'ios' ? 30 : 18,
+              borderTopWidth: 1,
               borderColor: colors.borderSubtle,
               shadowColor: '#000',
-              shadowOffset: { width: 0, height: 10 },
+              shadowOffset: { width: 0, height: -4 },
               shadowOpacity: 0.15,
-              shadowRadius: 20,
-              elevation: 10,
+              shadowRadius: 18,
+              elevation: 12,
             }}
           >
+            {/* Grabber */}
+            <View
+              style={{
+                width: 38,
+                height: 4,
+                borderRadius: 99,
+                backgroundColor: colors.border,
+                alignSelf: 'center',
+                marginBottom: 12,
+              }}
+            />
+
+            {/* Sticky Header */}
             <View
               style={{
                 flexDirection: 'row',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                marginBottom: 16,
+                paddingHorizontal: 20,
+                paddingBottom: 14,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.borderSubtle,
               }}
             >
               <Text
                 style={{
                   fontFamily: 'Outfit_700Bold',
-                  fontSize: 18,
+                  fontSize: 19,
                   color: colors.textPrimary,
                 }}
               >
@@ -1981,15 +2003,30 @@ export const GroupDetailScreen = () => {
               </Text>
               <TouchableOpacity
                 onPress={() => setIsEditGroupOpen(false)}
+                disabled={savingGroup}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgInput,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: savingGroup ? 0.5 : 1,
+                }}
               >
-                <X size={20} color={colors.textMuted} />
+                <X size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{
+                paddingHorizontal: 20,
+                paddingTop: 18,
+                paddingBottom: 12,
+              }}
             >
               {/* Selector de foto */}
               <View style={{ alignItems: 'center', marginBottom: 18 }}>
@@ -2225,13 +2262,24 @@ export const GroupDetailScreen = () => {
                   );
                 }}
               />
+            </ScrollView>
 
+            {/* Sticky Footer Save */}
+            <View
+              style={{
+                paddingHorizontal: 20,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderTopColor: colors.borderSubtle,
+              }}
+            >
               <TouchableOpacity
                 onPress={handleSaveGroup}
                 disabled={savingGroup}
+                activeOpacity={0.85}
                 style={{
                   width: '100%',
-                  paddingVertical: 14,
+                  paddingVertical: 15,
                   backgroundColor: colors.brand,
                   borderRadius: 14,
                   alignItems: 'center',
@@ -2251,7 +2299,7 @@ export const GroupDetailScreen = () => {
                   </Text>
                 )}
               </TouchableOpacity>
-            </ScrollView>
+            </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>

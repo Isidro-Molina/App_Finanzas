@@ -191,6 +191,311 @@ const GoogleSignInButton = React.memo<GoogleSignInButtonProps>(({
   );
 });
 
+const APPLE_BUTTON_STYLE = { width: '100%' as const, height: 50 };
+
+interface AppleSignInButtonProps {
+  isRegisterMode: boolean;
+  isDark: boolean;
+  disabled: boolean;
+  loading: boolean;
+  onPress: () => void;
+}
+
+const AppleSignInButton = React.memo<AppleSignInButtonProps>(
+  ({ isRegisterMode, isDark, disabled, loading, onPress }) => (
+    <View
+      testID="apple-signin-container"
+      style={{
+        width: '100%',
+        height: 50,
+        borderRadius: 14,
+        overflow: 'hidden',
+        opacity: disabled && !loading ? 0.6 : 1,
+      }}
+    >
+      {loading ? (
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: isDark ? '#FFFFFF' : '#000000',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 14,
+          }}
+        >
+          <Spinner size={18} color={isDark ? '#000000' : '#FFFFFF'} />
+        </View>
+      ) : (
+        <AppleAuthentication.AppleAuthenticationButton
+          buttonType={
+            isRegisterMode
+              ? AppleAuthentication.AppleAuthenticationButtonType.SIGN_UP
+              : AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN
+          }
+          buttonStyle={
+            isDark
+              ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+              : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+          }
+          cornerRadius={14}
+          style={APPLE_BUTTON_STYLE}
+          onPress={onPress}
+        />
+      )}
+    </View>
+  ),
+);
+
+interface EmailAuthFormProps {
+  isRegisterMode: boolean;
+  anySocialBusy: boolean;
+  isDark: boolean;
+  colors: ReturnType<typeof useTheme>['colors'];
+  onLogin: (email: string, password: string) => Promise<void>;
+  onRegister: (name: string, email: string, password: string) => Promise<void>;
+  onError: (msg: string) => void;
+  onForgotPassword: () => void;
+}
+
+const EmailAuthForm: React.FC<EmailAuthFormProps> = ({
+  isRegisterMode,
+  anySocialBusy,
+  isDark,
+  colors,
+  onLogin,
+  onRegister,
+  onError,
+  onForgotPassword,
+}) => {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<FocusedField>(null);
+  const [loading, setLoading] = useState(false);
+
+  const anyBusy = loading || anySocialBusy;
+  const passwordValidLength = password.length >= 8;
+
+  const handleSubmit = async () => {
+    if (anyBusy) return;
+    onError('');
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedName = name.trim();
+
+    if (!trimmedEmail || !password || (isRegisterMode && !trimmedName)) {
+      onError('Completá todos los campos obligatorios.');
+      return;
+    }
+    if (isRegisterMode && password.length < 8) {
+      onError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (isRegisterMode) {
+        await onRegister(trimmedName, trimmedEmail, password);
+        captureEvent('signup_completed', { method: 'email' });
+      } else {
+        await onLogin(trimmedEmail, password);
+        captureEvent('login_completed', { method: 'email' });
+      }
+    } catch (err: any) {
+      const msg =
+        err.response?.data?.message ||
+        'No se pudo procesar la solicitud. Verificá tus datos o conexión.';
+      onError(Array.isArray(msg) ? msg[0] : msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const labelStyle = {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginBottom: 6,
+  };
+
+  const getInputBoxStyle = (field: FocusedField) => ({
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: focusedField === field ? colors.brand : colors.border,
+    backgroundColor: colors.bgInput,
+    position: 'relative' as const,
+    justifyContent: 'center' as const,
+  });
+
+  const textInputStyle = {
+    width: '100%' as const,
+    paddingHorizontal: 16,
+    height: 50,
+    fontSize: 15,
+    fontFamily: 'Inter_400Regular',
+    color: colors.textPrimary,
+  };
+
+  return (
+    <View style={{ gap: 14 }}>
+      {isRegisterMode && (
+        <View>
+          <Text style={labelStyle}>Nombre completo</Text>
+          <View style={getInputBoxStyle('name')}>
+            <TextInput
+              testID="auth-name-input"
+              value={name}
+              onChangeText={setName}
+              onFocus={() => setFocusedField('name')}
+              onBlur={() => setFocusedField(null)}
+              autoCapitalize="words"
+              autoCorrect={false}
+              editable={!anyBusy}
+              style={textInputStyle}
+            />
+          </View>
+        </View>
+      )}
+
+      <View>
+        <Text style={labelStyle}>Email</Text>
+        <View style={getInputBoxStyle('email')}>
+          <TextInput
+            testID="auth-email-input"
+            value={email}
+            onChangeText={setEmail}
+            onFocus={() => setFocusedField('email')}
+            onBlur={() => setFocusedField(null)}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!anyBusy}
+            style={textInputStyle}
+          />
+        </View>
+      </View>
+
+      <View>
+        <Text style={labelStyle}>Contraseña</Text>
+        <View style={getInputBoxStyle('password')}>
+          <TextInput
+            testID="auth-password-input"
+            value={password}
+            onChangeText={setPassword}
+            onFocus={() => setFocusedField('password')}
+            onBlur={() => setFocusedField(null)}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!anyBusy}
+            style={{ ...textInputStyle, paddingRight: 48 }}
+          />
+          <TouchableOpacity
+            testID="auth-toggle-password"
+            onPress={() => setShowPassword((prev) => !prev)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel={
+              showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'
+            }
+            style={{
+              position: 'absolute',
+              right: 14,
+              top: 0,
+              bottom: 0,
+              justifyContent: 'center',
+            }}
+          >
+            {showPassword ? (
+              <EyeOff size={19} color={colors.textMuted} />
+            ) : (
+              <Eye size={19} color={colors.textMuted} />
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {isRegisterMode && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              marginTop: 7,
+            }}
+          >
+            {passwordValidLength ? (
+              <CheckCircle2 size={14} color={colors.income} />
+            ) : (
+              <Circle size={14} color={colors.textMuted} />
+            )}
+            <Text
+              style={{
+                fontFamily: 'Inter_500Medium',
+                fontSize: 12,
+                color: passwordValidLength ? colors.income : colors.textMuted,
+              }}
+            >
+              Mínimo 8 caracteres
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {!isRegisterMode && (
+        <TouchableOpacity
+          onPress={onForgotPassword}
+          disabled={anyBusy}
+          style={{ alignSelf: 'flex-end', marginTop: -2 }}
+        >
+          <Text
+            style={{
+              fontFamily: 'Inter_600SemiBold',
+              fontSize: 13,
+              color: colors.brand,
+            }}
+          >
+            ¿Olvidaste tu contraseña?
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      <TouchableOpacity
+        testID="auth-submit-button"
+        onPress={handleSubmit}
+        disabled={anyBusy}
+        activeOpacity={0.85}
+        style={{
+          marginTop: 6,
+          backgroundColor: colors.brand,
+          borderRadius: 14,
+          height: 52,
+          alignItems: 'center',
+          justifyContent: 'center',
+          shadowColor: colors.brand,
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: isDark ? 0.35 : 0.28,
+          shadowRadius: 14,
+          elevation: 4,
+          opacity: anyBusy ? 0.7 : 1,
+        }}
+      >
+        {loading ? (
+          <Spinner size={18} color="#FFFFFF" />
+        ) : (
+          <Text
+            style={{
+              fontFamily: 'Inter_600SemiBold',
+              fontSize: 15,
+              color: '#FFFFFF',
+            }}
+          >
+            {isRegisterMode ? 'Crear cuenta' : 'Iniciar sesión'}
+          </Text>
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+};
+
 export const LoginScreen = () => {
   const { login, register, loginWithToken } = useAuth();
   const { colors, isDark } = useTheme();
@@ -198,13 +503,6 @@ export const LoginScreen = () => {
   const navigation = useNavigation<any>();
 
   const [isRegisterMode, setIsRegisterMode] = useState(false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [focusedField, setFocusedField] = useState<FocusedField>(null);
-
-  const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [appleLoading, setAppleLoading] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(Platform.OS === 'ios');
@@ -249,7 +547,7 @@ export const LoginScreen = () => {
   }, []);
 
   const anySocialBusy = googleLoading || appleLoading;
-  const anyBusy = loading || anySocialBusy;
+  const anyBusy = anySocialBusy;
 
   const handleGoogleToken = useCallback(
     async (idToken: string) => {
@@ -280,8 +578,8 @@ export const LoginScreen = () => {
     [handleGoogleToken],
   );
 
-  const handleApplePress = async () => {
-    if (anyBusy) return;
+  const handleApplePress = useCallback(async () => {
+    if (anySocialBusy) return;
     setErrorMsg('');
     setAppleLoading(true);
     try {
@@ -327,46 +625,15 @@ export const LoginScreen = () => {
     } finally {
       setAppleLoading(false);
     }
-  };
+  }, [anySocialBusy, isRegisterMode, loginWithToken]);
 
-  const handleSubmit = async () => {
-    if (anyBusy) return;
-    setErrorMsg('');
-    const trimmedEmail = email.trim().toLowerCase();
-    const trimmedName = name.trim();
-
-    if (!trimmedEmail || !password || (isRegisterMode && !trimmedName)) {
-      setErrorMsg('Completá todos los campos obligatorios.');
-      return;
-    }
-    if (isRegisterMode && password.length < 8) {
-      setErrorMsg('La contraseña debe tener al menos 8 caracteres.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      if (isRegisterMode) {
-        await register(trimmedName, trimmedEmail, password);
-        captureEvent('signup_completed', { method: 'email' });
-      } else {
-        await login(trimmedEmail, password);
-        captureEvent('login_completed', { method: 'email' });
-      }
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.message ||
-        'No se pudo procesar la solicitud. Verificá tus datos o conexión.';
-      setErrorMsg(Array.isArray(msg) ? msg[0] : msg);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const handleForgotPassword = useCallback(() => {
+    navigation.navigate('ForgotPassword');
+  }, [navigation]);
 
   const switchMode = (registerMode: boolean) => {
     if (registerMode === isRegisterMode || anyBusy) return;
     setErrorMsg('');
-    setFocusedField(null);
     setIsRegisterMode(registerMode);
   };
 
@@ -386,34 +653,6 @@ export const LoginScreen = () => {
     }
   };
 
-  const getInputStyle = (field: FocusedField) => {
-    const isFocused = focusedField === field;
-    return {
-      width: '100%' as const,
-      paddingHorizontal: 16,
-      paddingVertical: 15,
-      borderRadius: 14,
-      borderWidth: 1.5,
-      borderColor: isFocused ? colors.brand : colors.border,
-      backgroundColor: isFocused
-        ? isDark
-          ? '#0B162C'
-          : '#FFFFFF'
-        : colors.bgInput,
-      fontSize: 15,
-      fontFamily: 'Inter_400Regular',
-      color: colors.textPrimary,
-    };
-  };
-
-  const labelStyle = {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginBottom: 6,
-  };
-
-  const passwordValidLength = password.length >= 8;
   const showSocialBlock = googleEnabled || appleAvailable;
 
   return (
@@ -616,53 +855,13 @@ export const LoginScreen = () => {
             {showSocialBlock && (
               <View style={{ gap: 10, marginBottom: 18 }}>
                 {appleAvailable && (
-                  <View
-                    testID="apple-signin-container"
-                    style={{
-                      width: '100%',
-                      height: 50,
-                      borderRadius: 14,
-                      overflow: 'hidden',
-                      opacity: anyBusy && !appleLoading ? 0.6 : 1,
-                    }}
-                  >
-                    {appleLoading ? (
-                      <View
-                        style={{
-                          flex: 1,
-                          backgroundColor: isDark ? '#FFFFFF' : '#000000',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          borderRadius: 14,
-                        }}
-                      >
-                        <Spinner
-                          size={18}
-                          color={isDark ? '#000000' : '#FFFFFF'}
-                        />
-                      </View>
-                    ) : (
-                      <AppleAuthentication.AppleAuthenticationButton
-                        buttonType={
-                          isRegisterMode
-                            ? AppleAuthentication.AppleAuthenticationButtonType
-                                .SIGN_UP
-                            : AppleAuthentication.AppleAuthenticationButtonType
-                                .SIGN_IN
-                        }
-                        buttonStyle={
-                          isDark
-                            ? AppleAuthentication.AppleAuthenticationButtonStyle
-                                .WHITE
-                            : AppleAuthentication.AppleAuthenticationButtonStyle
-                                .BLACK
-                        }
-                        cornerRadius={14}
-                        style={{ width: '100%', height: 50 }}
-                        onPress={handleApplePress}
-                      />
-                    )}
-                  </View>
+                  <AppleSignInButton
+                    isRegisterMode={isRegisterMode}
+                    isDark={isDark}
+                    disabled={anyBusy}
+                    loading={appleLoading}
+                    onPress={handleApplePress}
+                  />
                 )}
 
                 {googleEnabled && (
@@ -721,166 +920,17 @@ export const LoginScreen = () => {
               </View>
             )}
 
-            {/* Formulario */}
-            <View style={{ gap: 14 }}>
-              {isRegisterMode && (
-                <View>
-                  <Text style={labelStyle}>Nombre completo</Text>
-                  <TextInput
-                    testID="auth-name-input"
-                    value={name}
-                    onChangeText={setName}
-                    onFocus={() => setFocusedField('name')}
-                    onBlur={() => setFocusedField(null)}
-                    autoCapitalize="words"
-                    autoCorrect={false}
-                    editable={!anyBusy}
-                    style={getInputStyle('name')}
-                  />
-                </View>
-              )}
-
-              <View>
-                <Text style={labelStyle}>Email</Text>
-                <TextInput
-                  testID="auth-email-input"
-                  value={email}
-                  onChangeText={setEmail}
-                  onFocus={() => setFocusedField('email')}
-                  onBlur={() => setFocusedField(null)}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  editable={!anyBusy}
-                  style={getInputStyle('email')}
-                />
-              </View>
-
-              <View>
-                <Text style={labelStyle}>Contraseña</Text>
-                <View style={{ position: 'relative', justifyContent: 'center' }}>
-                  <TextInput
-                    testID="auth-password-input"
-                    value={password}
-                    onChangeText={setPassword}
-                    onFocus={() => setFocusedField('password')}
-                    onBlur={() => setFocusedField(null)}
-                    secureTextEntry={!showPassword}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!anyBusy}
-                    style={{
-                      ...getInputStyle('password'),
-                      paddingRight: 48,
-                    }}
-                  />
-                  <TouchableOpacity
-                    testID="auth-toggle-password"
-                    onPress={() => setShowPassword((prev) => !prev)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    accessibilityLabel={
-                      showPassword
-                        ? 'Ocultar contraseña'
-                        : 'Mostrar contraseña'
-                    }
-                    style={{
-                      position: 'absolute',
-                      right: 14,
-                      top: 0,
-                      bottom: 0,
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {showPassword ? (
-                      <EyeOff size={19} color={colors.textMuted} />
-                    ) : (
-                      <Eye size={19} color={colors.textMuted} />
-                    )}
-                  </TouchableOpacity>
-                </View>
-
-                {isRegisterMode && (
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                      marginTop: 7,
-                    }}
-                  >
-                    {passwordValidLength ? (
-                      <CheckCircle2 size={14} color={colors.income} />
-                    ) : (
-                      <Circle size={14} color={colors.textMuted} />
-                    )}
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_500Medium',
-                        fontSize: 12,
-                        color: passwordValidLength
-                          ? colors.income
-                          : colors.textMuted,
-                      }}
-                    >
-                      Mínimo 8 caracteres
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              {!isRegisterMode && (
-                <TouchableOpacity
-                  onPress={() => navigation.navigate('ForgotPassword')}
-                  disabled={anyBusy}
-                  style={{ alignSelf: 'flex-end', marginTop: -2 }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_600SemiBold',
-                      fontSize: 13,
-                      color: colors.brand,
-                    }}
-                  >
-                    ¿Olvidaste tu contraseña?
-                  </Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                testID="auth-submit-button"
-                onPress={handleSubmit}
-                disabled={anyBusy}
-                activeOpacity={0.85}
-                style={{
-                  marginTop: 6,
-                  backgroundColor: colors.brand,
-                  borderRadius: 14,
-                  height: 52,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  shadowColor: colors.brand,
-                  shadowOffset: { width: 0, height: 6 },
-                  shadowOpacity: isDark ? 0.35 : 0.28,
-                  shadowRadius: 14,
-                  elevation: 4,
-                  opacity: anyBusy ? 0.7 : 1,
-                }}
-              >
-                {loading ? (
-                  <Spinner size={18} color="#FFFFFF" />
-                ) : (
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_600SemiBold',
-                      fontSize: 15,
-                      color: '#FFFFFF',
-                    }}
-                  >
-                    {isRegisterMode ? 'Crear cuenta' : 'Iniciar sesión'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            {/* Formulario aislado para evitar re-renders de botones nativos al escribir */}
+            <EmailAuthForm
+              isRegisterMode={isRegisterMode}
+              anySocialBusy={anySocialBusy}
+              isDark={isDark}
+              colors={colors}
+              onLogin={login}
+              onRegister={register}
+              onError={setErrorMsg}
+              onForgotPassword={handleForgotPassword}
+            />
           </View>
         </View>
 

@@ -152,16 +152,18 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
               marginBottom: 2,
             }}
           >
-            División por defecto
+            Reparto automático de gastos
           </Text>
           <Text
             style={{
               fontFamily: 'Inter_400Regular',
               fontSize: 11,
+              lineHeight: 16,
               color: colors.textMuted,
             }}
           >
-            Se precarga automáticamente al crear gastos nuevos en este grupo.
+            Ideal para pareja o convivencia: precargá porcentajes fijos (ej.
+            60/40) o quiénes participan siempre al cargar un gasto nuevo.
           </Text>
         </View>
         <TouchableOpacity
