@@ -128,19 +128,24 @@ describe('VisibleCurrenciesScreen', () => {
     // Sin cambios -> no aparece el boton flotante
     expect(screen.queryByTestId('visible-currencies-save-popup')).toBeNull();
 
-    // Tocar BRL -> sube a Monedas activas y aparece "Guardar cambios"
+    // Tocar BRL -> mantiene su lugar en la seccion hasta guardar y aparece "Guardar cambios"
     await fireEvent.press(screen.getByTestId('currency-row-BRL'));
     expect(screen.getByTestId('visible-currencies-save-popup')).toBeTruthy();
     expect(screen.getByText('Guardar cambios')).toBeTruthy();
 
-    const updatedActiveRows = within(
+    const activeRowsWhileEditing = within(
       screen.getByTestId('active-currencies-section'),
     ).getAllByTestId(/^currency-row-/);
     expect(
-      updatedActiveRows.map((r) =>
+      activeRowsWhileEditing.map((r) =>
         String(r.props.testID).replace('currency-row-', ''),
       ),
-    ).toEqual(['ARS', 'BRL', 'USD']);
+    ).toEqual(['ARS', 'USD']);
+    expect(
+      within(screen.getByTestId('available-currencies-section')).getByTestId(
+        'currency-row-BRL',
+      ),
+    ).toBeTruthy();
 
     // Deshacer el cambio -> desaparece el boton flotante
     await fireEvent.press(screen.getByTestId('currency-row-BRL'));

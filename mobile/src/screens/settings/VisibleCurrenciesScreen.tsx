@@ -58,13 +58,13 @@ export const VisibleCurrenciesScreen: React.FC = () => {
   );
 
   const activeCurrencies = useMemo(
-    () => sortedCurrencies.filter((c) => selected.includes(c.code)),
-    [sortedCurrencies, selected],
+    () => sortedCurrencies.filter((c) => initialList.includes(c.code)),
+    [sortedCurrencies, initialList],
   );
 
   const availableCurrencies = useMemo(
-    () => sortedCurrencies.filter((c) => !selected.includes(c.code)),
-    [sortedCurrencies, selected],
+    () => sortedCurrencies.filter((c) => !initialList.includes(c.code)),
+    [sortedCurrencies, initialList],
   );
 
   const toggleCurrency = (code: CurrencyCode) => {
@@ -367,14 +367,14 @@ export const VisibleCurrenciesScreen: React.FC = () => {
         )}
       </ScrollView>
 
-      {/* Botón flotante ancho inferior que aparece apenas hay cambios */}
+      {/* Botón flotante inferior que aparece apenas hay cambios */}
       {hasChanges && (
         <View
           testID="visible-currencies-save-popup"
           style={{
             position: 'absolute',
-            left: 20,
-            right: 20,
+            left: 36,
+            right: 36,
             bottom: Platform.OS === 'ios' ? 28 : 18,
           }}
         >
@@ -385,29 +385,29 @@ export const VisibleCurrenciesScreen: React.FC = () => {
             activeOpacity={0.85}
             style={{
               backgroundColor: colors.brand,
-              borderRadius: 15,
-              paddingVertical: 16,
+              borderRadius: 14,
+              paddingVertical: 13,
               alignItems: 'center',
               justifyContent: 'center',
               flexDirection: 'row',
-              gap: 8,
+              gap: 7,
               opacity: saving ? 0.85 : 1,
               shadowColor: colors.brand,
               shadowOffset: { width: 0, height: 6 },
               shadowOpacity: isDark ? 0.45 : 0.35,
-              shadowRadius: 16,
+              shadowRadius: 14,
               elevation: 8,
             }}
           >
             {saving ? (
-              <Spinner size={18} color="#fff" />
+              <Spinner size={16} color="#fff" />
             ) : (
               <>
-                <Check size={18} color="#fff" />
+                <Check size={16} color="#fff" />
                 <Text
                   style={{
                     fontFamily: 'Inter_600SemiBold',
-                    fontSize: 15,
+                    fontSize: 14,
                     color: '#fff',
                   }}
                 >
