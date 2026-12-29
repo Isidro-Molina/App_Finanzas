@@ -1,5 +1,11 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
 import { VisibleCurrenciesScreen } from '../VisibleCurrenciesScreen';
 import apiClient from '../../../api/client';
 import { SUPPORTED_CURRENCIES } from '../../../utils/exchangeRates';
@@ -28,7 +34,7 @@ jest.mock('../../../context/AuthContext', () => ({
       id: 'user-1',
       name: 'Isidro',
       email: 'isidro@finova.app',
-      visibleCurrencies: ['ARS', 'USD'],
+      visibleCurrencies: ['USD', 'ARS'],
     },
     setUserData: mockSetUserData,
   }),
@@ -84,46 +90,69 @@ describe('VisibleCurrenciesScreen', () => {
     jest.clearAllMocks();
   });
 
-  it('lista las monedas en orden alfabetico y muestra el pop-up flotante de guardar apenas hay cambios', async () => {
+  it('separa Monedas activas y Monedas para elegir en orden alfabetico y muestra Guardar cambios flotante al editar', async () => {
     (apiClient.patch as jest.Mock).mockResolvedValueOnce({
       data: {
         id: 'user-1',
         name: 'Isidro',
         email: 'isidro@finova.app',
-        visibleCurrencies: ['ARS', 'USD', 'BRL'],
+        visibleCurrencies: ['USD', 'ARS', 'BRL'],
       },
     });
 
     await render(<VisibleCurrenciesScreen />);
 
-    // Verificar orden alfabetico estricto de los codigos
-    const rows = screen.getAllByTestId(/^currency-row-/);
-    const renderedCodes = rows.map((r) =>
+    expect(screen.getByText('Monedas activas')).toBeTruthy();
+    expect(screen.getByText('Monedas para elegir')).toBeTruthy();
+
+    // Seccion activas ordenada alfabeticamente: ARS, USD
+    const activeRows = within(
+      screen.getByTestId('active-currencies-section'),
+    ).getAllByTestId(/^currency-row-/);
+    expect(
+      activeRows.map((r) => String(r.props.testID).replace('currency-row-', '')),
+    ).toEqual(['ARS', 'USD']);
+
+    // Seccion disponibles ordenada alfabeticamente (sin ARS ni USD)
+    const availableRows = within(
+      screen.getByTestId('available-currencies-section'),
+    ).getAllByTestId(/^currency-row-/);
+    const availableCodes = availableRows.map((r) =>
       String(r.props.testID).replace('currency-row-', ''),
     );
-    const expectedSorted = [...SUPPORTED_CURRENCIES]
-      .map((c) => c.code)
+    const expectedAvailable = SUPPORTED_CURRENCIES.map((c) => c.code)
+      .filter((c) => c !== 'ARS' && c !== 'USD')
       .sort((a, b) => a.localeCompare(b));
-    expect(renderedCodes).toEqual(expectedSorted);
+    expect(availableCodes).toEqual(expectedAvailable);
 
-    // Sin cambios -> no aparece el pop-up flotante
+    // Sin cambios -> no aparece el boton flotante
     expect(screen.queryByTestId('visible-currencies-save-popup')).toBeNull();
 
-    // Tocar BRL -> aparece el pop-up flotante de guardar al instante
+    // Tocar BRL -> sube a Monedas activas y aparece "Guardar cambios"
     await fireEvent.press(screen.getByTestId('currency-row-BRL'));
     expect(screen.getByTestId('visible-currencies-save-popup')).toBeTruthy();
+    expect(screen.getByText('Guardar cambios')).toBeTruthy();
 
-    // Si deshacemos el cambio -> el pop-up desaparece
+    const updatedActiveRows = within(
+      screen.getByTestId('active-currencies-section'),
+    ).getAllByTestId(/^currency-row-/);
+    expect(
+      updatedActiveRows.map((r) =>
+        String(r.props.testID).replace('currency-row-', ''),
+      ),
+    ).toEqual(['ARS', 'BRL', 'USD']);
+
+    // Deshacer el cambio -> desaparece el boton flotante
     await fireEvent.press(screen.getByTestId('currency-row-BRL'));
     expect(screen.queryByTestId('visible-currencies-save-popup')).toBeNull();
 
-    // Volvemos a activar BRL y guardamos desde el pop-up flotante
+    // Volver a activar BRL y guardar
     await fireEvent.press(screen.getByTestId('currency-row-BRL'));
     await fireEvent.press(screen.getByTestId('save-visible-currencies-button'));
 
     await waitFor(() => {
       expect(apiClient.patch).toHaveBeenCalledWith('/users/me', {
-        visibleCurrencies: ['ARS', 'USD', 'BRL'],
+        visibleCurrencies: ['USD', 'ARS', 'BRL'],
       });
       expect(mockSetUserData).toHaveBeenCalled();
       expect(mockGoBack).toHaveBeenCalled();
