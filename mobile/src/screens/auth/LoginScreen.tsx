@@ -70,6 +70,122 @@ function buildGoogleRedirectUri(): string {
 
 type FocusedField = 'name' | 'email' | 'password' | null;
 
+interface GoogleSignInButtonProps {
+  iosClientId: string;
+  androidClientId: string;
+  webClientId: string;
+  redirectUri: string;
+  isRegisterMode: boolean;
+  isDark: boolean;
+  brandColor: string;
+  disabled: boolean;
+  loading: boolean;
+  onIdToken: (idToken: string) => void;
+  onError: (message: string) => void;
+}
+
+const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
+  iosClientId,
+  androidClientId,
+  webClientId,
+  redirectUri,
+  isRegisterMode,
+  isDark,
+  brandColor,
+  disabled,
+  loading,
+  onIdToken,
+  onError,
+}) => {
+  const [request, response, promptAsync] = Google.useAuthRequest({
+    iosClientId,
+    androidClientId,
+    webClientId,
+    clientId: Platform.select({
+      ios: iosClientId,
+      android: androidClientId,
+      default: webClientId,
+    }),
+    redirectUri,
+  });
+
+  useEffect(() => {
+    if (!response) return;
+    if (response.type === 'success') {
+      const idToken =
+        response.params?.id_token || response.authentication?.idToken;
+      if (idToken) {
+        onIdToken(idToken);
+      } else {
+        onError(
+          'Google no devolvió un token de identidad válido. Intentá nuevamente.',
+        );
+      }
+    } else if (response.type === 'error') {
+      onError(
+        'No se pudo completar el inicio de sesión con Google. Intentá nuevamente.',
+      );
+    }
+  }, [response]);
+
+  const handlePress = async () => {
+    if (disabled) return;
+    onError('');
+    if (!request) {
+      onError(
+        'El inicio de sesión con Google todavía se está inicializando. Intentá de nuevo.',
+      );
+      return;
+    }
+    try {
+      await promptAsync();
+    } catch {
+      onError('No se pudo abrir la ventana de Google. Intentá nuevamente.');
+    }
+  };
+
+  return (
+    <TouchableOpacity
+      testID="google-signin-button"
+      onPress={handlePress}
+      disabled={disabled}
+      activeOpacity={0.8}
+      style={{
+        width: '100%',
+        height: 50,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        backgroundColor: isDark ? '#131314' : '#FFFFFF',
+        borderWidth: 1,
+        borderColor: isDark ? '#8E918F' : '#DADCE0',
+        borderRadius: 14,
+        opacity: disabled && !loading ? 0.6 : 1,
+      }}
+    >
+      {loading ? (
+        <Spinner size={18} color={brandColor} />
+      ) : (
+        <>
+          <GoogleLogo size={20} />
+          <Text
+            style={{
+              fontFamily: 'Inter_600SemiBold',
+              fontSize: 15,
+              color: isDark ? '#E3E3E3' : '#1F1F1F',
+            }}
+          >
+            {isRegisterMode
+              ? 'Registrarse con Google'
+              : 'Continuar con Google'}
+          </Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+};
+
 export const LoginScreen = () => {
   const { login, register, loginWithToken } = useAuth();
   const { colors, isDark } = useTheme();
@@ -90,34 +206,24 @@ export const LoginScreen = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [termsModalVisible, setTermsModalVisible] = useState(false);
 
-  const platformGoogleClientId = Platform.select({
-    ios: isRealClientId(GOOGLE_IOS_CLIENT_ID)
-      ? GOOGLE_IOS_CLIENT_ID
-      : undefined,
-    android: isRealClientId(GOOGLE_ANDROID_CLIENT_ID)
-      ? GOOGLE_ANDROID_CLIENT_ID
-      : undefined,
-    default: undefined,
+  const validIosClientId = isRealClientId(GOOGLE_IOS_CLIENT_ID)
+    ? GOOGLE_IOS_CLIENT_ID
+    : '';
+  const validAndroidClientId = isRealClientId(GOOGLE_ANDROID_CLIENT_ID)
+    ? GOOGLE_ANDROID_CLIENT_ID
+    : '';
+  const validWebClientId = isRealClientId(GOOGLE_WEB_CLIENT_ID)
+    ? GOOGLE_WEB_CLIENT_ID
+    : '';
+
+  const effectiveGoogleClientId = Platform.select({
+    ios: validIosClientId || validWebClientId,
+    android: validAndroidClientId || validWebClientId,
+    default: validWebClientId,
   });
 
-  const hasWebClientId = isRealClientId(GOOGLE_WEB_CLIENT_ID);
-  const googleEnabled = Boolean(platformGoogleClientId || hasWebClientId);
-
+  const googleEnabled = Boolean(effectiveGoogleClientId);
   const redirectUri = buildGoogleRedirectUri();
-
-  const [request, response, promptAsync] = Google.useAuthRequest({
-    iosClientId: isRealClientId(GOOGLE_IOS_CLIENT_ID)
-      ? GOOGLE_IOS_CLIENT_ID
-      : undefined,
-    androidClientId: isRealClientId(GOOGLE_ANDROID_CLIENT_ID)
-      ? GOOGLE_ANDROID_CLIENT_ID
-      : undefined,
-    webClientId: hasWebClientId ? GOOGLE_WEB_CLIENT_ID : undefined,
-    clientId:
-      platformGoogleClientId ||
-      (hasWebClientId ? GOOGLE_WEB_CLIENT_ID : undefined),
-    redirectUri,
-  });
 
   useEffect(() => {
     if (Platform.OS !== 'ios') {
@@ -137,44 +243,8 @@ export const LoginScreen = () => {
     };
   }, []);
 
-  useEffect(() => {
-    if (!response) return;
-    if (response.type === 'success') {
-      const idToken =
-        response.params?.id_token || response.authentication?.idToken;
-      if (idToken) {
-        void handleGoogleToken(idToken);
-      } else {
-        setErrorMsg(
-          'Google no devolvió un token de identidad válido. Intentá nuevamente.',
-        );
-      }
-    } else if (response.type === 'error') {
-      setErrorMsg(
-        'No se pudo completar el inicio de sesión con Google. Intentá nuevamente.',
-      );
-    }
-    // cancel / dismiss: no mostramos error invasivo
-  }, [response]);
-
   const anySocialBusy = googleLoading || appleLoading;
   const anyBusy = loading || anySocialBusy;
-
-  const handleGooglePress = async () => {
-    if (anyBusy) return;
-    setErrorMsg('');
-    if (!request) {
-      setErrorMsg(
-        'El inicio de sesión con Google todavía se está inicializando. Intentá de nuevo.',
-      );
-      return;
-    }
-    try {
-      await promptAsync();
-    } catch {
-      setErrorMsg('No se pudo abrir la ventana de Google. Intentá nuevamente.');
-    }
-  };
 
   const handleGoogleToken = async (idToken: string) => {
     setGoogleLoading(true);
@@ -579,44 +649,25 @@ export const LoginScreen = () => {
                 )}
 
                 {googleEnabled && (
-                  <TouchableOpacity
-                    testID="google-signin-button"
-                    onPress={handleGooglePress}
+                  <GoogleSignInButton
+                    iosClientId={validIosClientId || validWebClientId}
+                    androidClientId={validAndroidClientId || validWebClientId}
+                    webClientId={
+                      validWebClientId ||
+                      validIosClientId ||
+                      validAndroidClientId
+                    }
+                    redirectUri={redirectUri}
+                    isRegisterMode={isRegisterMode}
+                    isDark={isDark}
+                    brandColor={colors.brand}
                     disabled={anyBusy}
-                    activeOpacity={0.8}
-                    style={{
-                      width: '100%',
-                      height: 50,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 10,
-                      backgroundColor: isDark ? '#131314' : '#FFFFFF',
-                      borderWidth: 1,
-                      borderColor: isDark ? '#8E918F' : '#DADCE0',
-                      borderRadius: 14,
-                      opacity: anyBusy && !googleLoading ? 0.6 : 1,
+                    loading={googleLoading}
+                    onIdToken={(idToken) => {
+                      void handleGoogleToken(idToken);
                     }}
-                  >
-                    {googleLoading ? (
-                      <Spinner size={18} color={colors.brand} />
-                    ) : (
-                      <>
-                        <GoogleLogo size={20} />
-                        <Text
-                          style={{
-                            fontFamily: 'Inter_600SemiBold',
-                            fontSize: 15,
-                            color: isDark ? '#E3E3E3' : '#1F1F1F',
-                          }}
-                        >
-                          {isRegisterMode
-                            ? 'Registrarse con Google'
-                            : 'Continuar con Google'}
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
+                    onError={setErrorMsg}
+                  />
                 )}
 
                 {/* Separador */}

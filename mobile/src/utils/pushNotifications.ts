@@ -1,13 +1,39 @@
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import apiClient from '../api/client';
 
+type ExpoNotificationsModule = typeof import('expo-notifications');
+
 let handlerConfigured = false;
+let cachedNotificationsModule: ExpoNotificationsModule | null | undefined;
+
+function isRunningInExpoGo(): boolean {
+  return Constants.executionEnvironment === 'storeClient';
+}
+
+function getNotificationsModule(): ExpoNotificationsModule | null {
+  if (cachedNotificationsModule !== undefined) {
+    return cachedNotificationsModule;
+  }
+  if (isRunningInExpoGo()) {
+    cachedNotificationsModule = null;
+    return null;
+  }
+  try {
+    // Carga diferida para evitar warnings en Expo Go y entornos sin módulo nativo
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedNotificationsModule = require('expo-notifications') as ExpoNotificationsModule;
+  } catch {
+    cachedNotificationsModule = null;
+  }
+  return cachedNotificationsModule;
+}
 
 export function configureForegroundNotificationHandler() {
   if (handlerConfigured) return;
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return;
   handlerConfigured = true;
   try {
     Notifications.setNotificationHandler({
@@ -26,6 +52,9 @@ export function configureForegroundNotificationHandler() {
 export async function registerForPushNotificationsAsync(): Promise<
   string | null
 > {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return null;
+
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
@@ -104,7 +133,7 @@ export interface PushNotificationDataPayload {
 }
 
 export function extractPushData(
-  notification: Notifications.Notification,
+  notification: { request?: { content?: { data?: unknown } } } | null | undefined,
 ): PushNotificationDataPayload {
   const raw = notification?.request?.content?.data;
   if (!raw || typeof raw !== 'object') return {};
@@ -114,4 +143,24 @@ export function extractPushData(
     relatedId: typeof data.relatedId === 'string' ? data.relatedId : null,
     groupId: typeof data.groupId === 'string' ? data.groupId : null,
   };
+}
+
+export function subscribeToForegroundPushNotifications(
+  onReceive: (payload: PushNotificationDataPayload) => void,
+): () => void {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return () => {};
+
+  try {
+    const subscription = Notifications.addNotificationReceivedListener(
+      (notification) => {
+        onReceive(extractPushData(notification));
+      },
+    );
+    return () => {
+      subscription.remove();
+    };
+  } catch {
+    return () => {};
+  }
 }

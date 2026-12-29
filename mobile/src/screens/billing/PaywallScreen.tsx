@@ -27,7 +27,7 @@ import {
   PlanTab,
   SubscriptionPackageOption,
   useSubscription,
-} from '../../context/SubscriptionContext';
+} from '../../context/subscriptionContextBase';
 import { Spinner } from '../../components/Spinner';
 import { TermsPrivacyModal } from '../../components/settings/SupportSheets';
 import type { PaywallFeatureKey } from '../../utils/billingErrors';
