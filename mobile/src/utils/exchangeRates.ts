@@ -1,20 +1,39 @@
 import apiClient from '../api/client';
 
 export type CurrencyCode =
+  | 'AED'
   | 'ARS'
-  | 'USD'
-  | 'EUR'
-  | 'BRL'
-  | 'GBP'
-  | 'JPY'
-  | 'CHF'
-  | 'CAD'
   | 'AUD'
+  | 'BOB'
+  | 'BRL'
+  | 'CAD'
+  | 'CHF'
   | 'CLP'
-  | 'UYU'
-  | 'MXN'
+  | 'CNY'
   | 'COP'
-  | 'PEN';
+  | 'CRC'
+  | 'CZK'
+  | 'DKK'
+  | 'DOP'
+  | 'EUR'
+  | 'GBP'
+  | 'ILS'
+  | 'INR'
+  | 'JPY'
+  | 'KRW'
+  | 'MXN'
+  | 'NOK'
+  | 'NZD'
+  | 'PEN'
+  | 'PLN'
+  | 'PYG'
+  | 'SEK'
+  | 'SGD'
+  | 'THB'
+  | 'TRY'
+  | 'USD'
+  | 'UYU'
+  | 'ZAR';
 
 export type ForeignCurrencyCode = Exclude<CurrencyCode, 'ARS'>;
 
@@ -24,18 +43,7 @@ export type RateOptionCode =
   | 'BLUE'
   | 'MEP'
   | 'OFICIAL'
-  | 'EUR'
-  | 'BRL'
-  | 'GBP'
-  | 'JPY'
-  | 'CHF'
-  | 'CAD'
-  | 'AUD'
-  | 'CLP'
-  | 'UYU'
-  | 'MXN'
-  | 'COP'
-  | 'PEN';
+  | Exclude<ForeignCurrencyCode, 'USD'>;
 
 export const FREE_MAX_VISIBLE_CURRENCIES = 3;
 
@@ -49,60 +57,18 @@ export interface CurrencyOptionMeta {
 
 export const SUPPORTED_CURRENCIES: CurrencyOptionMeta[] = [
   {
+    code: 'AED',
+    name: 'Dírham de EAU',
+    shortLabel: 'AED',
+    symbol: 'AED',
+    description: 'Emiratos Árabes Unidos',
+  },
+  {
     code: 'ARS',
     name: 'Peso Argentino',
     shortLabel: 'Pesos (ARS)',
     symbol: '$',
     description: 'Moneda base para balances y totales mensuales',
-  },
-  {
-    code: 'USD',
-    name: 'Dólar Estadounidense',
-    shortLabel: 'Dólar (USD)',
-    symbol: 'USD',
-    description: 'En Argentina incluye Tarjeta, Blue, MEP y Oficial',
-  },
-  {
-    code: 'EUR',
-    name: 'Euro',
-    shortLabel: 'Euro (EUR)',
-    symbol: 'EUR',
-    description: 'Europa y compras internacionales',
-  },
-  {
-    code: 'BRL',
-    name: 'Real Brasileño',
-    shortLabel: 'Real (BRL)',
-    symbol: 'BRL',
-    description: 'Viajes y consumos en Brasil',
-  },
-  {
-    code: 'GBP',
-    name: 'Libra Esterlina',
-    shortLabel: 'Libra (GBP)',
-    symbol: 'GBP',
-    description: 'Reino Unido',
-  },
-  {
-    code: 'JPY',
-    name: 'Yen Japonés',
-    shortLabel: 'Yen (JPY)',
-    symbol: 'JPY',
-    description: 'Japón',
-  },
-  {
-    code: 'CHF',
-    name: 'Franco Suizo',
-    shortLabel: 'Franco (CHF)',
-    symbol: 'CHF',
-    description: 'Suiza',
-  },
-  {
-    code: 'CAD',
-    name: 'Dólar Canadiense',
-    shortLabel: 'CAD',
-    symbol: 'CAD',
-    description: 'Canadá',
   },
   {
     code: 'AUD',
@@ -112,6 +78,34 @@ export const SUPPORTED_CURRENCIES: CurrencyOptionMeta[] = [
     description: 'Australia',
   },
   {
+    code: 'BOB',
+    name: 'Boliviano',
+    shortLabel: 'BOB',
+    symbol: 'BOB',
+    description: 'Bolivia',
+  },
+  {
+    code: 'BRL',
+    name: 'Real Brasileño',
+    shortLabel: 'Real (BRL)',
+    symbol: 'BRL',
+    description: 'Viajes y consumos en Brasil',
+  },
+  {
+    code: 'CAD',
+    name: 'Dólar Canadiense',
+    shortLabel: 'CAD',
+    symbol: 'CAD',
+    description: 'Canadá',
+  },
+  {
+    code: 'CHF',
+    name: 'Franco Suizo',
+    shortLabel: 'Franco (CHF)',
+    symbol: 'CHF',
+    description: 'Suiza',
+  },
+  {
     code: 'CLP',
     name: 'Peso Chileno',
     shortLabel: 'CLP',
@@ -119,18 +113,11 @@ export const SUPPORTED_CURRENCIES: CurrencyOptionMeta[] = [
     description: 'Chile',
   },
   {
-    code: 'UYU',
-    name: 'Peso Uruguayo',
-    shortLabel: 'UYU',
-    symbol: 'UYU',
-    description: 'Uruguay',
-  },
-  {
-    code: 'MXN',
-    name: 'Peso Mexicano',
-    shortLabel: 'MXN',
-    symbol: 'MXN',
-    description: 'México',
+    code: 'CNY',
+    name: 'Yuan Chino',
+    shortLabel: 'CNY',
+    symbol: 'CNY',
+    description: 'China',
   },
   {
     code: 'COP',
@@ -140,11 +127,165 @@ export const SUPPORTED_CURRENCIES: CurrencyOptionMeta[] = [
     description: 'Colombia',
   },
   {
+    code: 'CRC',
+    name: 'Colón Costarricense',
+    shortLabel: 'CRC',
+    symbol: 'CRC',
+    description: 'Costa Rica',
+  },
+  {
+    code: 'CZK',
+    name: 'Corona Checa',
+    shortLabel: 'CZK',
+    symbol: 'CZK',
+    description: 'República Checa',
+  },
+  {
+    code: 'DKK',
+    name: 'Corona Danesa',
+    shortLabel: 'DKK',
+    symbol: 'DKK',
+    description: 'Dinamarca',
+  },
+  {
+    code: 'DOP',
+    name: 'Peso Dominicano',
+    shortLabel: 'DOP',
+    symbol: 'DOP',
+    description: 'República Dominicana',
+  },
+  {
+    code: 'EUR',
+    name: 'Euro',
+    shortLabel: 'Euro (EUR)',
+    symbol: 'EUR',
+    description: 'Europa y compras internacionales',
+  },
+  {
+    code: 'GBP',
+    name: 'Libra Esterlina',
+    shortLabel: 'Libra (GBP)',
+    symbol: 'GBP',
+    description: 'Reino Unido',
+  },
+  {
+    code: 'ILS',
+    name: 'Nuevo Séquel Israelí',
+    shortLabel: 'ILS',
+    symbol: 'ILS',
+    description: 'Israel',
+  },
+  {
+    code: 'INR',
+    name: 'Rupia India',
+    shortLabel: 'INR',
+    symbol: 'INR',
+    description: 'India',
+  },
+  {
+    code: 'JPY',
+    name: 'Yen Japonés',
+    shortLabel: 'Yen (JPY)',
+    symbol: 'JPY',
+    description: 'Japón',
+  },
+  {
+    code: 'KRW',
+    name: 'Won Surcoreano',
+    shortLabel: 'KRW',
+    symbol: 'KRW',
+    description: 'Corea del Sur',
+  },
+  {
+    code: 'MXN',
+    name: 'Peso Mexicano',
+    shortLabel: 'MXN',
+    symbol: 'MXN',
+    description: 'México',
+  },
+  {
+    code: 'NOK',
+    name: 'Corona Noruega',
+    shortLabel: 'NOK',
+    symbol: 'NOK',
+    description: 'Noruega',
+  },
+  {
+    code: 'NZD',
+    name: 'Dólar Neozelandés',
+    shortLabel: 'NZD',
+    symbol: 'NZD',
+    description: 'Nueva Zelanda',
+  },
+  {
     code: 'PEN',
     name: 'Sol Peruano',
     shortLabel: 'PEN',
     symbol: 'PEN',
     description: 'Perú',
+  },
+  {
+    code: 'PLN',
+    name: 'Zloty Polaco',
+    shortLabel: 'PLN',
+    symbol: 'PLN',
+    description: 'Polonia',
+  },
+  {
+    code: 'PYG',
+    name: 'Guaraní Paraguayo',
+    shortLabel: 'PYG',
+    symbol: 'PYG',
+    description: 'Paraguay',
+  },
+  {
+    code: 'SEK',
+    name: 'Corona Sueca',
+    shortLabel: 'SEK',
+    symbol: 'SEK',
+    description: 'Suecia',
+  },
+  {
+    code: 'SGD',
+    name: 'Dólar de Singapur',
+    shortLabel: 'SGD',
+    symbol: 'SGD',
+    description: 'Singapur',
+  },
+  {
+    code: 'THB',
+    name: 'Baht Tailandés',
+    shortLabel: 'THB',
+    symbol: 'THB',
+    description: 'Tailandia',
+  },
+  {
+    code: 'TRY',
+    name: 'Lira Turca',
+    shortLabel: 'TRY',
+    symbol: 'TRY',
+    description: 'Turquía',
+  },
+  {
+    code: 'USD',
+    name: 'Dólar Estadounidense',
+    shortLabel: 'Dólar (USD)',
+    symbol: 'USD',
+    description: 'En Argentina incluye Tarjeta, Blue, MEP y Oficial',
+  },
+  {
+    code: 'UYU',
+    name: 'Peso Uruguayo',
+    shortLabel: 'UYU',
+    symbol: 'UYU',
+    description: 'Uruguay',
+  },
+  {
+    code: 'ZAR',
+    name: 'Rand Sudafricano',
+    shortLabel: 'ZAR',
+    symbol: 'ZAR',
+    description: 'Sudáfrica',
   },
 ];
 
@@ -165,6 +306,38 @@ export interface RateOptionMeta {
   currency: CurrencyCode;
   symbol: string;
 }
+
+const WORLD_FALLBACK_CODES: Array<Exclude<ForeignCurrencyCode, 'USD' | 'EUR' | 'BRL'>> = [
+  'AED',
+  'AUD',
+  'BOB',
+  'CAD',
+  'CHF',
+  'CLP',
+  'CNY',
+  'COP',
+  'CRC',
+  'CZK',
+  'DKK',
+  'DOP',
+  'GBP',
+  'ILS',
+  'INR',
+  'JPY',
+  'KRW',
+  'MXN',
+  'NOK',
+  'NZD',
+  'PEN',
+  'PLN',
+  'PYG',
+  'SEK',
+  'SGD',
+  'THB',
+  'TRY',
+  'UYU',
+  'ZAR',
+];
 
 export const RATE_OPTIONS: RateOptionMeta[] = [
   {
@@ -208,52 +381,12 @@ export const RATE_OPTIONS: RateOptionMeta[] = [
     symbol: 'USD',
   },
   {
-    code: 'EUR',
-    label: 'Euro',
-    shortLabel: 'Euro',
-    badge: 'Euro',
-    currency: 'EUR',
-    symbol: 'EUR',
-  },
-  {
-    code: 'BRL',
-    label: 'Real Brasileño',
-    shortLabel: 'Real',
-    badge: 'Real',
-    currency: 'BRL',
-    symbol: 'BRL',
-  },
-  {
-    code: 'GBP',
-    label: 'Libra Esterlina',
-    shortLabel: 'Libra',
-    badge: 'GBP',
-    currency: 'GBP',
-    symbol: 'GBP',
-  },
-  {
-    code: 'JPY',
-    label: 'Yen Japonés',
-    shortLabel: 'Yen',
-    badge: 'JPY',
-    currency: 'JPY',
-    symbol: 'JPY',
-  },
-  {
-    code: 'CHF',
-    label: 'Franco Suizo',
-    shortLabel: 'Franco',
-    badge: 'CHF',
-    currency: 'CHF',
-    symbol: 'CHF',
-  },
-  {
-    code: 'CAD',
-    label: 'Dólar Canadiense',
-    shortLabel: 'CAD',
-    badge: 'CAD',
-    currency: 'CAD',
-    symbol: 'CAD',
+    code: 'AED',
+    label: 'Dírham de EAU',
+    shortLabel: 'AED',
+    badge: 'AED',
+    currency: 'AED',
+    symbol: 'AED',
   },
   {
     code: 'AUD',
@@ -264,6 +397,38 @@ export const RATE_OPTIONS: RateOptionMeta[] = [
     symbol: 'AUD',
   },
   {
+    code: 'BOB',
+    label: 'Boliviano',
+    shortLabel: 'BOB',
+    badge: 'BOB',
+    currency: 'BOB',
+    symbol: 'BOB',
+  },
+  {
+    code: 'BRL',
+    label: 'Real Brasileño',
+    shortLabel: 'Real',
+    badge: 'Real',
+    currency: 'BRL',
+    symbol: 'BRL',
+  },
+  {
+    code: 'CAD',
+    label: 'Dólar Canadiense',
+    shortLabel: 'CAD',
+    badge: 'CAD',
+    currency: 'CAD',
+    symbol: 'CAD',
+  },
+  {
+    code: 'CHF',
+    label: 'Franco Suizo',
+    shortLabel: 'Franco',
+    badge: 'CHF',
+    currency: 'CHF',
+    symbol: 'CHF',
+  },
+  {
     code: 'CLP',
     label: 'Peso Chileno',
     shortLabel: 'CLP',
@@ -272,20 +437,12 @@ export const RATE_OPTIONS: RateOptionMeta[] = [
     symbol: 'CLP',
   },
   {
-    code: 'UYU',
-    label: 'Peso Uruguayo',
-    shortLabel: 'UYU',
-    badge: 'UYU',
-    currency: 'UYU',
-    symbol: 'UYU',
-  },
-  {
-    code: 'MXN',
-    label: 'Peso Mexicano',
-    shortLabel: 'MXN',
-    badge: 'MXN',
-    currency: 'MXN',
-    symbol: 'MXN',
+    code: 'CNY',
+    label: 'Yuan Chino',
+    shortLabel: 'CNY',
+    badge: 'CNY',
+    currency: 'CNY',
+    symbol: 'CNY',
   },
   {
     code: 'COP',
@@ -296,12 +453,180 @@ export const RATE_OPTIONS: RateOptionMeta[] = [
     symbol: 'COP',
   },
   {
+    code: 'CRC',
+    label: 'Colón Costarricense',
+    shortLabel: 'CRC',
+    badge: 'CRC',
+    currency: 'CRC',
+    symbol: 'CRC',
+  },
+  {
+    code: 'CZK',
+    label: 'Corona Checa',
+    shortLabel: 'CZK',
+    badge: 'CZK',
+    currency: 'CZK',
+    symbol: 'CZK',
+  },
+  {
+    code: 'DKK',
+    label: 'Corona Danesa',
+    shortLabel: 'DKK',
+    badge: 'DKK',
+    currency: 'DKK',
+    symbol: 'DKK',
+  },
+  {
+    code: 'DOP',
+    label: 'Peso Dominicano',
+    shortLabel: 'DOP',
+    badge: 'DOP',
+    currency: 'DOP',
+    symbol: 'DOP',
+  },
+  {
+    code: 'EUR',
+    label: 'Euro',
+    shortLabel: 'Euro',
+    badge: 'Euro',
+    currency: 'EUR',
+    symbol: 'EUR',
+  },
+  {
+    code: 'GBP',
+    label: 'Libra Esterlina',
+    shortLabel: 'Libra',
+    badge: 'GBP',
+    currency: 'GBP',
+    symbol: 'GBP',
+  },
+  {
+    code: 'ILS',
+    label: 'Nuevo Séquel Israelí',
+    shortLabel: 'ILS',
+    badge: 'ILS',
+    currency: 'ILS',
+    symbol: 'ILS',
+  },
+  {
+    code: 'INR',
+    label: 'Rupia India',
+    shortLabel: 'INR',
+    badge: 'INR',
+    currency: 'INR',
+    symbol: 'INR',
+  },
+  {
+    code: 'JPY',
+    label: 'Yen Japonés',
+    shortLabel: 'Yen',
+    badge: 'JPY',
+    currency: 'JPY',
+    symbol: 'JPY',
+  },
+  {
+    code: 'KRW',
+    label: 'Won Surcoreano',
+    shortLabel: 'KRW',
+    badge: 'KRW',
+    currency: 'KRW',
+    symbol: 'KRW',
+  },
+  {
+    code: 'MXN',
+    label: 'Peso Mexicano',
+    shortLabel: 'MXN',
+    badge: 'MXN',
+    currency: 'MXN',
+    symbol: 'MXN',
+  },
+  {
+    code: 'NOK',
+    label: 'Corona Noruega',
+    shortLabel: 'NOK',
+    badge: 'NOK',
+    currency: 'NOK',
+    symbol: 'NOK',
+  },
+  {
+    code: 'NZD',
+    label: 'Dólar Neozelandés',
+    shortLabel: 'NZD',
+    badge: 'NZD',
+    currency: 'NZD',
+    symbol: 'NZD',
+  },
+  {
     code: 'PEN',
     label: 'Sol Peruano',
     shortLabel: 'Sol',
     badge: 'PEN',
     currency: 'PEN',
     symbol: 'PEN',
+  },
+  {
+    code: 'PLN',
+    label: 'Zloty Polaco',
+    shortLabel: 'PLN',
+    badge: 'PLN',
+    currency: 'PLN',
+    symbol: 'PLN',
+  },
+  {
+    code: 'PYG',
+    label: 'Guaraní Paraguayo',
+    shortLabel: 'PYG',
+    badge: 'PYG',
+    currency: 'PYG',
+    symbol: 'PYG',
+  },
+  {
+    code: 'SEK',
+    label: 'Corona Sueca',
+    shortLabel: 'SEK',
+    badge: 'SEK',
+    currency: 'SEK',
+    symbol: 'SEK',
+  },
+  {
+    code: 'SGD',
+    label: 'Dólar de Singapur',
+    shortLabel: 'SGD',
+    badge: 'SGD',
+    currency: 'SGD',
+    symbol: 'SGD',
+  },
+  {
+    code: 'THB',
+    label: 'Baht Tailandés',
+    shortLabel: 'THB',
+    badge: 'THB',
+    currency: 'THB',
+    symbol: 'THB',
+  },
+  {
+    code: 'TRY',
+    label: 'Lira Turca',
+    shortLabel: 'TRY',
+    badge: 'TRY',
+    currency: 'TRY',
+    symbol: 'TRY',
+  },
+  {
+    code: 'UYU',
+    label: 'Peso Uruguayo',
+    shortLabel: 'UYU',
+    badge: 'UYU',
+    currency: 'UYU',
+    symbol: 'UYU',
+  },
+  {
+    code: 'ZAR',
+    label: 'Rand Sudafricano',
+    shortLabel: 'ZAR',
+    badge: 'ZAR',
+    currency: 'ZAR',
+    symbol: 'ZAR',
   },
 ];
 
@@ -474,19 +799,7 @@ export async function fetchExchangeRates(): Promise<Record<string, ExchangeRateI
     const usdBaseBuy = Number(oficial?.compra || mep?.compra || blue?.compra || usdBaseSell);
     const worldRates = world?.rates as Record<string, number> | undefined;
     if (worldRates) {
-      const worldCodes: Array<Exclude<ForeignCurrencyCode, 'USD'>> = [
-        'GBP',
-        'JPY',
-        'CHF',
-        'CAD',
-        'AUD',
-        'CLP',
-        'UYU',
-        'MXN',
-        'COP',
-        'PEN',
-      ];
-      for (const code of worldCodes) {
+      for (const code of WORLD_FALLBACK_CODES) {
         const perUsd = worldRates[code];
         if (typeof perUsd === 'number' && perUsd > 0) {
           const meta = RATE_OPTIONS.find((r) => r.code === code);

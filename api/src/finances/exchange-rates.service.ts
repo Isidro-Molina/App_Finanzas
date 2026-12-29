@@ -1,25 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { CurrencyCode } from 'src/users/user-preferences.constants';
 
-export type LiveRateType =
-  | 'TARJETA'
-  | 'BLUE'
-  | 'MEP'
-  | 'OFICIAL'
-  | 'EUR'
-  | 'BRL'
-  | 'GBP'
-  | 'JPY'
-  | 'CHF'
-  | 'CAD'
-  | 'AUD'
-  | 'CLP'
-  | 'UYU'
-  | 'MXN'
-  | 'COP'
-  | 'PEN';
-
 export type ForeignCurrencyCode = Exclude<CurrencyCode, 'ARS'>;
+
+export type LiveRateType =
+  'TARJETA' | 'BLUE' | 'MEP' | 'OFICIAL' | Exclude<ForeignCurrencyCode, 'USD'>;
 
 export interface ExchangeRateItem {
   rateType: LiveRateType;
@@ -46,20 +31,39 @@ interface OpenErApiResponse {
 }
 
 const WORLD_CURRENCY_SPECS: Array<{
-  code: Exclude<ForeignCurrencyCode, 'USD'>;
+  code: Exclude<ForeignCurrencyCode, 'USD' | 'EUR' | 'BRL'>;
   label: string;
   fallbackSellArs: number;
 }> = [
-  { code: 'GBP', label: 'Libra Esterlina', fallbackSellArs: 1400 },
-  { code: 'JPY', label: 'Yen Japonés', fallbackSellArs: 7.2 },
-  { code: 'CHF', label: 'Franco Suizo', fallbackSellArs: 1240 },
-  { code: 'CAD', label: 'Dólar Canadiense', fallbackSellArs: 780 },
+  { code: 'AED', label: 'Dírham de EAU', fallbackSellArs: 296 },
   { code: 'AUD', label: 'Dólar Australiano', fallbackSellArs: 710 },
+  { code: 'BOB', label: 'Boliviano', fallbackSellArs: 158 },
+  { code: 'CAD', label: 'Dólar Canadiense', fallbackSellArs: 780 },
+  { code: 'CHF', label: 'Franco Suizo', fallbackSellArs: 1240 },
   { code: 'CLP', label: 'Peso Chileno', fallbackSellArs: 1.15 },
-  { code: 'UYU', label: 'Peso Uruguayo', fallbackSellArs: 26 },
-  { code: 'MXN', label: 'Peso Mexicano', fallbackSellArs: 55 },
+  { code: 'CNY', label: 'Yuan Chino', fallbackSellArs: 150 },
   { code: 'COP', label: 'Peso Colombiano', fallbackSellArs: 0.26 },
+  { code: 'CRC', label: 'Colón Costarricense', fallbackSellArs: 2.15 },
+  { code: 'CZK', label: 'Corona Checa', fallbackSellArs: 46 },
+  { code: 'DKK', label: 'Corona Danesa', fallbackSellArs: 155 },
+  { code: 'DOP', label: 'Peso Dominicano', fallbackSellArs: 18 },
+  { code: 'GBP', label: 'Libra Esterlina', fallbackSellArs: 1400 },
+  { code: 'ILS', label: 'Nuevo Séquel Israelí', fallbackSellArs: 295 },
+  { code: 'INR', label: 'Rupia India', fallbackSellArs: 12.8 },
+  { code: 'JPY', label: 'Yen Japonés', fallbackSellArs: 7.2 },
+  { code: 'KRW', label: 'Won Surcoreano', fallbackSellArs: 0.78 },
+  { code: 'MXN', label: 'Peso Mexicano', fallbackSellArs: 55 },
+  { code: 'NOK', label: 'Corona Noruega', fallbackSellArs: 100 },
+  { code: 'NZD', label: 'Dólar Neozelandés', fallbackSellArs: 645 },
   { code: 'PEN', label: 'Sol Peruano', fallbackSellArs: 295 },
+  { code: 'PLN', label: 'Zloty Polaco', fallbackSellArs: 270 },
+  { code: 'PYG', label: 'Guaraní Paraguayo', fallbackSellArs: 0.14 },
+  { code: 'SEK', label: 'Corona Sueca', fallbackSellArs: 102 },
+  { code: 'SGD', label: 'Dólar de Singapur', fallbackSellArs: 810 },
+  { code: 'THB', label: 'Baht Tailandés', fallbackSellArs: 32 },
+  { code: 'TRY', label: 'Lira Turca', fallbackSellArs: 31 },
+  { code: 'UYU', label: 'Peso Uruguayo', fallbackSellArs: 26 },
+  { code: 'ZAR', label: 'Rand Sudafricano', fallbackSellArs: 60 },
 ];
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
