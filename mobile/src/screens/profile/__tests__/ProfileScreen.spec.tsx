@@ -1,18 +1,14 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
-import * as ImagePicker from 'expo-image-picker';
 import { ProfileScreen } from '../ProfileScreen';
 import apiClient from '../../../api/client';
 
-const mockSetUserData = jest.fn().mockResolvedValue(undefined);
-const mockShowAlert = jest.fn().mockResolvedValue(undefined);
-const mockToast = jest.fn();
 let mockIsDark = false;
 let mockUser: any = {
   id: 'user-1',
   name: 'Isidro Molina',
   email: 'isidro@finova.app',
-  avatarUrl: null,
+  avatarUrl: 'data:image/jpeg;base64,AAAABBBB',
 };
 
 jest.mock('@react-navigation/native', () => {
@@ -37,25 +33,16 @@ jest.mock('expo-linear-gradient', () => {
   };
 });
 
-jest.mock('expo-image-picker', () => ({
-  requestMediaLibraryPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted' }),
-  requestCameraPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted' }),
-  launchImageLibraryAsync: jest.fn(),
-  launchCameraAsync: jest.fn(),
-}));
-
 jest.mock('../../../api/client', () => ({
   __esModule: true,
   default: {
     get: jest.fn(),
-    patch: jest.fn(),
   },
 }));
 
 jest.mock('../../../context/AuthContext', () => ({
   useAuth: () => ({
     user: mockUser,
-    setUserData: mockSetUserData,
   }),
 }));
 
@@ -80,13 +67,6 @@ jest.mock('../../../context/ThemeContext', () => ({
   }),
 }));
 
-jest.mock('../../../context/DialogContext', () => ({
-  useDialog: () => ({
-    showAlert: mockShowAlert,
-    toast: mockToast,
-  }),
-}));
-
 jest.mock('../../../components/Spinner', () => ({
   Spinner: () => null,
 }));
@@ -94,18 +74,15 @@ jest.mock('../../../components/Spinner', () => ({
 jest.mock('lucide-react-native', () => ({
   Award: () => null,
   BarChart2: () => null,
-  Camera: () => null,
   CheckCircle2: () => null,
   Crown: () => null,
   Flame: () => null,
   Globe: () => null,
-  ImagePlus: () => null,
   ShieldCheck: () => null,
   Sliders: () => null,
   Sparkles: () => null,
   Tag: () => null,
   Target: () => null,
-  Trash2: () => null,
   TrendingUp: () => null,
   Trophy: () => null,
   UserPlus: () => null,
@@ -122,7 +99,7 @@ describe('ProfileScreen', () => {
       id: 'user-1',
       name: 'Isidro Molina',
       email: 'isidro@finova.app',
-      avatarUrl: null,
+      avatarUrl: 'data:image/jpeg;base64,AAAABBBB',
     };
 
     (apiClient.get as jest.Mock).mockImplementation((url: string) => {
@@ -143,6 +120,19 @@ describe('ProfileScreen', () => {
               target: 1,
               progressLabel: 'Completado',
             },
+            {
+              code: 'CONSTANT_MONTH',
+              title: 'Constante',
+              description: 'Registrá al menos 15 gastos en un mismo mes.',
+              category: 'HABIT',
+              icon: 'BarChart2',
+              color: '#2563EB',
+              unlocked: false,
+              unlockedAt: null,
+              progress: 4,
+              target: 15,
+              progressLabel: '4 / 15',
+            },
           ],
         });
       }
@@ -157,7 +147,7 @@ describe('ProfileScreen', () => {
     });
   });
 
-  it('usa paleta azul oficial, muestra Ahorrado con mes en curso y abre logros en modal local instantaneo', async () => {
+  it('usa paleta azul oficial, muestra foto sin edicion directa, Ahorrado con mes en curso y abre logros al instante', async () => {
     await render(<ProfileScreen />);
 
     await waitFor(() => {
@@ -169,6 +159,10 @@ describe('ProfileScreen', () => {
     );
     expect(gradientColors).toEqual(['#1D4ED8', '#2563EB', '#3B82F6']);
     expect(gradientColors).not.toContain('#7C3AED');
+
+    // Muestra foto de perfil en solo lectura (la edicion queda en Ajustes -> Editar perfil)
+    expect(screen.getByTestId('profile-avatar-image')).toBeTruthy();
+    expect(screen.queryByTestId('profile-avatar-button')).toBeNull();
 
     const SHORT_MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
     const currentShortMonth = SHORT_MONTHS[new Date().getMonth()];
@@ -182,46 +176,11 @@ describe('ProfileScreen', () => {
     const getUrls = (apiClient.get as jest.Mock).mock.calls.map((c) => c[0]);
     expect(getUrls.some((u: string) => u.startsWith('/transactions?'))).toBe(false);
 
-    // Tocar logro abre el modal local sin pasar por showAlert
+    // Tocar logro abre el modal local instantaneo con detalle
     await fireEvent.press(screen.getByTestId('achievement-row-FIRST_STEP'));
     expect(screen.getByTestId('achievement-detail-modal')).toBeTruthy();
-    expect(mockShowAlert).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByTestId('achievement-detail-close'));
     expect(screen.queryByTestId('achievement-detail-modal')).toBeNull();
-  });
-
-  it('permite elegir foto de perfil desde galeria y guardarla en API', async () => {
-    (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValueOnce({
-      canceled: false,
-      assets: [{ base64: 'AAAABBBB' }],
-    });
-    (apiClient.patch as jest.Mock).mockResolvedValueOnce({
-      data: {
-        ...mockUser,
-        avatarUrl: 'data:image/jpeg;base64,AAAABBBB',
-      },
-    });
-
-    await render(<ProfileScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('profile-avatar-button')).toBeTruthy();
-    });
-
-    await fireEvent.press(screen.getByTestId('profile-avatar-button'));
-    await fireEvent.press(screen.getByTestId('avatar-option-library'));
-
-    await waitFor(() => {
-      expect(apiClient.patch).toHaveBeenCalledWith('/users/me', {
-        avatarUrl: 'data:image/jpeg;base64,AAAABBBB',
-      });
-      expect(mockSetUserData).toHaveBeenCalledWith(
-        expect.objectContaining({
-          avatarUrl: 'data:image/jpeg;base64,AAAABBBB',
-        }),
-      );
-      expect(mockToast).toHaveBeenCalledWith('Foto de perfil actualizada');
-    });
   });
 });

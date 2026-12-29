@@ -14,7 +14,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import {
   Award,
   BarChart2,
-  Camera,
   CheckCircle2,
   Crown,
   Flame,
@@ -32,11 +31,9 @@ import {
   Zap,
 } from 'lucide-react-native';
 import apiClient from '../../api/client';
-import { AvatarPickerSheet } from '../../components/AvatarPickerSheet';
 import { Spinner } from '../../components/Spinner';
 import { UserAvatar } from '../../components/UserAvatar';
 import { useAuth } from '../../context/AuthContext';
-import { useDialog } from '../../context/DialogContext';
 import { ThemeColors, useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/currency';
 import { getProfileInvalidatedAt } from '../../utils/syncEvents';
@@ -131,6 +128,13 @@ const FULL_MONTHS = [
   'Diciembre',
 ];
 
+const getCompactProgressBadge = (item: AchievementItem): string => {
+  if (item.code === 'SUPER_SAVER' || item.code === 'MEGA_SAVER') {
+    return `${item.progress}% / ${item.target}%`;
+  }
+  return `${item.progress} / ${item.target}`;
+};
+
 const AchievementRow = React.memo(
   ({
     item,
@@ -150,10 +154,11 @@ const AchievementRow = React.memo(
     );
 
     return (
-      <Pressable
+      <TouchableOpacity
         testID={`achievement-row-${item.code}`}
+        activeOpacity={0.75}
         onPress={() => onPress(item)}
-        style={({ pressed }) => ({
+        style={{
           flexDirection: 'row',
           alignItems: 'center',
           backgroundColor: colors.bgCard,
@@ -165,9 +170,10 @@ const AchievementRow = React.memo(
           shadowRadius: 3,
           elevation: 1,
           gap: 12,
-          opacity: pressed ? 0.72 : item.unlocked ? 1 : 0.82,
-        })}
+          opacity: item.unlocked ? 1 : 0.85,
+        }}
       >
+        {/* Logo / ícono del logro */}
         <View
           style={{
             width: 44,
@@ -180,95 +186,87 @@ const AchievementRow = React.memo(
         >
           <IconComp size={22} color={item.color} />
         </View>
+
+        {/* Texto al costado */}
         <View style={{ flex: 1 }}>
           <View
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 6,
+              justifyContent: 'space-between',
+              gap: 8,
               marginBottom: 2,
             }}
           >
             <Text
+              numberOfLines={1}
               style={{
                 fontFamily: 'Inter_600SemiBold',
                 fontSize: 14,
                 color: colors.textPrimary,
+                flex: 1,
               }}
             >
               {item.title}
             </Text>
-            {item.unlocked && (
-              <View
-                style={{
-                  backgroundColor: '#10B98120',
-                  paddingHorizontal: 6,
-                  paddingVertical: 2,
-                  borderRadius: 6,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: 'Inter_600SemiBold',
-                    fontSize: 10,
-                    color: '#10B981',
-                  }}
-                >
-                  Completado
-                </Text>
-              </View>
-            )}
-          </View>
-          <Text
-            style={{
-              fontFamily: 'Inter_400Regular',
-              fontSize: 12,
-              color: colors.textMuted,
-              marginBottom: item.unlocked ? 0 : 6,
-            }}
-          >
-            {item.description}
-          </Text>
-          {!item.unlocked && (
-            <View style={{ gap: 4 }}>
-              <View
-                style={{
-                  height: 5,
-                  borderRadius: 3,
-                  backgroundColor: colors.bgSubtle,
-                  overflow: 'hidden',
-                }}
-              >
-                <View
-                  style={{
-                    width: `${pct}%`,
-                    height: '100%',
-                    backgroundColor: item.color,
-                    borderRadius: 3,
-                  }}
-                />
-              </View>
+
+            {item.unlocked ? (
+              <CheckCircle2 size={16} color="#10B981" />
+            ) : (
               <Text
                 style={{
-                  fontFamily: 'Inter_500Medium',
+                  fontFamily: 'Inter_600SemiBold',
+                  fontVariant: ['tabular-nums'],
                   fontSize: 11,
                   color: colors.textMuted,
                 }}
               >
-                {item.progressLabel}
+                {getCompactProgressBadge(item)}
               </Text>
+            )}
+          </View>
+
+          <Text
+            numberOfLines={2}
+            style={{
+              fontFamily: 'Inter_400Regular',
+              fontSize: 12,
+              lineHeight: 17,
+              color: colors.textMuted,
+            }}
+          >
+            {item.description}
+          </Text>
+
+          {!item.unlocked && (
+            <View
+              style={{
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: colors.bgSubtle,
+                overflow: 'hidden',
+                marginTop: 7,
+              }}
+            >
+              <View
+                style={{
+                  width: `${pct}%`,
+                  height: '100%',
+                  backgroundColor: item.color,
+                  borderRadius: 2,
+                }}
+              />
             </View>
           )}
         </View>
-      </Pressable>
+      </TouchableOpacity>
     );
   },
 );
 
 export const ProfileScreen = () => {
-  const { user, setUserData } = useAuth();
+  const { user } = useAuth();
   const { colors, isDark } = useTheme();
-  const { showAlert, toast } = useDialog();
 
   const [groupCount, setGroupCount] = useState(0);
   const [monthlySeries, setMonthlySeries] = useState<MonthlySeriesItem[]>([]);
@@ -279,8 +277,6 @@ export const ProfileScreen = () => {
   const [selectedIndex, setSelectedIndex] = useState<number>(5);
   const [selectedAchievement, setSelectedAchievement] =
     useState<AchievementItem | null>(null);
-  const [avatarSheetVisible, setAvatarSheetVisible] = useState(false);
-  const [savingAvatar, setSavingAvatar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -388,38 +384,6 @@ export const ProfileScreen = () => {
         void fetchData(false);
       }
     }, [fetchData]),
-  );
-
-  const handleUpdateAvatar = useCallback(
-    async (nextAvatarUrl: string | null) => {
-      if (savingAvatar) return;
-      setSavingAvatar(true);
-      try {
-        const res = await apiClient.patch('/users/me', {
-          avatarUrl: nextAvatarUrl,
-        });
-        if (res.data) {
-          await setUserData(res.data);
-        } else if (user) {
-          await setUserData({ ...user, avatarUrl: nextAvatarUrl });
-        }
-        toast(
-          nextAvatarUrl
-            ? 'Foto de perfil actualizada'
-            : 'Foto de perfil eliminada',
-        );
-      } catch (e: any) {
-        const msg =
-          e.response?.data?.message || 'No se pudo actualizar la foto de perfil.';
-        await showAlert({
-          title: 'Error',
-          message: Array.isArray(msg) ? msg[0] : msg,
-        });
-      } finally {
-        setSavingAvatar(false);
-      }
-    },
-    [savingAvatar, setUserData, showAlert, toast, user],
   );
 
   const selectedMonth =
@@ -555,52 +519,18 @@ export const ProfileScreen = () => {
             alignItems: 'center',
           }}
         >
-          <TouchableOpacity
-            testID="profile-avatar-button"
-            activeOpacity={0.85}
-            disabled={savingAvatar}
-            onPress={() => setAvatarSheetVisible(true)}
-            accessibilityLabel="Cambiar foto de perfil"
-            style={{ position: 'relative', marginBottom: 14 }}
-          >
-            <UserAvatar
-              testID="profile-avatar"
-              name={user?.name}
-              avatarUrl={user?.avatarUrl}
-              size={84}
-              backgroundColor="rgba(255,255,255,0.2)"
-              borderWidth={3}
-              borderColor="rgba(255,255,255,0.38)"
-              fontSize={32}
-              fontFamily="Outfit_800ExtraBold"
-            />
-            <View
-              style={{
-                position: 'absolute',
-                right: -2,
-                bottom: -2,
-                width: 28,
-                height: 28,
-                borderRadius: 14,
-                backgroundColor: '#FFFFFF',
-                borderWidth: 2,
-                borderColor: isDark ? '#1D4ED8' : '#2563EB',
-                alignItems: 'center',
-                justifyContent: 'center',
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.18,
-                shadowRadius: 4,
-                elevation: 3,
-              }}
-            >
-              {savingAvatar ? (
-                <Spinner size={12} color="#2563EB" />
-              ) : (
-                <Camera size={14} color="#2563EB" />
-              )}
-            </View>
-          </TouchableOpacity>
+          <UserAvatar
+            testID="profile-avatar"
+            name={user?.name}
+            avatarUrl={user?.avatarUrl}
+            size={84}
+            backgroundColor="rgba(255,255,255,0.2)"
+            borderWidth={3}
+            borderColor="rgba(255,255,255,0.38)"
+            fontSize={32}
+            fontFamily="Outfit_800ExtraBold"
+            style={{ marginBottom: 14 }}
+          />
 
           <Text
             style={{
@@ -901,7 +831,7 @@ export const ProfileScreen = () => {
         )}
 
         {/* Achievements / Logros */}
-        <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
+        <View style={{ paddingHorizontal: 20, paddingTop: 18 }}>
           <View
             style={{
               flexDirection: 'row',
@@ -1004,30 +934,30 @@ export const ProfileScreen = () => {
             })}
           </View>
 
-          <View style={{ gap: 8 }}>
-            {filteredAchievements.length === 0 ? (
-              <View
+          {filteredAchievements.length === 0 ? (
+            <View
+              style={{
+                backgroundColor: colors.bgCard,
+                borderRadius: 16,
+                padding: 20,
+                alignItems: 'center',
+              }}
+            >
+              <Text
                 style={{
-                  backgroundColor: colors.bgCard,
-                  borderRadius: 14,
-                  padding: 18,
-                  alignItems: 'center',
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 13,
+                  color: colors.textMuted,
                 }}
               >
-                <Text
-                  style={{
-                    fontFamily: 'Inter_400Regular',
-                    fontSize: 13,
-                    color: colors.textMuted,
-                  }}
-                >
-                  {achievementFilter === 'UNLOCKED'
-                    ? 'Todavía no completaste logros.'
-                    : 'Completaste todos los logros disponibles.'}
-                </Text>
-              </View>
-            ) : (
-              filteredAchievements.map((b) => (
+                {achievementFilter === 'UNLOCKED'
+                  ? 'Todavía no completaste logros.'
+                  : 'Completaste todos los logros disponibles.'}
+              </Text>
+            </View>
+          ) : (
+            <View style={{ gap: 8 }}>
+              {filteredAchievements.map((b) => (
                 <AchievementRow
                   key={b.code}
                   item={b}
@@ -1035,13 +965,13 @@ export const ProfileScreen = () => {
                   isDark={isDark}
                   onPress={handleOpenAchievement}
                 />
-              ))
-            )}
-          </View>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
 
-      {/* Modal local instantáneo de detalle de logro (sin pasar por el DialogProvider raíz) */}
+      {/* Modal local instantáneo de detalle de logro (logo + texto al costado) */}
       <Modal
         visible={Boolean(selectedAchievement)}
         transparent
@@ -1070,8 +1000,8 @@ export const ProfileScreen = () => {
                 width: '100%',
                 maxWidth: 380,
                 backgroundColor: colors.bgCard,
-                borderRadius: 24,
-                padding: 22,
+                borderRadius: 22,
+                padding: 20,
                 borderWidth: isDark ? 1 : 0,
                 borderColor: colors.border,
                 shadowColor: '#000',
@@ -1081,78 +1011,78 @@ export const ProfileScreen = () => {
                 elevation: 10,
               }}
             >
+              {/* Encabezado horizontal: logo + título/estado al costado + cerrar */}
               <View
                 style={{
                   flexDirection: 'row',
-                  justifyContent: 'flex-end',
-                  marginBottom: 2,
+                  alignItems: 'center',
+                  gap: 13,
+                  marginBottom: 14,
                 }}
               >
+                <View
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 14,
+                    backgroundColor: `${selectedAchievement.color}1C`,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <SelectedAchievementIcon
+                    size={24}
+                    color={selectedAchievement.color}
+                  />
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Outfit_700Bold',
+                      fontSize: 17,
+                      color: colors.textPrimary,
+                      marginBottom: 4,
+                    }}
+                  >
+                    {selectedAchievement.title}
+                  </Text>
+                  <View
+                    style={{
+                      alignSelf: 'flex-start',
+                      backgroundColor: selectedAchievement.unlocked
+                        ? '#10B98120'
+                        : colors.brandLight,
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 11,
+                        color: selectedAchievement.unlocked
+                          ? '#10B981'
+                          : colors.brand,
+                      }}
+                    >
+                      {selectedAchievement.unlocked
+                        ? selectedAchievementDate
+                          ? `Completado el ${selectedAchievementDate}`
+                          : 'Completado'
+                        : 'En progreso'}
+                    </Text>
+                  </View>
+                </View>
+
                 <TouchableOpacity
                   onPress={() => setSelectedAchievement(null)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={{ alignSelf: 'flex-start' }}
                 >
                   <X size={20} color={colors.textMuted} />
                 </TouchableOpacity>
-              </View>
-
-              <View
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 16,
-                  backgroundColor: `${selectedAchievement.color}18`,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  alignSelf: 'center',
-                  marginBottom: 12,
-                }}
-              >
-                <SelectedAchievementIcon
-                  size={26}
-                  color={selectedAchievement.color}
-                />
-              </View>
-
-              <Text
-                style={{
-                  fontFamily: 'Outfit_700Bold',
-                  fontSize: 19,
-                  color: colors.textPrimary,
-                  textAlign: 'center',
-                  marginBottom: 6,
-                }}
-              >
-                {selectedAchievement.title}
-              </Text>
-
-              <View
-                style={{
-                  alignSelf: 'center',
-                  backgroundColor: selectedAchievement.unlocked
-                    ? '#10B98120'
-                    : colors.brandLight,
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                  borderRadius: 99,
-                  marginBottom: 12,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: 'Inter_600SemiBold',
-                    fontSize: 11,
-                    color: selectedAchievement.unlocked
-                      ? '#10B981'
-                      : colors.brand,
-                  }}
-                >
-                  {selectedAchievement.unlocked
-                    ? selectedAchievementDate
-                      ? `Completado el ${selectedAchievementDate}`
-                      : 'Completado'
-                    : 'En progreso'}
-                </Text>
               </View>
 
               <Text
@@ -1161,19 +1091,18 @@ export const ProfileScreen = () => {
                   fontSize: 14,
                   lineHeight: 20,
                   color: colors.textSecondary,
-                  textAlign: 'center',
-                  marginBottom: selectedAchievement.unlocked ? 20 : 14,
+                  marginBottom: selectedAchievement.unlocked ? 18 : 14,
                 }}
               >
                 {selectedAchievement.description}
               </Text>
 
               {!selectedAchievement.unlocked && (
-                <View style={{ gap: 6, marginBottom: 20 }}>
+                <View style={{ gap: 6, marginBottom: 18 }}>
                   <View
                     style={{
-                      height: 7,
-                      borderRadius: 4,
+                      height: 6,
+                      borderRadius: 3,
                       backgroundColor: colors.bgSubtle,
                       overflow: 'hidden',
                     }}
@@ -1183,7 +1112,7 @@ export const ProfileScreen = () => {
                         width: `${selectedAchievementPct}%`,
                         height: '100%',
                         backgroundColor: selectedAchievement.color,
-                        borderRadius: 4,
+                        borderRadius: 3,
                       }}
                     />
                   </View>
@@ -1192,7 +1121,6 @@ export const ProfileScreen = () => {
                       fontFamily: 'Inter_500Medium',
                       fontSize: 12,
                       color: colors.textMuted,
-                      textAlign: 'center',
                     }}
                   >
                     Avance actual: {selectedAchievement.progressLabel}
@@ -1206,8 +1134,8 @@ export const ProfileScreen = () => {
                 onPress={() => setSelectedAchievement(null)}
                 style={{
                   backgroundColor: colors.brand,
-                  borderRadius: 14,
-                  paddingVertical: 13,
+                  borderRadius: 13,
+                  paddingVertical: 12,
                   alignItems: 'center',
                 }}
               >
@@ -1225,15 +1153,6 @@ export const ProfileScreen = () => {
           </View>
         ) : null}
       </Modal>
-
-      <AvatarPickerSheet
-        visible={avatarSheetVisible}
-        hasAvatar={Boolean(user?.avatarUrl)}
-        busy={savingAvatar}
-        onClose={() => setAvatarSheetVisible(false)}
-        onSelectAvatar={(dataUri) => handleUpdateAvatar(dataUri)}
-        onRemoveAvatar={() => handleUpdateAvatar(null)}
-      />
     </View>
   );
 };
