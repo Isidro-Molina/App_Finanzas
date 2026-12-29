@@ -14,6 +14,21 @@ import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { TransactionQueryDto } from './dto/transaction-query.dto';
 import { ExportCsvQueryDto } from './dto/export-csv-query.dto';
 
+const SHORT_MONTH_LABELS = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+];
+
 @Injectable()
 export class TransactionsService {
   constructor(
@@ -147,6 +162,223 @@ export class TransactionsService {
       balance: +(totalIncome - totalExpense).toFixed(2),
       expenseCount,
       byCategory: Object.values(byCategory).sort((a, b) => b.total - a.total),
+    };
+  }
+
+  // ─── Analítica avanzada (evolución anual, comparativa mensual y tabla por categoría) ──
+
+  async getAnalytics(userId: string, year: number, month?: number) {
+    const now = new Date();
+    const safeYear =
+      Number.isInteger(year) && year >= 2000 && year <= 2100
+        ? year
+        : now.getFullYear();
+    const safeMonth =
+      typeof month === 'number' && month >= 1 && month <= 12
+        ? month
+        : safeYear === now.getFullYear()
+          ? now.getMonth() + 1
+          : 12;
+
+    const yearStart = new Date(safeYear, 0, 1);
+    const yearEnd = new Date(safeYear + 1, 0, 1);
+
+    // Para comparar enero contra diciembre del año anterior, incluimos diciembre de year - 1 si safeMonth === 1
+    const queryStart =
+      safeMonth === 1 ? new Date(safeYear - 1, 11, 1) : yearStart;
+
+    const transactions = await this.prisma.transaction.findMany({
+      where: {
+        userId,
+        date: { gte: queryStart, lt: yearEnd },
+      },
+      include: {
+        category: { select: { id: true, name: true, icon: true } },
+      },
+      orderBy: { date: 'asc' },
+    });
+
+    const monthlyEvolution = SHORT_MONTH_LABELS.map((label, idx) => ({
+      month: idx + 1,
+      label,
+      income: 0,
+      expense: 0,
+      balance: 0,
+      transactionCount: 0,
+    }));
+
+    const prevMonth = safeMonth === 1 ? 12 : safeMonth - 1;
+    const prevMonthYear = safeMonth === 1 ? safeYear - 1 : safeYear;
+
+    let prevMonthIncome = 0;
+    let prevMonthExpense = 0;
+
+    type CategoryAgg = {
+      categoryId: string;
+      name: string;
+      icon: string | null;
+      total: number;
+      count: number;
+      previousMonthTotal: number;
+    };
+
+    const annualExpenseCategories = new Map<string, CategoryAgg>();
+    const monthlyExpenseCategories = new Map<string, CategoryAgg>();
+    const prevMonthExpenseByCategory = new Map<string, number>();
+
+    for (const tx of transactions) {
+      const txDate = new Date(tx.date);
+      const txYear = txDate.getFullYear();
+      const txMonth = txDate.getMonth() + 1;
+      const amount = Number(tx.amount);
+      const catId = tx.categoryId || 'unknown';
+      const catName = tx.category?.name ?? 'Sin categoría';
+      const catIcon = tx.category?.icon ?? null;
+
+      if (txYear === prevMonthYear && txMonth === prevMonth) {
+        if (tx.type === 'INCOME') {
+          prevMonthIncome += amount;
+        } else {
+          prevMonthExpense += amount;
+          prevMonthExpenseByCategory.set(
+            catId,
+            (prevMonthExpenseByCategory.get(catId) ?? 0) + amount,
+          );
+        }
+      }
+
+      if (txYear !== safeYear) continue;
+
+      const bucket = monthlyEvolution[txMonth - 1];
+      bucket.transactionCount += 1;
+      if (tx.type === 'INCOME') {
+        bucket.income += amount;
+      } else {
+        bucket.expense += amount;
+
+        const annEntry = annualExpenseCategories.get(catId) ?? {
+          categoryId: catId,
+          name: catName,
+          icon: catIcon,
+          total: 0,
+          count: 0,
+          previousMonthTotal: 0,
+        };
+        annEntry.total += amount;
+        annEntry.count += 1;
+        annualExpenseCategories.set(catId, annEntry);
+
+        if (txMonth === safeMonth) {
+          const monthEntry = monthlyExpenseCategories.get(catId) ?? {
+            categoryId: catId,
+            name: catName,
+            icon: catIcon,
+            total: 0,
+            count: 0,
+            previousMonthTotal: 0,
+          };
+          monthEntry.total += amount;
+          monthEntry.count += 1;
+          monthlyExpenseCategories.set(catId, monthEntry);
+        }
+      }
+    }
+
+    let annualIncome = 0;
+    let annualExpense = 0;
+    let activeMonths = 0;
+
+    for (const bucket of monthlyEvolution) {
+      bucket.income = +bucket.income.toFixed(2);
+      bucket.expense = +bucket.expense.toFixed(2);
+      bucket.balance = +(bucket.income - bucket.expense).toFixed(2);
+      annualIncome += bucket.income;
+      annualExpense += bucket.expense;
+      if (bucket.transactionCount > 0) activeMonths += 1;
+    }
+
+    const currentBucket = monthlyEvolution[safeMonth - 1];
+    const calcDeltaPct = (current: number, previous: number): number | null => {
+      if (previous <= 0) return current > 0 ? 100 : 0;
+      return +(((current - previous) / previous) * 100).toFixed(1);
+    };
+
+    const currentExpense = currentBucket.expense;
+    const currentIncome = currentBucket.income;
+    const prevExpenseRounded = +prevMonthExpense.toFixed(2);
+    const prevIncomeRounded = +prevMonthIncome.toFixed(2);
+
+    const buildCategoryRows = (
+      map: Map<string, CategoryAgg>,
+      grandTotal: number,
+      includePrevMonth: boolean,
+    ) =>
+      Array.from(map.values())
+        .sort((a, b) => b.total - a.total)
+        .map((entry) => {
+          const total = +entry.total.toFixed(2);
+          const prevTotal = includePrevMonth
+            ? +(prevMonthExpenseByCategory.get(entry.categoryId) ?? 0).toFixed(
+                2,
+              )
+            : null;
+          return {
+            categoryId: entry.categoryId,
+            name: entry.name,
+            icon: entry.icon,
+            total,
+            count: entry.count,
+            avgPerTx: +(total / Math.max(1, entry.count)).toFixed(2),
+            sharePct:
+              grandTotal > 0 ? +((total / grandTotal) * 100).toFixed(1) : 0,
+            previousMonthTotal: prevTotal,
+            deltaPct:
+              prevTotal !== null ? calcDeltaPct(total, prevTotal) : null,
+          };
+        });
+
+    const divisor = Math.max(1, activeMonths);
+    const annualBalance = +(annualIncome - annualExpense).toFixed(2);
+
+    return {
+      year: safeYear,
+      month: safeMonth,
+      monthlyEvolution,
+      monthComparison: {
+        currentMonth: safeMonth,
+        currentYear: safeYear,
+        previousMonth: prevMonth,
+        previousYear: prevMonthYear,
+        currentExpense,
+        previousExpense: prevExpenseRounded,
+        expenseDeltaPct: calcDeltaPct(currentExpense, prevExpenseRounded),
+        currentIncome,
+        previousIncome: prevIncomeRounded,
+        incomeDeltaPct: calcDeltaPct(currentIncome, prevIncomeRounded),
+        currentBalance: currentBucket.balance,
+        previousBalance: +(prevIncomeRounded - prevExpenseRounded).toFixed(2),
+      },
+      annualTotals: {
+        income: +annualIncome.toFixed(2),
+        expense: +annualExpense.toFixed(2),
+        balance: annualBalance,
+        avgMonthlyExpense: +(annualExpense / divisor).toFixed(2),
+        avgMonthlyIncome: +(annualIncome / divisor).toFixed(2),
+        savingsRatePct:
+          annualIncome > 0
+            ? +((annualBalance / annualIncome) * 100).toFixed(1)
+            : 0,
+      },
+      monthlyCategories: buildCategoryRows(
+        monthlyExpenseCategories,
+        currentExpense,
+        true,
+      ),
+      annualCategories: buildCategoryRows(
+        annualExpenseCategories,
+        annualExpense,
+        false,
+      ),
     };
   }
 

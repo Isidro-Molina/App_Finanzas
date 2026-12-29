@@ -4,6 +4,11 @@ import * as SecureStore from 'expo-secure-store';
 import apiClient, { setOnUnauthorizedCallback } from '../api/client';
 import type { PaymentMethod } from '../utils/paymentApps';
 import type { CurrencyCode } from '../utils/exchangeRates';
+import {
+  identifyAnalyticsUser,
+  resetAnalyticsUser,
+} from '../utils/analytics';
+import { clearPushTokenOnServerAsync } from '../utils/pushNotifications';
 
 export type RegionCode = 'AR' | 'LATAM' | 'GLOBAL';
 export type { CurrencyCode };
@@ -20,6 +25,7 @@ export interface User {
   paymentBank?: string | null;
   paymentMethods?: PaymentMethod[];
   visibleCurrencies?: CurrencyCode[];
+  notificationsEnabled?: boolean;
   planTier?: 'FREE' | 'PRO';
   proExpiresAt?: string | null;
 }
@@ -107,6 +113,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(userData);
     await SecureStore.setItemAsync(TOKEN_KEY, accessToken);
     await persistUserLocally(userData);
+    identifyAnalyticsUser(userData.id, {
+      regionCode: userData.regionCode ?? 'AR',
+      planTier: userData.planTier ?? 'FREE',
+    });
   }
 
   async function login(email: string, password: string) {
@@ -128,6 +138,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   async function logout() {
     const previousUserId = user?.id;
+    await clearPushTokenOnServerAsync();
+    resetAnalyticsUser();
     setUser(null);
     setToken(null);
     await SecureStore.deleteItemAsync(TOKEN_KEY);

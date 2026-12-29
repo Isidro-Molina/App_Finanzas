@@ -16,6 +16,7 @@ import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
+import { UpdatePushTokenDto } from './dto/update-push-token.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { Throttle } from '@nestjs/throttler';
 
@@ -78,6 +79,18 @@ export class UsersController {
     @Body() dto: CompleteOnboardingDto,
   ) {
     return this.usersService.completeOnboarding(req.user.userId, dto);
+  }
+
+  /**
+   * PATCH /api/v1/users/me/push-token
+   * Registra o elimina el expoPushToken del dispositivo y sincroniza la preferencia de push.
+   */
+  @Patch('me/push-token')
+  updatePushToken(
+    @Request() req: { user: { userId: string } },
+    @Body() dto: UpdatePushTokenDto,
+  ) {
+    return this.usersService.updatePushToken(req.user.userId, dto);
   }
 
   /**

@@ -44,12 +44,16 @@ model User {
   paymentBank         String?  // Entidad principal (Ej: "Mercado Pago", "Galicia", "Brubank")
   paymentMethods      Json     @default("[]") // Lista de cuentas de cobro [{ id, bank, alias, currency, isDefault }]
   visibleCurrencies   String[]  @default(["ARS", "USD", "EUR"]) // Max. 3 en Gratis; todas en Pro / Plan Viaje
-  planTier            String    @default("FREE") // "FREE" | "PRO"
-  proExpiresAt        DateTime?                  // Vencimiento de suscripcion o Plan Viaje
-  revenueCatAppUserId String?   @unique
-  shortcutTokenHash   String?   @unique          // Hash SHA-256 del token para Atajos de iOS
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  planTier             String    @default("FREE") // "FREE" | "PRO"
+  proExpiresAt         DateTime?                  // Vencimiento de suscripcion o Plan Viaje
+  revenueCatAppUserId  String?   @unique
+  shortcutTokenHash    String?   @unique          // Hash SHA-256 del token para Atajos de iOS
+  appleUserId          String?   @unique          // Identificador sub de Sign in with Apple
+  appleRefreshToken    String?                    // Refresh token de Apple para revocacion al eliminar cuenta
+  expoPushToken        String?                    // Token Expo Push para notificaciones push
+  notificationsEnabled Boolean   @default(true)   // Preferencia de notificaciones push sincronizada con Ajustes
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   // Relaciones
   personalTransactions Transaction[]
@@ -183,9 +187,10 @@ model Group {
   name        String   // Ej: "Asado Finde", "Viaje a Mendoza"
   description String?  // Descripción opcional del grupo
   icon        String?  // Emoji o ícono opcional
-  isSettled   Boolean  @default(false) // true = grupo saldado/cerrado
-  strictPayments Boolean @default(false) // true = solo quien pagó puede confirmar cobros
-  createdAt   DateTime @default(now())
+  isSettled          Boolean  @default(false) // true = grupo saldado/cerrado
+  strictPayments     Boolean  @default(false) // true = solo quien pagó puede confirmar cobros
+  defaultSplitConfig Json?                    // Regla de división por defecto { mode: 'EQUAL' | 'PERCENTAGE', participants: [...] }
+  createdAt          DateTime @default(now())
 
   createdById String
   createdBy   User   @relation("GroupCreator", fields: [createdById], references: [id])

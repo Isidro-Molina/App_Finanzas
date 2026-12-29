@@ -114,6 +114,7 @@ jest.mock('lucide-react-native', () => ({
   Trash2: () => null,
   Lock: () => null,
   Users: () => null,
+  BarChart3: () => null,
 }));
 
 const MOCK_SUMMARY = {

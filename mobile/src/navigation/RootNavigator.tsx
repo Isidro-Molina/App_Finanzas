@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Platform, AppState, AppStateStatus } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { Spinner } from '../components/Spinner';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -7,11 +8,19 @@ import { useAuth } from '../context/AuthContext';
 import apiClient from '../api/client';
 import { useTheme } from '../context/ThemeContext';
 import { useNotificationPrefs } from '../context/NotificationPrefsContext';
+import { extractPushData } from '../utils/pushNotifications';
+import {
+  awaitDashboardRefresh,
+  awaitGroupDetailRefresh,
+  awaitGroupsListRefresh,
+  refreshAllActiveGroupDetails,
+} from '../utils/syncEvents';
 
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { ResetPasswordScreen } from '../screens/auth/ResetPasswordScreen';
 import { DashboardScreen } from '../screens/finances/DashboardScreen';
+import { AnalyticsScreen } from '../screens/finances/AnalyticsScreen';
 import { AddTransactionScreen } from '../screens/finances/AddTransactionScreen';
 import { GroupsScreen } from '../screens/split/GroupsScreen';
 import { GroupDetailScreen } from '../screens/split/GroupDetailScreen';
@@ -100,6 +109,42 @@ const MainTabs = () => {
       subscription.remove();
     };
   }, [notificationsEnabled, refreshUnread]);
+
+  // Auto-refresh silencioso en primer plano al recibir push de grupo/pago/presupuesto
+  useEffect(() => {
+    let receivedSub: Notifications.EventSubscription | null = null;
+    try {
+      receivedSub = Notifications.addNotificationReceivedListener(
+        (notification) => {
+          void refreshUnread();
+          const payload = extractPushData(notification);
+          const groupId = payload.groupId || payload.relatedId;
+
+          if (
+            payload.type === 'GROUP_EXPENSE' ||
+            payload.type === 'GROUP_INVITE' ||
+            payload.type === 'MEMBER_SUGGESTION'
+          ) {
+            if (groupId) {
+              void awaitGroupDetailRefresh(groupId).catch(() => {});
+            } else {
+              void refreshAllActiveGroupDetails().catch(() => {});
+            }
+            void awaitGroupsListRefresh().catch(() => {});
+            void awaitDashboardRefresh().catch(() => {});
+          } else if (payload.type === 'BUDGET_ALERT') {
+            void awaitDashboardRefresh().catch(() => {});
+          }
+        },
+      );
+    } catch {
+      // Silencioso en entornos sin módulo nativo de notificaciones
+    }
+
+    return () => {
+      receivedSub?.remove();
+    };
+  }, [refreshUnread]);
 
   return (
     <Tab.Navigator
@@ -207,6 +252,11 @@ export const RootNavigator = () => {
               name="AddTransaction"
               component={AddTransactionScreen}
               options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="Analytics"
+              component={AnalyticsScreen}
+              options={{ animation: 'slide_from_right' }}
             />
             <RootStack.Screen
               name="AddGroupExpense"

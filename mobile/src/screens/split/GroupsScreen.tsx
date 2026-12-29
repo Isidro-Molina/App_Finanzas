@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import { Users, Plus, X, Lock, ChevronRight } from 'lucide-react-native';
 import { Spinner } from '../../components/Spinner';
 import { UserAvatar } from '../../components/UserAvatar';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
+import { registerGroupsListRefresh } from '../../utils/syncEvents';
 
 interface Group {
   id: string;
@@ -120,6 +121,10 @@ export const GroupsScreen = () => {
       setRefreshing(false);
     }
   }, []);
+
+  useEffect(() => {
+    return registerGroupsListRefresh(fetchGroups);
+  }, [fetchGroups]);
 
   useFocusEffect(
     useCallback(() => {

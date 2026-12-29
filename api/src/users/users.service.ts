@@ -5,12 +5,14 @@ import {
   UnauthorizedException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { BillingService } from 'src/billing/billing.service';
 import { MailService } from 'src/mail/mail.service';
+import { AppleAuthService } from 'src/auth/apple-auth.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import {
@@ -22,6 +24,7 @@ import {
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
+import { UpdatePushTokenDto } from './dto/update-push-token.dto';
 import {
   CurrencyCode,
   FREE_MAX_VISIBLE_CURRENCIES,
@@ -41,6 +44,7 @@ export const SAFE_USER_SELECT = {
   paymentBank: true,
   paymentMethods: true,
   visibleCurrencies: true,
+  notificationsEnabled: true,
   planTier: true,
   proExpiresAt: true,
   createdAt: true,
@@ -98,6 +102,7 @@ export class UsersService {
     private prisma: PrismaService,
     private billingService: BillingService,
     private mailService: MailService,
+    @Optional() private appleAuthService?: AppleAuthService,
   ) {}
 
   /**
@@ -201,6 +206,7 @@ export class UsersService {
         user.visibleCurrencies.length > 0
           ? user.visibleCurrencies
           : ['ARS', 'USD', 'EUR'],
+      notificationsEnabled: user.notificationsEnabled ?? true,
       planTier: user.planTier ?? 'FREE',
       proExpiresAt: user.proExpiresAt ?? null,
       createdAt: user.createdAt,
@@ -354,9 +360,41 @@ export class UsersService {
             }
           : {}),
         ...(visibleCurrencies !== undefined ? { visibleCurrencies } : {}),
+        ...(dto.notificationsEnabled !== undefined
+          ? { notificationsEnabled: dto.notificationsEnabled }
+          : {}),
       },
       select: SAFE_USER_SELECT,
     });
+  }
+
+  /**
+   * Registra/actualiza el token de notificaciones push de Expo y la preferencia del usuario.
+   */
+  async updatePushToken(id: string, dto: UpdatePushTokenDto) {
+    await this.findById(id);
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(dto.expoPushToken !== undefined
+          ? { expoPushToken: dto.expoPushToken }
+          : {}),
+        ...(dto.notificationsEnabled !== undefined
+          ? { notificationsEnabled: dto.notificationsEnabled }
+          : {}),
+      },
+      select: {
+        id: true,
+        notificationsEnabled: true,
+        expoPushToken: true,
+      },
+    });
+
+    return {
+      notificationsEnabled: updated.notificationsEnabled,
+      hasPushToken: Boolean(updated.expoPushToken),
+    };
   }
 
   /**
@@ -446,7 +484,7 @@ export class UsersService {
 
     if (!user.passwordHash) {
       throw new BadRequestException(
-        'Tu cuenta fue creada con Google y no tiene contraseña actual. Usá "¿Olvidaste tu contraseña?" para configurar una.',
+        'Tu cuenta fue creada con Google o Apple y no tiene contraseña actual. Usá "¿Olvidaste tu contraseña?" para configurar una.',
       );
     }
 
@@ -561,7 +599,13 @@ export class UsersService {
 
     const user = await this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, isDeleted: true, passwordHash: true },
+      select: {
+        id: true,
+        isDeleted: true,
+        passwordHash: true,
+        appleUserId: true,
+        appleRefreshToken: true,
+      },
     });
 
     if (!user || user.isDeleted) {
@@ -584,6 +628,11 @@ export class UsersService {
     const { blockers } = await this.getDeletionBlockers(id);
     if (blockers.length > 0) {
       throw new BadRequestException(blockers[0].message);
+    }
+
+    // 1b. Revocar token de Sign in with Apple si corresponde (Guideline 5.1.1(v))
+    if (user.appleRefreshToken && this.appleAuthService) {
+      await this.appleAuthService.revokeToken(user.appleRefreshToken);
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -697,6 +746,10 @@ export class UsersService {
             proExpiresAt: null,
             revenueCatAppUserId: null,
             shortcutTokenHash: null,
+            appleUserId: null,
+            appleRefreshToken: null,
+            expoPushToken: null,
+            notificationsEnabled: false,
             isDeleted: true,
           },
         });

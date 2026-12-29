@@ -167,4 +167,78 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
       service.create('user-free', { name: 'Tercer grupo' }),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('debe guardar defaultSplitConfig por porcentajes cuando los miembros son activos y suman 100%', async () => {
+    mockPrisma.groupMember.findUnique.mockResolvedValue({
+      userId: 'admin-1',
+      groupId: 'group-1',
+      role: 'ADMIN',
+      status: 'ACTIVE',
+    });
+    mockPrisma.groupMember.findMany.mockResolvedValue([
+      { userId: 'admin-1' },
+      { userId: 'member-2' },
+    ]);
+    mockPrisma.group.update = jest.fn().mockResolvedValue({
+      id: 'group-1',
+      defaultSplitConfig: {
+        mode: 'PERCENTAGE',
+        participants: [
+          { userId: 'admin-1', included: true, percentage: 60 },
+          { userId: 'member-2', included: true, percentage: 40 },
+        ],
+      },
+    });
+
+    const result = await service.update('admin-1', 'group-1', {
+      defaultSplitConfig: {
+        mode: 'PERCENTAGE',
+        participants: [
+          { userId: 'admin-1', included: true, percentage: 60 },
+          { userId: 'member-2', included: true, percentage: 40 },
+        ],
+      },
+    });
+
+    expect(mockPrisma.group.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'group-1' },
+        data: expect.objectContaining({
+          defaultSplitConfig: {
+            mode: 'PERCENTAGE',
+            participants: [
+              { userId: 'admin-1', included: true, percentage: 60 },
+              { userId: 'member-2', included: true, percentage: 40 },
+            ],
+          },
+        }),
+      }),
+    );
+    expect(result.defaultSplitConfig).toBeDefined();
+  });
+
+  it('debe rechazar defaultSplitConfig en modo PERCENTAGE si no suma 100%', async () => {
+    mockPrisma.groupMember.findUnique.mockResolvedValue({
+      userId: 'admin-1',
+      groupId: 'group-1',
+      role: 'ADMIN',
+      status: 'ACTIVE',
+    });
+    mockPrisma.groupMember.findMany.mockResolvedValue([
+      { userId: 'admin-1' },
+      { userId: 'member-2' },
+    ]);
+
+    await expect(
+      service.update('admin-1', 'group-1', {
+        defaultSplitConfig: {
+          mode: 'PERCENTAGE',
+          participants: [
+            { userId: 'admin-1', included: true, percentage: 50 },
+            { userId: 'member-2', included: true, percentage: 30 },
+          ],
+        },
+      }),
+    ).rejects.toThrow('100%');
+  });
 });

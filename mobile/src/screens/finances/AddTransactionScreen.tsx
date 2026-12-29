@@ -20,6 +20,7 @@ import {
   Camera,
   Image as ImageIcon,
   ScanLine,
+  Mic,
   AlignLeft,
   Plus,
   X,
@@ -34,6 +35,10 @@ import { useSubscription } from '../../context/SubscriptionContext';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { Spinner } from '../../components/Spinner';
 import { CurrencyAmountHero } from '../../components/CurrencyAmountHero';
+import {
+  VoiceExpenseModal,
+  VoiceParsedDraft,
+} from '../../components/VoiceExpenseModal';
 import {
   DraftExpenseItem,
   ExpenseItemsEditor,
@@ -165,6 +170,7 @@ export const AddTransactionScreen: React.FC = () => {
     mapApiItemsToDraft(transaction?.items),
   );
   const [scanSheetOpen, setScanSheetOpen] = useState(false);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [scanningReceipt, setScanningReceipt] = useState(false);
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -227,6 +233,45 @@ export const AddTransactionScreen: React.FC = () => {
     } else {
       loadRates(code).then(() => {});
     }
+  };
+
+  const applyVoiceExpenseData = (draft: VoiceParsedDraft) => {
+    setType(draft.type === 'INCOME' ? 'INCOME' : 'EXPENSE');
+    if (draft.amount && Number(draft.amount) > 0) {
+      setAmount(formatNumberToAmountInput(Number(draft.amount)));
+    }
+    if (draft.description) {
+      setTitle(draft.description);
+    }
+    if (draft.date) {
+      const parsedDate = new Date(draft.date);
+      if (!isNaN(parsedDate.getTime())) {
+        setSelectedDate(parsedDate);
+      }
+    }
+    if (draft.suggestedCategoryId) {
+      setSelectedCategoryId(draft.suggestedCategoryId);
+    }
+    if (draft.currency && draft.currency !== 'ARS') {
+      const matchingOpt = visibleRateOptions.find(
+        (o) => o.currency === draft.currency,
+      );
+      if (matchingOpt) {
+        handleSelectRateOption(matchingOpt.code);
+      }
+    } else {
+      setRateOption('ARS');
+      setCustomRate('');
+      setInputInArs(false);
+    }
+    setOcrNotice(
+      draft.isFallback
+        ? `Borrador de voz de prueba: "${draft.transcript}". Revisá antes de guardar.`
+        : draft.transcript
+          ? `Reconocido por voz: "${draft.transcript}". Revisá antes de guardar.`
+          : 'Datos cargados por voz. Revisá antes de guardar.',
+    );
+    toast?.('Gasto cargado por voz');
   };
 
   const applyScannedReceiptData = (data: any) => {
@@ -642,35 +687,66 @@ export const AddTransactionScreen: React.FC = () => {
             )}
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity
-            testID="scan-receipt-open-button"
-            onPress={() => setScanSheetOpen(true)}
-            disabled={isBusy}
-            activeOpacity={0.8}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              borderRadius: 12,
-              backgroundColor: colors.brandLight,
-              borderWidth: 1,
-              borderColor: `${colors.brand}35`,
-              opacity: isBusy ? 0.5 : 1,
-            }}
-          >
-            <ScanLine size={15} color={colors.brand} />
-            <Text
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <TouchableOpacity
+              testID="voice-expense-open-button"
+              onPress={() => setVoiceModalOpen(true)}
+              disabled={isBusy}
+              activeOpacity={0.8}
               style={{
-                fontFamily: 'Inter_600SemiBold',
-                fontSize: 12,
-                color: colors.brand,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 11,
+                paddingVertical: 8,
+                borderRadius: 12,
+                backgroundColor: colors.bgCard,
+                borderWidth: 1,
+                borderColor: colors.border,
+                opacity: isBusy ? 0.5 : 1,
               }}
             >
-              Ticket
-            </Text>
-          </TouchableOpacity>
+              <Mic size={15} color={colors.brand} />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 12,
+                  color: colors.textPrimary,
+                }}
+              >
+                Voz
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="scan-receipt-open-button"
+              onPress={() => setScanSheetOpen(true)}
+              disabled={isBusy}
+              activeOpacity={0.8}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 12,
+                backgroundColor: colors.brandLight,
+                borderWidth: 1,
+                borderColor: `${colors.brand}35`,
+                opacity: isBusy ? 0.5 : 1,
+              }}
+            >
+              <ScanLine size={15} color={colors.brand} />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 12,
+                  color: colors.brand,
+                }}
+              >
+                Ticket
+              </Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
@@ -1643,6 +1719,12 @@ export const AddTransactionScreen: React.FC = () => {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <VoiceExpenseModal
+        visible={voiceModalOpen}
+        onClose={() => setVoiceModalOpen(false)}
+        onParsed={applyVoiceExpenseData}
+      />
     </KeyboardAvoidingView>
   );
 };

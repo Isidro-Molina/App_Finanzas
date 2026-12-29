@@ -892,6 +892,12 @@ export const DashboardScreen = () => {
             totalExpense={summary?.totalExpense ?? 0}
             selectedCategoryName={selectedCategoryFilter}
             onSelectCategory={setSelectedCategoryFilter}
+            onOpenAnalytics={() =>
+              navigation.navigate('Analytics', {
+                month: currentMonth,
+                year: currentYear,
+              })
+            }
           />
         </View>
 

@@ -200,10 +200,86 @@ describe('AuthService - Autenticación y recuperación de cuenta', () => {
         data: {
           email: 'isidro.molina@finova.com',
           name: 'Isidro Molina',
+          avatarUrl: null,
           passwordHash: '',
         },
       });
       expect(res.accessToken).toBe('mock-jwt-token');
+    });
+  });
+
+  describe('appleAuth - Sign in with Apple (Guideline 4.8)', () => {
+    it('crea cuenta nueva con Hide My Email y fullName enviado por Apple', async () => {
+      const mockAppleAuth = {
+        verifyIdentityToken: jest.fn().mockResolvedValue({
+          sub: 'apple-sub-123',
+          email: 'relay123@privaterelay.appleid.com',
+          emailVerified: true,
+          isPrivateEmail: true,
+        }),
+        exchangeAuthorizationCode: jest
+          .fn()
+          .mockResolvedValue('apple-refresh-xyz'),
+      };
+      (service as any).appleAuthService = mockAppleAuth;
+      mockPrisma.user.findUnique = jest.fn().mockResolvedValue(null);
+      mockUsersService.findByEmail.mockResolvedValue(null);
+      mockPrisma.user.create.mockResolvedValue({
+        id: 'user-apple-1',
+        email: 'relay123@privaterelay.appleid.com',
+        name: 'Laura Gómez',
+        appleUserId: 'apple-sub-123',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const res = await service.appleAuth({
+        identityToken: 'apple-jwt-token',
+        authorizationCode: 'apple-auth-code',
+        fullName: { givenName: 'Laura', familyName: 'Gómez' },
+      });
+
+      expect(mockPrisma.user.create).toHaveBeenCalledWith({
+        data: {
+          email: 'relay123@privaterelay.appleid.com',
+          name: 'Laura Gómez',
+          passwordHash: '',
+          appleUserId: 'apple-sub-123',
+          appleRefreshToken: 'apple-refresh-xyz',
+        },
+      });
+      expect(res.accessToken).toBe('mock-jwt-token');
+      expect(res.user.name).toBe('Laura Gómez');
+    });
+
+    it('inicia sesión directamente por appleUserId en accesos posteriores sin email', async () => {
+      const mockAppleAuth = {
+        verifyIdentityToken: jest.fn().mockResolvedValue({
+          sub: 'apple-sub-returning',
+          email: null,
+          emailVerified: false,
+          isPrivateEmail: false,
+        }),
+        exchangeAuthorizationCode: jest.fn().mockResolvedValue(null),
+      };
+      (service as any).appleAuthService = mockAppleAuth;
+      mockPrisma.user.findUnique = jest.fn().mockResolvedValue({
+        id: 'user-apple-2',
+        email: 'returning@privaterelay.appleid.com',
+        name: 'Usuario Apple',
+        appleUserId: 'apple-sub-returning',
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const res = await service.appleAuth({
+        identityToken: 'returning-apple-jwt',
+      });
+
+      expect(res.accessToken).toBe('mock-jwt-token');
+      expect(res.user.id).toBe('user-apple-2');
+      expect(mockPrisma.user.create).not.toHaveBeenCalled();
     });
   });
 });

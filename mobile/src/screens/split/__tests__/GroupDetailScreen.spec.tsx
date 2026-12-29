@@ -108,6 +108,8 @@ jest.mock('lucide-react-native', () => ({
   Eye: () => null,
   Wallet: () => null,
   List: () => null,
+  Percent: () => null,
+  RotateCcw: () => null,
 }));
 
 const sampleGroup = {

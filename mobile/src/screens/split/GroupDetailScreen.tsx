@@ -62,6 +62,12 @@ import {
 } from '../../utils/exchangeRates';
 import { getCategoryColor } from '../../utils/categoryColors';
 import type { PaymentMethod } from '../../utils/paymentApps';
+import {
+  DefaultSplitEditor,
+  EditableDefaultSplitMember,
+  GroupDefaultSplitConfig,
+  buildDefaultSplitPayload,
+} from '../../components/split/DefaultSplitEditor';
 
 interface Member {
   userId: string;
@@ -84,6 +90,7 @@ interface GroupDetail {
   icon?: string | null;
   isSettled: boolean;
   strictPayments?: boolean;
+  defaultSplitConfig?: GroupDefaultSplitConfig | null;
   members: Member[];
   createdBy: { id?: string; name: string; email?: string };
 }
@@ -194,6 +201,13 @@ export const GroupDetailScreen = () => {
   const [editDesc, setEditDesc] = useState('');
   const [editIcon, setEditIcon] = useState<string | null>(null);
   const [editStrictPayments, setEditStrictPayments] = useState(false);
+  const [editDefaultSplitEnabled, setEditDefaultSplitEnabled] = useState(false);
+  const [editDefaultSplitMode, setEditDefaultSplitMode] = useState<
+    'EQUAL' | 'PERCENTAGE'
+  >('EQUAL');
+  const [editDefaultSplitMembers, setEditDefaultSplitMembers] = useState<
+    EditableDefaultSplitMember[]
+  >([]);
   const [savingGroup, setSavingGroup] = useState(false);
 
   // Bottom sheet detalle de gasto
@@ -292,7 +306,64 @@ export const GroupDetailScreen = () => {
     setEditDesc(group.description || '');
     setEditIcon(group.icon || null);
     setEditStrictPayments(group.strictPayments ?? false);
+
+    const existingRule = group.defaultSplitConfig;
+    const hasRule = Boolean(
+      existingRule &&
+        Array.isArray(existingRule.participants) &&
+        existingRule.participants.length > 0,
+    );
+    setEditDefaultSplitEnabled(hasRule);
+    setEditDefaultSplitMode(
+      existingRule?.mode === 'PERCENTAGE' ? 'PERCENTAGE' : 'EQUAL',
+    );
+
+    const ruleByUser = new Map(
+      (existingRule?.participants ?? []).map((p) => [p.userId, p]),
+    );
+    const memberCount = Math.max(1, group.members.length);
+    const equalPct = +(100 / memberCount).toFixed(2);
+
+    setEditDefaultSplitMembers(
+      group.members.map((m, idx) => {
+        const saved = ruleByUser.get(m.userId);
+        const fallbackPct =
+          idx === 0
+            ? +(100 - equalPct * (memberCount - 1)).toFixed(2)
+            : equalPct;
+        const pct =
+          saved && typeof saved.percentage === 'number'
+            ? saved.percentage
+            : fallbackPct;
+        return {
+          userId: m.userId,
+          name: m.user.name,
+          avatarUrl: m.user.avatarUrl ?? null,
+          included: saved ? Boolean(saved.included) : true,
+          percentageText: String(pct),
+        };
+      }),
+    );
+
     setIsEditGroupOpen(true);
+  };
+
+  const distributeDefaultPercentagesEqually = (
+    list: EditableDefaultSplitMember[],
+  ) => {
+    const includedIndices = list
+      .map((m, idx) => (m.included ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (includedIndices.length === 0) return list;
+
+    const base = Math.floor((100 / includedIndices.length) * 100) / 100;
+    const remainder = +(100 - base * includedIndices.length).toFixed(2);
+    return list.map((m, idx) => {
+      if (!m.included) return { ...m, percentageText: '0' };
+      const isFirstIncluded = idx === includedIndices[0];
+      const val = isFirstIncluded ? +(base + remainder).toFixed(2) : base;
+      return { ...m, percentageText: String(val) };
+    });
   };
 
   const handlePickImage = async () => {
@@ -335,6 +406,21 @@ export const GroupDetailScreen = () => {
       });
       return;
     }
+
+    const splitValidation = buildDefaultSplitPayload(
+      editDefaultSplitEnabled,
+      editDefaultSplitMode,
+      editDefaultSplitMembers,
+    );
+    if (!splitValidation.valid) {
+      await showAlert({
+        title: 'División por defecto inválida',
+        message:
+          splitValidation.error || 'Revisá los porcentajes y participantes.',
+      });
+      return;
+    }
+
     setSavingGroup(true);
     try {
       await apiClient.patch(`/groups/${groupId}`, {
@@ -342,6 +428,7 @@ export const GroupDetailScreen = () => {
         description: editDesc.trim() || null,
         icon: editIcon || null,
         strictPayments: editStrictPayments,
+        defaultSplitConfig: splitValidation.payload,
       });
       setIsEditGroupOpen(false);
       fetchData(true);
@@ -2100,6 +2187,44 @@ export const GroupDetailScreen = () => {
                   />
                 </TouchableOpacity>
               </View>
+
+              {/* División por defecto configurable */}
+              <DefaultSplitEditor
+                enabled={editDefaultSplitEnabled}
+                mode={editDefaultSplitMode}
+                members={editDefaultSplitMembers}
+                onToggleEnabled={setEditDefaultSplitEnabled}
+                onChangeMode={(nextMode) => {
+                  setEditDefaultSplitMode(nextMode);
+                  if (nextMode === 'PERCENTAGE') {
+                    setEditDefaultSplitMembers((prev) =>
+                      distributeDefaultPercentagesEqually(prev),
+                    );
+                  }
+                }}
+                onToggleMember={(uid) => {
+                  setEditDefaultSplitMembers((prev) => {
+                    const toggled = prev.map((m) =>
+                      m.userId === uid ? { ...m, included: !m.included } : m,
+                    );
+                    return editDefaultSplitMode === 'PERCENTAGE'
+                      ? distributeDefaultPercentagesEqually(toggled)
+                      : toggled;
+                  });
+                }}
+                onChangePercentage={(uid, val) => {
+                  setEditDefaultSplitMembers((prev) =>
+                    prev.map((m) =>
+                      m.userId === uid ? { ...m, percentageText: val } : m,
+                    ),
+                  );
+                }}
+                onDistributeEqually={() => {
+                  setEditDefaultSplitMembers((prev) =>
+                    distributeDefaultPercentagesEqually(prev),
+                  );
+                }}
+              />
 
               <TouchableOpacity
                 onPress={handleSaveGroup}

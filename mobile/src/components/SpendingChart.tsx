@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import Svg, { G, Path, Circle } from 'react-native-svg';
+import { BarChart3 } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { formatCurrency } from '../utils/currency';
 import { getCategoryColor } from '../utils/categoryColors';
@@ -17,6 +18,7 @@ interface SpendingChartProps {
   totalExpense: number;
   selectedCategoryName?: string | null;
   onSelectCategory?: (categoryName: string | null) => void;
+  onOpenAnalytics?: () => void;
 }
 
 export const SpendingChart: React.FC<SpendingChartProps> = ({
@@ -24,6 +26,7 @@ export const SpendingChart: React.FC<SpendingChartProps> = ({
   totalExpense,
   selectedCategoryName = null,
   onSelectCategory,
+  onOpenAnalytics,
 }) => {
   const { colors, isDark } = useTheme();
 
@@ -48,16 +51,50 @@ export const SpendingChart: React.FC<SpendingChartProps> = ({
   if (expensesOnly.length === 0 || totalExpense <= 0) {
     return (
       <View style={cardStyle}>
-        <Text
+        <View
           style={{
-            fontFamily: 'Outfit_700Bold',
-            fontSize: 15,
-            color: colors.textPrimary,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
             marginBottom: 4,
           }}
         >
-          Gastos por categoría
-        </Text>
+          <Text
+            style={{
+              fontFamily: 'Outfit_700Bold',
+              fontSize: 15,
+              color: colors.textPrimary,
+            }}
+          >
+            Gastos por categoría
+          </Text>
+          {onOpenAnalytics && (
+            <TouchableOpacity
+              testID="open-analytics-button"
+              onPress={onOpenAnalytics}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 9,
+                paddingVertical: 5,
+                borderRadius: 9,
+                backgroundColor: colors.brandLight,
+              }}
+            >
+              <BarChart3 size={13} color={colors.brand} />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 11,
+                  color: colors.brand,
+                }}
+              >
+                Análisis
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
         <Text
           style={{
             fontFamily: 'Inter_400Regular',
@@ -181,27 +218,55 @@ export const SpendingChart: React.FC<SpendingChartProps> = ({
           </Text>
         </View>
 
-        {selectedCategoryName && onSelectCategory && (
-          <TouchableOpacity
-            onPress={() => onSelectCategory(null)}
-            style={{
-              paddingHorizontal: 9,
-              paddingVertical: 4,
-              borderRadius: 8,
-              backgroundColor: colors.brandLight,
-            }}
-          >
-            <Text
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {selectedCategoryName && onSelectCategory && (
+            <TouchableOpacity
+              onPress={() => onSelectCategory(null)}
               style={{
-                fontFamily: 'Inter_600SemiBold',
-                fontSize: 11,
-                color: colors.brand,
+                paddingHorizontal: 9,
+                paddingVertical: 5,
+                borderRadius: 9,
+                backgroundColor: colors.brandLight,
               }}
             >
-              Ver todas
-            </Text>
-          </TouchableOpacity>
-        )}
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 11,
+                  color: colors.brand,
+                }}
+              >
+                Ver todas
+              </Text>
+            </TouchableOpacity>
+          )}
+          {onOpenAnalytics && (
+            <TouchableOpacity
+              testID="open-analytics-button"
+              onPress={onOpenAnalytics}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 9,
+                paddingVertical: 5,
+                borderRadius: 9,
+                backgroundColor: colors.brandLight,
+              }}
+            >
+              <BarChart3 size={13} color={colors.brand} />
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 11,
+                  color: colors.brand,
+                }}
+              >
+                Análisis
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>

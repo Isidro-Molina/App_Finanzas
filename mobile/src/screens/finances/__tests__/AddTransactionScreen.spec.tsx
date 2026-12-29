@@ -48,6 +48,21 @@ jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn().mockResolvedValue({ canceled: true }),
 }));
 
+jest.mock('expo-audio', () => ({
+  RecordingPresets: { HIGH_QUALITY: {} },
+  useAudioRecorder: () => ({
+    isRecording: false,
+    uri: null,
+    prepareToRecordAsync: jest.fn().mockResolvedValue(undefined),
+    record: jest.fn(),
+    stop: jest.fn().mockResolvedValue(undefined),
+  }),
+  requestRecordingPermissionsAsync: jest
+    .fn()
+    .mockResolvedValue({ granted: true }),
+  setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('@react-native-community/datetimepicker', () => () => null);
 
 jest.mock('../../../context/ThemeContext', () => ({
@@ -153,6 +168,10 @@ jest.mock('lucide-react-native', () => ({
   Check: () => null,
   List: () => null,
   Users: () => null,
+  Mic: () => null,
+  Square: () => null,
+  Send: () => null,
+  Volume2: () => null,
 }));
 
 describe('AddTransactionScreen (rediseño)', () => {

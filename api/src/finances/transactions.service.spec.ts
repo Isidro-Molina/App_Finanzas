@@ -550,4 +550,63 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
       );
     });
   });
+
+  describe('getAnalytics - Evolución anual, comparativa mensual y tabla por categoría', () => {
+    it('calcula evolución mensual, delta contra mes anterior y desglose por categoría', async () => {
+      mockPrisma.transaction.findMany.mockResolvedValue([
+        {
+          id: 'tx-nov-1',
+          amount: 10000,
+          type: 'EXPENSE',
+          date: new Date(2026, 10, 10),
+          categoryId: 'cat-food',
+          category: { id: 'cat-food', name: 'Comida', icon: '#F59E0B' },
+        },
+        {
+          id: 'tx-dec-1',
+          amount: 15000,
+          type: 'EXPENSE',
+          date: new Date(2026, 11, 5),
+          categoryId: 'cat-food',
+          category: { id: 'cat-food', name: 'Comida', icon: '#F59E0B' },
+        },
+        {
+          id: 'tx-dec-2',
+          amount: 5000,
+          type: 'EXPENSE',
+          date: new Date(2026, 11, 12),
+          categoryId: 'cat-trans',
+          category: { id: 'cat-trans', name: 'Transporte', icon: '#3B82F6' },
+        },
+        {
+          id: 'tx-dec-inc',
+          amount: 100000,
+          type: 'INCOME',
+          date: new Date(2026, 11, 1),
+          categoryId: 'cat-sal',
+          category: { id: 'cat-sal', name: 'Sueldo', icon: '#10B981' },
+        },
+      ]);
+
+      const analytics = await service.getAnalytics('user-1', 2026, 12);
+
+      expect(analytics.year).toBe(2026);
+      expect(analytics.month).toBe(12);
+      expect(analytics.monthlyEvolution).toHaveLength(12);
+      expect(analytics.monthComparison.currentExpense).toBe(20000);
+      expect(analytics.monthComparison.previousExpense).toBe(10000);
+      expect(analytics.monthComparison.expenseDeltaPct).toBe(100);
+      expect(analytics.annualTotals.income).toBe(100000);
+      expect(analytics.annualTotals.expense).toBe(30000);
+      expect(analytics.annualTotals.balance).toBe(70000);
+      expect(analytics.monthlyCategories[0]).toMatchObject({
+        name: 'Comida',
+        total: 15000,
+        sharePct: 75,
+        previousMonthTotal: 10000,
+        deltaPct: 50,
+      });
+      expect(analytics.annualCategories).toHaveLength(2);
+    });
+  });
 });
