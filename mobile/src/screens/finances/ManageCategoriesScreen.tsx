@@ -4,23 +4,18 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Modal,
-  TextInput,
   RefreshControl,
-  Pressable,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import apiClient from '../../api/client';
-import { ArrowLeft, Plus, Pencil, Trash2, X, Eye, EyeOff, Lock } from 'lucide-react-native';
+import { ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, Lock } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
-import { useCategories, CachedCategory } from '../../context/CategoriesContext';
+import { useCategories } from '../../context/CategoriesContext';
 import { useSubscription } from '../../context/SubscriptionContext';
 import { Spinner } from '../../components/Spinner';
-import { ColorPicker } from '../../components/ColorPicker';
-import { CATEGORY_PRESET_COLORS, getCategoryColor } from '../../utils/categoryColors';
-import { extractPlanLimitFeature } from '../../utils/billingErrors';
+import { getCategoryColor } from '../../utils/categoryColors';
 
 interface Category {
   id: string;
@@ -46,14 +41,6 @@ export const ManageCategoriesScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [filterType, setFilterType] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
 
-  // Edit/create modal state
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editColor, setEditColor] = useState(CATEGORY_PRESET_COLORS[0]);
-  const [editType, setEditType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
-  const [saving, setSaving] = useState(false);
-
   const fetchCategories = useCallback(async () => {
     try {
       await refreshCategories();
@@ -75,56 +62,20 @@ export const ManageCategoriesScreen: React.FC = () => {
       openPaywall('categories');
       return;
     }
-    setEditingCategory(null);
-    setEditName('');
-    setEditColor(CATEGORY_PRESET_COLORS[0]);
-    setEditType('EXPENSE');
-    setModalVisible(true);
+    navigation.navigate('AddCategory', {
+      defaultType: filterType === 'INCOME' ? 'INCOME' : 'EXPENSE',
+    });
   };
 
   const openEdit = (cat: Category) => {
-    setEditingCategory(cat);
-    setEditName(cat.name);
-    setEditColor(cat.icon && cat.icon.startsWith('#') ? cat.icon : CATEGORY_PRESET_COLORS[0]);
-    setEditType(cat.type);
-    setModalVisible(true);
-  };
-
-  const handleSave = async () => {
-    if (!editName.trim()) {
-      await showAlert({ title: 'Nombre requerido', message: 'Ingresá un nombre para la categoría.' });
-      return;
-    }
-    setSaving(true);
-    try {
-      if (editingCategory) {
-        await apiClient.patch(`/categories/${editingCategory.id}`, {
-          name: editName.trim(),
-          icon: editColor,
-          type: editType,
-        });
-      } else {
-        await apiClient.post('/categories', {
-          name: editName.trim(),
-          icon: editColor,
-          type: editType,
-        });
-      }
-      await fetchCategories();
-      void refreshStatus();
-      setModalVisible(false);
-    } catch (e: any) {
-      const limitFeature = extractPlanLimitFeature(e);
-      if (limitFeature) {
-        setModalVisible(false);
-        openPaywall(limitFeature);
-        return;
-      }
-      const msg = e.response?.data?.message || 'Error al guardar';
-      await showAlert({ title: 'Error', message: Array.isArray(msg) ? msg[0] : msg });
-    } finally {
-      setSaving(false);
-    }
+    navigation.navigate('AddCategory', {
+      category: {
+        id: cat.id,
+        name: cat.name,
+        icon: cat.icon,
+        type: cat.type,
+      },
+    });
   };
 
   const handleDelete = async (cat: Category) => {
@@ -207,6 +158,7 @@ export const ManageCategoriesScreen: React.FC = () => {
           Mis Categorías
         </Text>
         <TouchableOpacity
+          testID="manage-categories-add-button"
           onPress={openCreate}
           style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', shadowColor: colors.brand, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 4 }}
         >
@@ -282,6 +234,7 @@ export const ManageCategoriesScreen: React.FC = () => {
                       </View>
 
                       <TouchableOpacity
+                        testID={`manage-categories-edit-${cat.id}`}
                         onPress={() => openEdit(cat)}
                         style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: colors.bgSubtle, alignItems: 'center', justifyContent: 'center' }}
                       >
@@ -362,75 +315,6 @@ export const ManageCategoriesScreen: React.FC = () => {
           </View>
         )}
       </ScrollView>
-
-      {/* Create/Edit Modal */}
-      <Modal
-        visible={modalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => { if (!saving) setModalVisible(false); }}
-      >
-        <Pressable
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}
-          onPress={() => { if (!saving) setModalVisible(false); }}
-        >
-          <Pressable style={{ backgroundColor: colors.bgCard, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, paddingBottom: 40, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 16, elevation: 10 }} onPress={() => {}}>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 18, color: colors.textPrimary }}>
-                {editingCategory ? 'Editar categoría' : 'Nueva categoría'}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setModalVisible(false)}
-                disabled={saving}
-                style={{ opacity: saving ? 0.4 : 1 }}
-              >
-                <X size={22} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-
-            {/* Type selector */}
-            <View style={{ flexDirection: 'row', backgroundColor: colors.bgInput, padding: 5, borderRadius: 12, marginBottom: 16, gap: 4 }}>
-              <TouchableOpacity onPress={() => setEditType('EXPENSE')} style={{ flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center', backgroundColor: editType === 'EXPENSE' ? '#EFF6FF' : 'transparent' }}>
-                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: editType === 'EXPENSE' ? '#2563EB' : colors.textMuted }}>Gasto</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setEditType('INCOME')} style={{ flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center', backgroundColor: editType === 'INCOME' ? '#ECFDF5' : 'transparent' }}>
-                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: editType === 'INCOME' ? '#059669' : colors.textMuted }}>Ingreso</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Name */}
-            <TextInput
-              value={editName}
-              onChangeText={setEditName}
-              placeholder="Nombre de la categoría"
-              placeholderTextColor={colors.textMuted}
-              autoFocus
-              style={{ borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontFamily: 'Inter_500Medium', fontSize: 15, color: colors.textPrimary, backgroundColor: colors.bgInput, marginBottom: 16 }}
-            />
-
-            {/* Color picker */}
-            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12 }}>
-              Color
-            </Text>
-            <View style={{ marginBottom: 24 }}>
-              <ColorPicker
-                value={editColor}
-                onChange={setEditColor}
-                disabled={saving}
-              />
-            </View>
-
-            <TouchableOpacity
-              onPress={handleSave}
-              disabled={saving}
-              style={{ backgroundColor: colors.brand, borderRadius: 14, paddingVertical: 16, alignItems: 'center', shadowColor: colors.brand, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 12, elevation: 4, opacity: saving ? 0.7 : 1 }}
-            >
-              {saving ? <Spinner size={18} color="#fff" /> : <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 16, color: '#fff' }}>{editingCategory ? 'Guardar cambios' : 'Crear categoría'}</Text>}
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
     </View>
   );
 };

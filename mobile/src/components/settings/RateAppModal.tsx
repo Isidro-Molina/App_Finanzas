@@ -260,8 +260,6 @@ export const RateAppModal: React.FC<RateAppModalProps> = ({ visible, onClose }) 
                   testID="rate-modal-input"
                   value={message}
                   onChangeText={setMessage}
-                  placeholder="Escribí tu sugerencia..."
-                  placeholderTextColor={colors.textMuted}
                   multiline
                   maxLength={1000}
                   textAlignVertical="top"

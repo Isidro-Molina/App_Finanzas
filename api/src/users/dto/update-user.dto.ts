@@ -8,6 +8,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MinLength,
   MaxLength,
   ValidateIf,
@@ -50,6 +51,22 @@ export class UpdateUserDto {
   )
   @IsEmail()
   email?: string;
+
+  @IsOptional()
+  @Transform(normalizeOptionalNullableString)
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @IsString()
+  @MaxLength(500000, {
+    message: 'La imagen es demasiado grande (máximo ~350KB)',
+  })
+  @Matches(
+    /^(data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+|https:\/\/[^\s]+)$/,
+    {
+      message:
+        'La foto de perfil debe ser una imagen válida (JPEG, PNG o WebP)',
+    },
+  )
+  avatarUrl?: string | null;
 
   @IsOptional()
   @IsIn(SUPPORTED_REGIONS, {

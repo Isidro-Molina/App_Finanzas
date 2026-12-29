@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  Platform,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { ArrowLeft, Check, Coins, Lock } from 'lucide-react-native';
 import apiClient from '../../api/client';
@@ -10,9 +16,13 @@ import { useSubscription } from '../../context/SubscriptionContext';
 import { Spinner } from '../../components/Spinner';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import {
+  CurrencyOptionMeta,
   FREE_MAX_VISIBLE_CURRENCIES,
   SUPPORTED_CURRENCIES,
 } from '../../utils/exchangeRates';
+
+const normalizeSelectionKey = (codes: CurrencyCode[]) =>
+  Array.from(new Set(codes)).sort().join(',');
 
 export const VisibleCurrenciesScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -21,17 +31,44 @@ export const VisibleCurrenciesScreen: React.FC = () => {
   const { showAlert, toast } = useDialog();
   const { isPro, openPaywall, refreshStatus } = useSubscription();
 
-  const initialList: CurrencyCode[] =
-    user?.visibleCurrencies && user.visibleCurrencies.length > 0
-      ? user.visibleCurrencies
-      : ['ARS', 'USD', 'EUR'];
+  const initialList: CurrencyCode[] = useMemo(
+    () =>
+      user?.visibleCurrencies && user.visibleCurrencies.length > 0
+        ? user.visibleCurrencies
+        : ['ARS', 'USD', 'EUR'],
+    [user?.visibleCurrencies],
+  );
+
+  const sortedCurrencies = useMemo(
+    () =>
+      [...SUPPORTED_CURRENCIES].sort((a, b) => a.code.localeCompare(b.code)),
+    [],
+  );
 
   const [selected, setSelected] = useState<CurrencyCode[]>(initialList);
   const [saving, setSaving] = useState(false);
 
-  const maxAllowed = isPro ? SUPPORTED_CURRENCIES.length : FREE_MAX_VISIBLE_CURRENCIES;
+  const maxAllowed = isPro
+    ? SUPPORTED_CURRENCIES.length
+    : FREE_MAX_VISIBLE_CURRENCIES;
+
+  const hasChanges = useMemo(
+    () => normalizeSelectionKey(selected) !== normalizeSelectionKey(initialList),
+    [selected, initialList],
+  );
+
+  const activeCurrencies = useMemo(
+    () => sortedCurrencies.filter((c) => initialList.includes(c.code)),
+    [sortedCurrencies, initialList],
+  );
+
+  const availableCurrencies = useMemo(
+    () => sortedCurrencies.filter((c) => !initialList.includes(c.code)),
+    [sortedCurrencies, initialList],
+  );
 
   const toggleCurrency = (code: CurrencyCode) => {
+    if (saving) return;
     const isActive = selected.includes(code);
     if (isActive) {
       if (selected.length <= 1) {
@@ -51,6 +88,7 @@ export const VisibleCurrenciesScreen: React.FC = () => {
   };
 
   const handleSave = async () => {
+    if (saving || !hasChanges) return;
     setSaving(true);
     try {
       const response = await apiClient.patch('/users/me', {
@@ -66,7 +104,8 @@ export const VisibleCurrenciesScreen: React.FC = () => {
         openPaywall(limitFeature);
         return;
       }
-      const msg = e.response?.data?.message || 'Error al guardar las monedas visibles.';
+      const msg =
+        e.response?.data?.message || 'Error al guardar las monedas visibles.';
       await showAlert({
         title: 'Error',
         message: Array.isArray(msg) ? msg[0] : msg,
@@ -76,12 +115,128 @@ export const VisibleCurrenciesScreen: React.FC = () => {
     }
   };
 
+  const cardStyle = {
+    backgroundColor: colors.bgCard,
+    borderRadius: 18,
+    overflow: 'hidden' as const,
+    marginBottom: 18,
+    shadowColor: '#000' as string,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: isDark ? 0.2 : 0.04,
+    shadowRadius: 16,
+    elevation: 2,
+  };
+
+  const renderCurrencyRow = (
+    currency: CurrencyOptionMeta,
+    idx: number,
+    total: number,
+  ) => {
+    const isActive = selected.includes(currency.code);
+    const isLockedByLimit =
+      !isActive && !isPro && selected.length >= maxAllowed;
+
+    return (
+      <TouchableOpacity
+        key={currency.code}
+        testID={`currency-row-${currency.code}`}
+        activeOpacity={0.75}
+        disabled={saving}
+        onPress={() => toggleCurrency(currency.code)}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingVertical: 15,
+          paddingHorizontal: 16,
+          borderBottomWidth: idx < total - 1 ? 1 : 0,
+          borderBottomColor: colors.borderSubtle,
+          gap: 12,
+          opacity: isLockedByLimit ? 0.72 : 1,
+        }}
+      >
+        <View
+          style={{
+            width: 44,
+            height: 36,
+            borderRadius: 10,
+            backgroundColor: isActive ? colors.brandLight : colors.bgInput,
+            borderWidth: 1,
+            borderColor: isActive ? `${colors.brand}40` : colors.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: 'Outfit_700Bold',
+              fontSize: 12,
+              color: isActive ? colors.brand : colors.textSecondary,
+            }}
+          >
+            {currency.code}
+          </Text>
+        </View>
+
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              fontFamily: 'Inter_600SemiBold',
+              fontSize: 14,
+              color: colors.textPrimary,
+            }}
+          >
+            {currency.name}
+          </Text>
+          <Text
+            style={{
+              fontFamily: 'Inter_400Regular',
+              fontSize: 12,
+              color: colors.textMuted,
+              marginTop: 2,
+            }}
+          >
+            {currency.description}
+          </Text>
+        </View>
+
+        <View
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 8,
+            backgroundColor: isActive ? colors.brand : colors.bgInput,
+            borderWidth: isActive ? 0 : 1.5,
+            borderColor: colors.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {isActive ? (
+            <Check size={14} color="#fff" />
+          ) : isLockedByLimit ? (
+            <Lock size={12} color={colors.textMuted} />
+          ) : null}
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16, gap: 12 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: 20,
+          paddingTop: 52,
+          paddingBottom: 16,
+          gap: 12,
+        }}
+      >
         <TouchableOpacity
           onPress={() => navigation.goBack()}
+          disabled={saving}
           style={{
             width: 38,
             height: 38,
@@ -91,16 +246,30 @@ export const VisibleCurrenciesScreen: React.FC = () => {
             borderColor: colors.border,
             alignItems: 'center',
             justifyContent: 'center',
+            opacity: saving ? 0.5 : 1,
           }}
         >
           <ArrowLeft size={18} color={colors.textSecondary} />
         </TouchableOpacity>
-        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 20, color: colors.textPrimary, flex: 1 }}>
+        <Text
+          style={{
+            fontFamily: 'Outfit_700Bold',
+            fontSize: 20,
+            color: colors.textPrimary,
+            flex: 1,
+          }}
+        >
           Monedas visibles
         </Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingBottom: hasChanges ? 112 : 40,
+        }}
+      >
         {/* Plan info card */}
         <View
           style={{
@@ -109,7 +278,7 @@ export const VisibleCurrenciesScreen: React.FC = () => {
             padding: 16,
             borderWidth: 1,
             borderColor: `${colors.brand}30`,
-            marginBottom: 16,
+            marginBottom: 18,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 12,
@@ -128,131 +297,127 @@ export const VisibleCurrenciesScreen: React.FC = () => {
             <Coins size={19} color={colors.brand} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: colors.textPrimary, marginBottom: 2 }}>
-              {selected.length} de {maxAllowed} monedas activas {!isPro ? '(Plan Gratis)' : '(Plan Pro)'}
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 13,
+                color: colors.textPrimary,
+                marginBottom: 2,
+              }}
+            >
+              {selected.length} de {maxAllowed} monedas activas{' '}
+              {!isPro ? '(Plan Gratis)' : '(Plan Pro)'}
             </Text>
-            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted, lineHeight: 17 }}>
-              Elegí qué monedas querés ver al cargar gastos personales y grupales. Con Pro o Plan Viaje podrás activar todas a la vez.
+            <Text
+              style={{
+                fontFamily: 'Inter_400Regular',
+                fontSize: 12,
+                color: colors.textMuted,
+                lineHeight: 17,
+              }}
+            >
+              Elegí qué monedas querés ver al cargar gastos personales y
+              grupales. Con Pro o Plan Viaje podrás activar todas a la vez.
             </Text>
           </View>
         </View>
 
-        {/* Currency list */}
-        <View
+        {/* Sección 1: Monedas activas (ordenadas alfabéticamente) */}
+        <Text
           style={{
-            backgroundColor: colors.bgCard,
-            borderRadius: 18,
-            overflow: 'hidden',
-            marginBottom: 20,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: isDark ? 0.2 : 0.04,
-            shadowRadius: 16,
-            elevation: 2,
+            fontFamily: 'Inter_600SemiBold',
+            fontSize: 11,
+            color: colors.textMuted,
+            textTransform: 'uppercase',
+            letterSpacing: 0.8,
+            marginBottom: 8,
+            paddingHorizontal: 4,
           }}
         >
-          {SUPPORTED_CURRENCIES.map((currency, idx) => {
-            const isActive = selected.includes(currency.code);
-            const isLockedByLimit = !isActive && !isPro && selected.length >= maxAllowed;
-
-            return (
-              <TouchableOpacity
-                key={currency.code}
-                activeOpacity={0.75}
-                onPress={() => toggleCurrency(currency.code)}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  paddingVertical: 15,
-                  paddingHorizontal: 16,
-                  borderBottomWidth: idx < SUPPORTED_CURRENCIES.length - 1 ? 1 : 0,
-                  borderBottomColor: colors.borderSubtle,
-                  gap: 12,
-                  opacity: isLockedByLimit ? 0.72 : 1,
-                }}
-              >
-                <View
-                  style={{
-                    width: 44,
-                    height: 36,
-                    borderRadius: 10,
-                    backgroundColor: isActive ? colors.brandLight : colors.bgInput,
-                    borderWidth: 1,
-                    borderColor: isActive ? `${colors.brand}40` : colors.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: 'Outfit_700Bold',
-                      fontSize: 12,
-                      color: isActive ? colors.brand : colors.textSecondary,
-                    }}
-                  >
-                    {currency.code}
-                  </Text>
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.textPrimary }}>
-                    {currency.name}
-                  </Text>
-                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted, marginTop: 2 }}>
-                    {currency.description}
-                  </Text>
-                </View>
-
-                <View
-                  style={{
-                    width: 26,
-                    height: 26,
-                    borderRadius: 8,
-                    backgroundColor: isActive ? colors.brand : colors.bgInput,
-                    borderWidth: isActive ? 0 : 1.5,
-                    borderColor: colors.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {isActive ? (
-                    <Check size={14} color="#fff" />
-                  ) : isLockedByLimit ? (
-                    <Lock size={12} color={colors.textMuted} />
-                  ) : null}
-                </View>
-              </TouchableOpacity>
-            );
-          })}
+          Monedas activas
+        </Text>
+        <View testID="active-currencies-section" style={cardStyle}>
+          {activeCurrencies.map((currency, idx) =>
+            renderCurrencyRow(currency, idx, activeCurrencies.length),
+          )}
         </View>
 
-        <TouchableOpacity
-          onPress={handleSave}
-          disabled={saving}
-          activeOpacity={0.8}
+        {/* Sección 2: Monedas para elegir (ordenadas alfabéticamente) */}
+        {availableCurrencies.length > 0 && (
+          <>
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 11,
+                color: colors.textMuted,
+                textTransform: 'uppercase',
+                letterSpacing: 0.8,
+                marginBottom: 8,
+                paddingHorizontal: 4,
+              }}
+            >
+              Monedas para elegir
+            </Text>
+            <View testID="available-currencies-section" style={cardStyle}>
+              {availableCurrencies.map((currency, idx) =>
+                renderCurrencyRow(currency, idx, availableCurrencies.length),
+              )}
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      {/* Botón flotante inferior que aparece apenas hay cambios */}
+      {hasChanges && (
+        <View
+          testID="visible-currencies-save-popup"
           style={{
-            backgroundColor: colors.brand,
-            borderRadius: 14,
-            paddingVertical: 16,
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexDirection: 'row',
-            gap: 8,
-            opacity: saving ? 0.8 : 1,
+            position: 'absolute',
+            left: 36,
+            right: 36,
+            bottom: Platform.OS === 'ios' ? 28 : 18,
           }}
         >
-          {saving ? (
-            <Spinner size={18} color="#fff" />
-          ) : (
-            <>
-              <Check size={18} color="#fff" />
-              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 15, color: '#fff' }}>
-                Guardar monedas
-              </Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </ScrollView>
+          <TouchableOpacity
+            testID="save-visible-currencies-button"
+            onPress={() => void handleSave()}
+            disabled={saving}
+            activeOpacity={0.85}
+            style={{
+              backgroundColor: colors.brand,
+              borderRadius: 14,
+              paddingVertical: 13,
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexDirection: 'row',
+              gap: 7,
+              opacity: saving ? 0.85 : 1,
+              shadowColor: colors.brand,
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: isDark ? 0.45 : 0.35,
+              shadowRadius: 14,
+              elevation: 8,
+            }}
+          >
+            {saving ? (
+              <Spinner size={16} color="#fff" />
+            ) : (
+              <>
+                <Check size={16} color="#fff" />
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 14,
+                    color: '#fff',
+                  }}
+                >
+                  Guardar cambios
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 };

@@ -1,11 +1,19 @@
 import {
   RATE_OPTIONS,
+  SUPPORTED_CURRENCIES,
   getRateMeta,
   formatForeignAmount,
   getVisibleRateOptions,
 } from '../exchangeRates';
 
 describe('exchangeRates utils', () => {
+  it('mantiene SUPPORTED_CURRENCIES ordenado alfabeticamente e incluye divisas regionales y de viaje', () => {
+    const codes = SUPPORTED_CURRENCIES.map((c) => c.code);
+    expect(codes).toEqual([...codes].sort((a, b) => a.localeCompare(b)));
+    expect(codes).toEqual(
+      expect.arrayContaining(['ARS', 'BOB', 'BRL', 'DOP', 'PYG', 'THB', 'USD', 'ZAR']),
+    );
+  });
   it('incluye Real Brasileño (BRL) en RATE_OPTIONS', () => {
     const brl = RATE_OPTIONS.find((r) => r.code === 'BRL');
     expect(brl).toBeDefined();

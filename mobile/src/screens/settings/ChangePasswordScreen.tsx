@@ -94,8 +94,6 @@ export const ChangePasswordScreen: React.FC = () => {
           <TextInput
             value={currentPassword}
             onChangeText={setCurrentPassword}
-            placeholder="••••••••"
-            placeholderTextColor={colors.textMuted}
             secureTextEntry
             style={{ fontFamily: 'Inter_500Medium', fontSize: 16, color: colors.textPrimary, borderBottomWidth: 1.5, borderBottomColor: currentPassword ? colors.brand : colors.border, paddingVertical: 8 }}
           />
@@ -112,8 +110,6 @@ export const ChangePasswordScreen: React.FC = () => {
           <TextInput
             value={newPassword}
             onChangeText={setNewPassword}
-            placeholder="••••••••"
-            placeholderTextColor={colors.textMuted}
             secureTextEntry
             style={{ fontFamily: 'Inter_500Medium', fontSize: 16, color: colors.textPrimary, borderBottomWidth: 1.5, borderBottomColor: newPassword ? colors.brand : colors.border, paddingVertical: 8 }}
           />
@@ -133,8 +129,6 @@ export const ChangePasswordScreen: React.FC = () => {
           <TextInput
             value={confirmPassword}
             onChangeText={setConfirmPassword}
-            placeholder="••••••••"
-            placeholderTextColor={colors.textMuted}
             secureTextEntry
             style={{ fontFamily: 'Inter_500Medium', fontSize: 16, color: colors.textPrimary, borderBottomWidth: 1.5, borderBottomColor: confirmPassword ? (newPassword === confirmPassword ? colors.income : colors.expense) : colors.border, paddingVertical: 8 }}
           />

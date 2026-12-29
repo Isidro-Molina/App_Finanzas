@@ -269,8 +269,6 @@ export const ExpenseItemsEditor: React.FC<ExpenseItemsEditorProps> = ({
                   value={item.name}
                   onChangeText={(text) => handleUpdate(item.id, 'name', text)}
                   editable={!disabled}
-                  placeholder={`Ítem ${idx + 1}`}
-                  placeholderTextColor={colors.textMuted}
                   maxLength={120}
                   style={{
                     fontFamily: 'Inter_500Medium',

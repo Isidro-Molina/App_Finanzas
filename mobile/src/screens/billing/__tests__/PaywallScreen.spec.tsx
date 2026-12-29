@@ -8,6 +8,12 @@ const mockPurchasePackage = jest.fn();
 const mockRestorePurchases = jest.fn();
 let mockSubscriptionState: any;
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn().mockResolvedValue(null),
+  setItem: jest.fn().mockResolvedValue(undefined),
+  removeItem: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../../../context/SubscriptionContext', () => {
   const actual = jest.requireActual('../../../context/SubscriptionContext');
   return {

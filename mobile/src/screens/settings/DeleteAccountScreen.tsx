@@ -320,10 +320,9 @@ export const DeleteAccountScreen: React.FC = () => {
                     Escribí ELIMINAR para confirmar
                   </Text>
                   <TextInput
+                    testID="delete-account-confirmation-input"
                     value={confirmation}
                     onChangeText={setConfirmation}
-                    placeholder="ELIMINAR"
-                    placeholderTextColor={colors.textMuted}
                     autoCapitalize="characters"
                     autoCorrect={false}
                     editable={!deleting}
@@ -360,10 +359,9 @@ export const DeleteAccountScreen: React.FC = () => {
                     >
                       <Lock size={16} color={colors.textMuted} />
                       <TextInput
+                        testID="delete-account-password-input"
                         value={password}
                         onChangeText={setPassword}
-                        placeholder="Ingresá tu contraseña"
-                        placeholderTextColor={colors.textMuted}
                         secureTextEntry
                         editable={!deleting}
                         style={{

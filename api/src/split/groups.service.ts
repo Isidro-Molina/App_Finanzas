@@ -17,7 +17,12 @@ import { BalanceService } from './balance.service';
 
 // ─── Helpers de inclusión Prisma ─────────────────────────────────────────────
 
-const PUBLIC_USER_SELECT = { id: true, name: true, email: true } as const;
+const PUBLIC_USER_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  avatarUrl: true,
+} as const;
 
 // Alias y banco solo se exponen a miembros ACTIVOS del mismo grupo
 const ACTIVE_MEMBER_INCLUDE = {
@@ -26,6 +31,7 @@ const ACTIVE_MEMBER_INCLUDE = {
       id: true,
       name: true,
       email: true,
+      avatarUrl: true,
       paymentAlias: true,
       paymentBank: true,
       paymentMethods: true,

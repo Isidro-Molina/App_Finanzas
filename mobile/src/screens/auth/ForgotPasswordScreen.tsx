@@ -64,8 +64,6 @@ export const ForgotPasswordScreen = () => {
             <TextInput
               value={email}
               onChangeText={setEmail}
-              placeholder="tu@email.com"
-              placeholderTextColor={colors.textMuted}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}

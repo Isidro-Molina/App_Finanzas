@@ -20,20 +20,37 @@ import { ColorPicker } from '../../components/ColorPicker';
 import { CATEGORY_PRESET_COLORS } from '../../utils/categoryColors';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 
+interface EditableCategoryParam {
+  id: string;
+  name: string;
+  icon: string | null;
+  type: 'EXPENSE' | 'INCOME';
+}
+
 export const AddCategoryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const editingCategory: EditableCategoryParam | null =
+    route.params?.category ?? null;
+  const isEditing = Boolean(editingCategory?.id);
+
   const defaultType: 'EXPENSE' | 'INCOME' =
-    route.params?.defaultType === 'INCOME' ? 'INCOME' : 'EXPENSE';
+    editingCategory?.type === 'INCOME' || route.params?.defaultType === 'INCOME'
+      ? 'INCOME'
+      : 'EXPENSE';
   const lockType = Boolean(route.params?.lockType);
   const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
   const { refreshCategories } = useCategories();
   const { openPaywall, refreshStatus } = useSubscription();
 
-  const [name, setName] = useState('');
+  const [name, setName] = useState(editingCategory?.name ?? '');
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>(defaultType);
-  const [selectedColor, setSelectedColor] = useState(CATEGORY_PRESET_COLORS[0]);
+  const [selectedColor, setSelectedColor] = useState(
+    editingCategory?.icon && editingCategory.icon.startsWith('#')
+      ? editingCategory.icon
+      : CATEGORY_PRESET_COLORS[0],
+  );
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
 
@@ -50,11 +67,19 @@ export const AddCategoryScreen: React.FC = () => {
     submittingRef.current = true;
     setLoading(true);
     try {
-      await apiClient.post('/categories', {
-        name: name.trim(),
-        type,
-        icon: selectedColor,
-      });
+      if (isEditing && editingCategory) {
+        await apiClient.patch(`/categories/${editingCategory.id}`, {
+          name: name.trim(),
+          type,
+          icon: selectedColor,
+        });
+      } else {
+        await apiClient.post('/categories', {
+          name: name.trim(),
+          type,
+          icon: selectedColor,
+        });
+      }
       await refreshCategories().catch(() => {});
       void refreshStatus();
       navigation.goBack();
@@ -115,7 +140,7 @@ export const AddCategoryScreen: React.FC = () => {
             color: colors.textPrimary,
           }}
         >
-          Nueva categoría
+          {isEditing ? 'Editar categoría' : 'Nueva categoría'}
         </Text>
       </View>
 
@@ -169,7 +194,8 @@ export const AddCategoryScreen: React.FC = () => {
                   flexShrink: 1,
                 }}
               >
-                {name.trim() || 'Nueva categoría'}
+                {name.trim() ||
+                  (isEditing ? editingCategory?.name : 'Nueva categoría')}
               </Text>
             </View>
           </View>
@@ -281,7 +307,7 @@ export const AddCategoryScreen: React.FC = () => {
                 value={name}
                 onChangeText={setName}
                 editable={!loading}
-                autoFocus
+                autoFocus={!isEditing}
                 returnKeyType="done"
                 style={{
                   fontFamily: 'Inter_500Medium',
@@ -372,7 +398,7 @@ export const AddCategoryScreen: React.FC = () => {
                   color: '#fff',
                 }}
               >
-                Creando categoría...
+                {isEditing ? 'Guardando cambios...' : 'Creando categoría...'}
               </Text>
             </>
           ) : (
@@ -383,7 +409,7 @@ export const AddCategoryScreen: React.FC = () => {
                 color: '#fff',
               }}
             >
-              Crear categoría
+              {isEditing ? 'Guardar cambios' : 'Crear categoría'}
             </Text>
           )}
         </TouchableOpacity>

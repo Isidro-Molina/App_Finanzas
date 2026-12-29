@@ -34,6 +34,7 @@ import { useSubscription } from '../../context/SubscriptionContext';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { formatCurrency } from '../../utils/currency';
 import { Spinner } from '../../components/Spinner';
+import { UserAvatar } from '../../components/UserAvatar';
 import { CurrencyAmountHero } from '../../components/CurrencyAmountHero';
 import {
   DraftExpenseItem,
@@ -59,13 +60,14 @@ import {
 import { formatShortDateChip } from '../../utils/transactionDisplay';
 
 interface Member {
-  user: { id: string; name: string; email: string };
+  user: { id: string; name: string; email: string; avatarUrl?: string | null };
   role: string;
 }
 
 interface ParticipantSplit {
   userId: string;
   name: string;
+  avatarUrl?: string | null;
   included: boolean;
   amount: string;
   isPaidByOther?: boolean;
@@ -219,7 +221,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
           userId: string;
           amountOwed: string | number;
           isPaid?: boolean;
-          user?: { id: string; name: string };
+          user?: { id: string; name: string; avatarUrl?: string | null };
         }> = editingExpense?.splits || [];
 
         if (isEditing && existingSplits.length > 0) {
@@ -231,6 +233,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
             return {
               userId: m.user.id,
               name: m.user.name,
+              avatarUrl: m.user.avatarUrl ?? null,
               included: Boolean(match),
               amount: match
                 ? formatNumberToAmountInput(Number(match.amountOwed))
@@ -248,6 +251,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
               mergedParticipants.push({
                 userId: sp.userId,
                 name: sp.user?.name || 'Ex miembro',
+                avatarUrl: sp.user?.avatarUrl ?? null,
                 included: true,
                 amount: formatNumberToAmountInput(Number(sp.amountOwed)),
                 isPaidByOther: Boolean(sp.isPaid && sp.userId !== user?.id),
@@ -272,6 +276,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
             members.map((m) => ({
               userId: m.user.id,
               name: m.user.name,
+              avatarUrl: m.user.avatarUrl ?? null,
               included: true,
               amount: '',
             })),
@@ -1380,32 +1385,24 @@ export const AddGroupExpenseScreen: React.FC = () => {
                         {p.included && <Check size={13} color="#fff" />}
                       </TouchableOpacity>
 
-                      <View
-                        style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 10,
-                          backgroundColor: p.included
-                            ? colors.brandLight
-                            : colors.bgInput,
-                          borderWidth: 1,
-                          borderColor: p.included
+                      <UserAvatar
+                        name={p.name}
+                        avatarUrl={p.avatarUrl}
+                        size={34}
+                        borderRadius={10}
+                        backgroundColor={
+                          p.included ? colors.brandLight : colors.bgInput
+                        }
+                        textColor={p.included ? colors.brand : colors.textMuted}
+                        borderWidth={1}
+                        borderColor={
+                          p.included
                             ? `${colors.brand}35`
-                            : colors.borderSubtle,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontFamily: 'Outfit_700Bold',
-                            fontSize: 13,
-                            color: p.included ? colors.brand : colors.textMuted,
-                          }}
-                        >
-                          {(p.name?.trim()?.[0] ?? '?').toUpperCase()}
-                        </Text>
-                      </View>
+                            : colors.borderSubtle
+                        }
+                        fontSize={13}
+                        fontFamily="Outfit_700Bold"
+                      />
 
                       <View style={{ flex: 1 }}>
                         <Text

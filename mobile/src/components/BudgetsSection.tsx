@@ -237,10 +237,11 @@ export const BudgetsSection: React.FC<Props> = ({ budgets, month, year, onChange
 
             <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 13, color: colors.textSecondary, marginBottom: 6 }}>Tope máximo mensual ($)</Text>
             <TextInput
+              testID="budget-amount-input"
               value={amount}
               onChangeText={(text) => setAmount(formatAmountInput(text))}
               editable={!saving}
-              placeholder="Ej: 50.000"
+              placeholder="0,00"
               placeholderTextColor={colors.textMuted}
               keyboardType="decimal-pad"
               style={{ borderWidth: 1.5, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, fontFamily: 'Inter_400Regular', fontVariant: ['tabular-nums'], color: colors.textPrimary, backgroundColor: colors.bgInput, marginBottom: 18, opacity: saving ? 0.6 : 1 }}

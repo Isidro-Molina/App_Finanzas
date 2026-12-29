@@ -35,6 +35,7 @@ model User {
   id                  String   @id @default(uuid())
   email               String   @unique
   name                String
+  avatarUrl           String?  // Foto de perfil opcional (data URI base64 o URL)
   passwordHash        String   // Hash bcrypt — NUNCA exponer al cliente
   isDeleted           Boolean  @default(false) // true = cuenta eliminada preservando historial grupal
   regionCode          String   @default("AR") // "AR" | "LATAM" | "GLOBAL"

@@ -28,6 +28,7 @@ const mapSafeUser = (user: {
   id: string;
   email: string;
   name: string;
+  avatarUrl?: string | null;
   regionCode?: string;
   onboardingCompleted?: boolean;
   paymentAlias?: string | null;
@@ -42,6 +43,7 @@ const mapSafeUser = (user: {
   id: user.id,
   email: user.email,
   name: user.name,
+  avatarUrl: user.avatarUrl ?? null,
   regionCode: user.regionCode ?? 'AR',
   onboardingCompleted: user.onboardingCompleted ?? false,
   paymentAlias: user.paymentAlias ?? null,

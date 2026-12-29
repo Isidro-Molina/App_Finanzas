@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import apiClient, { setOnUnauthorizedCallback } from '../api/client';
 import type { PaymentMethod } from '../utils/paymentApps';
@@ -11,6 +12,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  avatarUrl?: string | null;
   createdAt: string;
   regionCode?: RegionCode;
   onboardingCompleted?: boolean;
@@ -38,6 +40,21 @@ const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 
 const TOKEN_KEY = 'app_finanzas_token';
 const USER_KEY = 'app_finanzas_user';
+const AVATAR_KEY_PREFIX = 'app_finanzas_user_avatar_';
+
+const getAvatarStorageKey = (userId: string) => `${AVATAR_KEY_PREFIX}${userId}`;
+
+async function persistUserLocally(userData: User) {
+  // SecureStore tiene limite de ~2KB; guardamos avatarUrl en AsyncStorage
+  const { avatarUrl, ...compactUser } = userData;
+  await SecureStore.setItemAsync(USER_KEY, JSON.stringify(compactUser));
+  const avatarKey = getAvatarStorageKey(userData.id);
+  if (avatarUrl) {
+    await AsyncStorage.setItem(avatarKey, avatarUrl).catch(() => {});
+  } else {
+    await AsyncStorage.removeItem(avatarKey).catch(() => {});
+  }
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -58,14 +75,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const storedUser = await SecureStore.getItemAsync(USER_KEY);
 
       if (storedToken && storedUser) {
+        const parsedUser = JSON.parse(storedUser) as User;
+        const cachedAvatar = await AsyncStorage.getItem(
+          getAvatarStorageKey(parsedUser.id),
+        ).catch(() => null);
         setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-        // Sincronizar campos nuevos del perfil (región, onboarding, monedas, alias) en segundo plano
+        setUser({
+          ...parsedUser,
+          avatarUrl: cachedAvatar ?? parsedUser.avatarUrl ?? null,
+        });
+        // Sincronizar campos nuevos del perfil (región, onboarding, monedas, alias, avatar) en segundo plano
         apiClient
           .get('/auth/me')
           .then(async (response) => {
             setUser(response.data);
-            await SecureStore.setItemAsync(USER_KEY, JSON.stringify(response.data));
+            await persistUserLocally(response.data);
           })
           .catch(() => {
             // Mantener sesión cacheada si no hay conexión al iniciar
@@ -82,7 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(accessToken);
     setUser(userData);
     await SecureStore.setItemAsync(TOKEN_KEY, accessToken);
-    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(userData));
+    await persistUserLocally(userData);
   }
 
   async function login(email: string, password: string) {
@@ -103,15 +127,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }
 
   async function logout() {
+    const previousUserId = user?.id;
     setUser(null);
     setToken(null);
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     await SecureStore.deleteItemAsync(USER_KEY);
+    if (previousUserId) {
+      await AsyncStorage.removeItem(getAvatarStorageKey(previousUserId)).catch(
+        () => {},
+      );
+    }
   }
 
   async function setUserData(userData: User) {
     setUser(userData);
-    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(userData));
+    await persistUserLocally(userData);
   }
 
   async function refreshProfile() {
