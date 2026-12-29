@@ -116,11 +116,19 @@ export async function syncPushPreferenceAsync(
   }
 }
 
-export async function clearPushTokenOnServerAsync(): Promise<void> {
+export async function clearPushTokenOnServerAsync(
+  explicitToken?: string | null,
+): Promise<void> {
   try {
-    await apiClient.patch('/users/me/push-token', {
-      expoPushToken: null,
-    });
+    await apiClient.patch(
+      '/users/me/push-token',
+      {
+        expoPushToken: null,
+      },
+      explicitToken
+        ? { headers: { Authorization: `Bearer ${explicitToken}` } }
+        : undefined,
+    );
   } catch {
     // Silencioso en logout
   }

@@ -138,10 +138,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   async function logout() {
     const previousUserId = user?.id;
-    await clearPushTokenOnServerAsync();
+    const previousToken = token;
+    // Limpiar sesión de inmediato para que el cierre de sesión sea instantáneo
     resetAnalyticsUser();
     setUser(null);
     setToken(null);
+    if (previousToken) {
+      void clearPushTokenOnServerAsync(previousToken);
+    }
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     await SecureStore.deleteItemAsync(USER_KEY);
     if (previousUserId) {
