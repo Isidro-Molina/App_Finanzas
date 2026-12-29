@@ -6,14 +6,16 @@ import type { StoredPaymentMethod } from 'src/users/dto/payment-method.dto';
 export interface PersonBalance {
   userId: string;
   name: string;
+  avatarUrl?: string | null;
   amount: number;
 }
 
 export interface DebtTransaction {
-  from: { id: string; name: string };
+  from: { id: string; name: string; avatarUrl?: string | null };
   to: {
     id: string;
     name: string;
+    avatarUrl?: string | null;
     paymentAlias?: string | null;
     paymentBank?: string | null;
     paymentMethods?: StoredPaymentMethod[];
@@ -46,6 +48,7 @@ export class BalanceService {
           select: {
             id: true,
             name: true,
+            avatarUrl: true,
             paymentAlias: true,
             paymentBank: true,
             paymentMethods: true,
@@ -87,6 +90,7 @@ export class BalanceService {
           select: {
             id: true,
             name: true,
+            avatarUrl: true,
             paymentAlias: true,
             paymentBank: true,
             paymentMethods: true,
@@ -94,7 +98,9 @@ export class BalanceService {
         },
         splits: {
           where: { isPaid: false }, // Solo splits pendientes de pago
-          include: { user: { select: { id: true, name: true } } },
+          include: {
+            user: { select: { id: true, name: true, avatarUrl: true } },
+          },
         },
       },
     });
@@ -103,19 +109,39 @@ export class BalanceService {
     const balanceMap: Record<string, PersonBalance> = {};
 
     for (const m of members) {
-      balanceMap[m.userId] = { userId: m.userId, name: m.user.name, amount: 0 };
+      balanceMap[m.userId] = {
+        userId: m.userId,
+        name: m.user.name,
+        avatarUrl: m.user.avatarUrl ?? null,
+        amount: 0,
+      };
     }
 
-    const ensureEntry = (id: string, name: string) => {
-      if (!balanceMap[id]) balanceMap[id] = { userId: id, name, amount: 0 };
+    const ensureEntry = (
+      id: string,
+      name: string,
+      avatarUrl?: string | null,
+    ) => {
+      if (!balanceMap[id]) {
+        balanceMap[id] = {
+          userId: id,
+          name,
+          avatarUrl: avatarUrl ?? null,
+          amount: 0,
+        };
+      }
     };
 
     for (const expense of expenses) {
       for (const split of expense.splits) {
         if (split.userId === expense.paidById) continue;
 
-        ensureEntry(expense.paidBy.id, expense.paidBy.name);
-        ensureEntry(split.user.id, split.user.name);
+        ensureEntry(
+          expense.paidBy.id,
+          expense.paidBy.name,
+          expense.paidBy.avatarUrl,
+        );
+        ensureEntry(split.user.id, split.user.name, split.user.avatarUrl);
 
         const owed = Number(split.amountOwed);
         balanceMap[expense.paidBy.id].amount += owed; // Quien pagó tiene crédito a favor
@@ -154,10 +180,15 @@ export class BalanceService {
 
       const creditorPayment = paymentInfoByUserId.get(creditor.userId);
       transactions.push({
-        from: { id: debtor.userId, name: debtor.name },
+        from: {
+          id: debtor.userId,
+          name: debtor.name,
+          avatarUrl: debtor.avatarUrl ?? null,
+        },
         to: {
           id: creditor.userId,
           name: creditor.name,
+          avatarUrl: creditor.avatarUrl ?? null,
           paymentAlias: creditorPayment?.paymentAlias ?? null,
           paymentBank: creditorPayment?.paymentBank ?? null,
           paymentMethods: creditorPayment?.paymentMethods ?? [],
@@ -180,6 +211,7 @@ export class BalanceService {
       balances: Object.values(balanceMap).map((b) => ({
         userId: b.userId,
         name: b.name,
+        avatarUrl: b.avatarUrl ?? null,
         net: +b.amount.toFixed(2), // Positivo = te deben | Negativo = debés
       })),
       // Lista mínima de transferencias para saldar todo

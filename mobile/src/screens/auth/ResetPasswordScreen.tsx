@@ -106,15 +106,13 @@ export const ResetPasswordScreen = () => {
         <View style={{ gap: 14 }}>
           <View>
             <Text style={labelStyle}>Email</Text>
-            <TextInput value={email} onChangeText={setEmail} placeholder="tu@email.com" placeholderTextColor={colors.textMuted} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} style={inputStyle} />
+            <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} style={inputStyle} />
           </View>
           <View>
             <Text style={labelStyle}>Código de 6 dígitos</Text>
             <TextInput
               value={code}
               onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
-              placeholder="000000"
-              placeholderTextColor={colors.textMuted}
               keyboardType="number-pad"
               maxLength={6}
               style={{ ...inputStyle, textAlign: 'center', fontSize: 24, letterSpacing: 8, fontFamily: 'Outfit_700Bold' }}
@@ -123,15 +121,18 @@ export const ResetPasswordScreen = () => {
           <View>
             <Text style={labelStyle}>Nueva contraseña</Text>
             <View>
-              <TextInput value={newPassword} onChangeText={setNewPassword} placeholder="Mínimo 8 caracteres" placeholderTextColor={colors.textMuted} secureTextEntry={!showPassword} autoCapitalize="none" style={{ ...inputStyle, paddingRight: 52 }} />
+              <TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry={!showPassword} autoCapitalize="none" style={{ ...inputStyle, paddingRight: 52 }} />
               <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: 16, top: 0, bottom: 0, justifyContent: 'center' }}>
                 {showPassword ? <EyeOff size={20} color={colors.textMuted} /> : <Eye size={20} color={colors.textMuted} />}
               </TouchableOpacity>
             </View>
+            <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
+              Mínimo 8 caracteres
+            </Text>
           </View>
           <View>
             <Text style={labelStyle}>Confirmar contraseña</Text>
-            <TextInput value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repetí la contraseña" placeholderTextColor={colors.textMuted} secureTextEntry={!showPassword} autoCapitalize="none" style={inputStyle} />
+            <TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry={!showPassword} autoCapitalize="none" style={inputStyle} />
           </View>
 
           <TouchableOpacity onPress={handleSubmit} disabled={loading} activeOpacity={0.8} style={{ marginTop: 8, backgroundColor: colors.brand, borderRadius: 14, paddingVertical: 17, alignItems: 'center', justifyContent: 'center', shadowColor: colors.brand, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 16, elevation: 4 }}>

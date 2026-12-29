@@ -6,9 +6,7 @@ import { useDialog } from '../../context/DialogContext';
 import { useNotificationPrefs } from '../../context/NotificationPrefsContext';
 import { useSubscription } from '../../context/SubscriptionContext';
 import {
-  User,
   Lock,
-  Mail,
   Bell,
   Moon,
   Tag,
@@ -28,6 +26,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { HelpCenterModal, TermsPrivacyModal } from '../../components/settings/SupportSheets';
 import { RateAppModal } from '../../components/settings/RateAppModal';
+import { UserAvatar } from '../../components/UserAvatar';
 
 const Toggle = ({ on, onToggle }: { on: boolean; onToggle: () => void }) => (
   <TouchableOpacity
@@ -101,7 +100,17 @@ export const SettingsScreen = () => {
   };
 
   const SectionTitle = ({ label }: { label: string }) => (
-    <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8, paddingHorizontal: 4 }}>
+    <Text
+      style={{
+        fontFamily: 'Inter_600SemiBold',
+        fontSize: 11,
+        color: colors.textMuted,
+        textTransform: 'uppercase',
+        letterSpacing: 0.8,
+        marginBottom: 8,
+        paddingHorizontal: 4,
+      }}
+    >
       {label}
     </Text>
   );
@@ -113,6 +122,7 @@ export const SettingsScreen = () => {
     danger = false,
     border = true,
     onPress,
+    testID,
   }: {
     icon: any;
     label: string;
@@ -120,8 +130,10 @@ export const SettingsScreen = () => {
     danger?: boolean;
     border?: boolean;
     onPress?: () => void;
+    testID?: string;
   }) => (
     <TouchableOpacity
+      testID={testID}
       activeOpacity={onPress ? 0.7 : 1}
       onPress={onPress}
       style={{
@@ -134,10 +146,26 @@ export const SettingsScreen = () => {
         borderBottomColor: colors.borderSubtle,
       }}
     >
-      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: danger ? '#FEF2F2' : colors.bgSubtle, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: 10,
+          backgroundColor: danger ? '#FEF2F2' : colors.bgSubtle,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
         <Icon size={17} color={danger ? '#EF4444' : colors.brand} />
       </View>
-      <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 14, color: danger ? '#EF4444' : colors.textPrimary, flex: 1 }}>
+      <Text
+        style={{
+          fontFamily: 'Inter_500Medium',
+          fontSize: 14,
+          color: danger ? '#EF4444' : colors.textPrimary,
+          flex: 1,
+        }}
+      >
         {label}
       </Text>
       {right ?? <ChevronRight size={16} color={colors.textMuted} />}
@@ -156,11 +184,19 @@ export const SettingsScreen = () => {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
-
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 100 }}
+      >
         {/* Header */}
         <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 20 }}>
-          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 22, color: colors.textPrimary }}>
+          <Text
+            style={{
+              fontFamily: 'Outfit_700Bold',
+              fontSize: 22,
+              color: colors.textPrimary,
+            }}
+          >
             Ajustes
           </Text>
         </View>
@@ -205,13 +241,59 @@ export const SettingsScreen = () => {
         <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
           <SectionTitle label="Cuenta" />
           <View style={cardStyle}>
-            <Row icon={User} label="Editar perfil" onPress={() => navigation.navigate('EditProfile')} />
-            <Row icon={Lock} label="Cambiar contraseña" onPress={() => navigation.navigate('ChangePassword')} />
+            <TouchableOpacity
+              testID="settings-profile-card"
+              activeOpacity={0.75}
+              onPress={() => navigation.navigate('EditProfile')}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 13,
+                paddingVertical: 14,
+                paddingHorizontal: 16,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.borderSubtle,
+              }}
+            >
+              <UserAvatar
+                testID="settings-profile-avatar"
+                name={user?.name}
+                avatarUrl={user?.avatarUrl}
+                size={46}
+                backgroundColor={colors.brand}
+                fontSize={18}
+                fontFamily="Outfit_700Bold"
+              />
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    fontFamily: 'Outfit_700Bold',
+                    fontSize: 15,
+                    color: colors.textPrimary,
+                    marginBottom: 2,
+                  }}
+                  numberOfLines={1}
+                >
+                  {user?.name || 'Usuario'}
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: 'Inter_400Regular',
+                    fontSize: 12,
+                    color: colors.textMuted,
+                  }}
+                  numberOfLines={1}
+                >
+                  {user?.email || ''}
+                </Text>
+              </View>
+              <ChevronRight size={16} color={colors.textMuted} />
+            </TouchableOpacity>
             <Row
-              icon={Mail}
-              label="Email"
-              right={<Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>{user?.email || 'usuario@finova.app'}</Text>}
+              icon={Lock}
+              label="Cambiar contraseña"
               border={false}
+              onPress={() => navigation.navigate('ChangePassword')}
             />
           </View>
         </View>
@@ -221,56 +303,68 @@ export const SettingsScreen = () => {
           <SectionTitle label="Preferencias" />
           <View style={cardStyle}>
             <Row
+              testID="settings-payment-row"
               icon={Landmark}
               label="Datos de cobro y región"
-              right={
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }} numberOfLines={1}>
-                    {user?.paymentMethods && user.paymentMethods.length > 1
-                      ? `${user.paymentMethods.length} cuentas`
-                      : user?.paymentBank || user?.paymentAlias
-                        ? (user?.paymentBank || 'Alias cargado')
-                        : (user?.regionCode ?? 'AR')}
-                  </Text>
-                  <ChevronRight size={16} color={colors.textMuted} />
-                </View>
-              }
               onPress={() => navigation.navigate('PaymentSettings')}
             />
             <Row
+              testID="settings-currencies-row"
               icon={Coins}
               label="Monedas visibles"
-              right={
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>
-                    {(user?.visibleCurrencies && user.visibleCurrencies.length > 0
-                      ? user.visibleCurrencies
-                      : ['ARS', 'USD', 'EUR']
-                    ).join(' · ')}
-                  </Text>
-                  <ChevronRight size={16} color={colors.textMuted} />
-                </View>
-              }
               onPress={() => navigation.navigate('VisibleCurrencies')}
             />
-            <Row icon={Bell} label="Notificaciones" right={<Toggle on={notificationsEnabled} onToggle={handleToggleNotifications} />} />
-            <Row icon={Moon} label="Modo oscuro" border={false} right={<Toggle on={isDark} onToggle={toggleTheme} />} />
+            <Row
+              icon={Bell}
+              label="Notificaciones"
+              right={
+                <Toggle
+                  on={notificationsEnabled}
+                  onToggle={handleToggleNotifications}
+                />
+              }
+            />
+            <Row
+              icon={Moon}
+              label="Modo oscuro"
+              border={false}
+              right={<Toggle on={isDark} onToggle={toggleTheme} />}
+            />
           </View>
         </View>
 
-        {/* Categorías */}
+        {/* Categorías y Datos */}
         <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
           <SectionTitle label="Categorías y Datos" />
           <View style={cardStyle}>
-            <Row icon={Tag} label="Gestionar categorías" onPress={() => navigation.navigate('ManageCategories')} />
+            <Row
+              icon={Tag}
+              label="Gestionar categorías"
+              onPress={() => navigation.navigate('ManageCategories')}
+            />
             <Row
               icon={Upload}
               label="Importar resumen"
               right={
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   {!isPro && (
-                    <View style={{ backgroundColor: colors.brandLight, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                      <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: colors.brand }}>Pro</Text>
+                    <View
+                      style={{
+                        backgroundColor: colors.brandLight,
+                        paddingHorizontal: 7,
+                        paddingVertical: 2,
+                        borderRadius: 6,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: 'Inter_600SemiBold',
+                          fontSize: 10,
+                          color: colors.brand,
+                        }}
+                      >
+                        Pro
+                      </Text>
                     </View>
                   )}
                   <ChevronRight size={16} color={colors.textMuted} />
@@ -285,8 +379,9 @@ export const SettingsScreen = () => {
               }}
             />
             <Row
+              testID="settings-automations-row"
               icon={Zap}
-              label="Atajos de iOS"
+              label="Automatizaciones"
               onPress={() => navigation.navigate('ShortcutsSettings')}
             />
             <Row
@@ -304,7 +399,12 @@ export const SettingsScreen = () => {
           <View style={cardStyle}>
             <Row icon={HelpCircle} label="Centro de ayuda" onPress={handleHelpCenter} />
             <Row icon={Star} label="Calificar la app" onPress={handleRateApp} />
-            <Row icon={FileText} label="Términos y privacidad" border={false} onPress={handleTerms} />
+            <Row
+              icon={FileText}
+              label="Términos y privacidad"
+              border={false}
+              onPress={handleTerms}
+            />
           </View>
         </View>
 
@@ -318,7 +418,15 @@ export const SettingsScreen = () => {
         {/* Zona de peligro */}
         <View style={{ paddingHorizontal: 20, paddingBottom: 24 }}>
           <SectionTitle label="Zona de peligro" />
-          <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted, marginBottom: 10, paddingHorizontal: 4 }}>
+          <Text
+            style={{
+              fontFamily: 'Inter_400Regular',
+              fontSize: 12,
+              color: colors.textMuted,
+              marginBottom: 10,
+              paddingHorizontal: 4,
+            }}
+          >
             Esta acción elimina tu cuenta y todos tus datos personales de forma permanente.
           </Text>
           <View style={cardStyle}>
@@ -332,7 +440,15 @@ export const SettingsScreen = () => {
           </View>
         </View>
 
-        <Text style={{ textAlign: 'center', fontFamily: 'Inter_400Regular', fontSize: 11, color: colors.textMuted, marginBottom: 16 }}>
+        <Text
+          style={{
+            textAlign: 'center',
+            fontFamily: 'Inter_400Regular',
+            fontSize: 11,
+            color: colors.textMuted,
+            marginBottom: 16,
+          }}
+        >
           Finova v1.0.0
         </Text>
       </ScrollView>

@@ -3,6 +3,12 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-
 import { BudgetsSection } from '../BudgetsSection';
 import apiClient from '../../api/client';
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn().mockResolvedValue(null),
+  setItem: jest.fn().mockResolvedValue(undefined),
+  removeItem: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../../api/client', () => ({
   __esModule: true,
   default: {
@@ -87,7 +93,9 @@ describe('BudgetsSection', () => {
 
     // Seleccionar categoria e ingresar monto con separador de miles
     await fireEvent.press(screen.getByText('Comida'));
-    await fireEvent.changeText(screen.getByPlaceholderText('Ej: 50.000'), '50000');
+    const amountInput = screen.getByTestId('budget-amount-input');
+    expect(amountInput.props.placeholder).toBe('0,00');
+    await fireEvent.changeText(amountInput, '50000');
     expect(screen.getByDisplayValue('50.000')).toBeTruthy();
 
     // Guardar (no hacemos await porque onChanged queda pendiente intencionalmente)

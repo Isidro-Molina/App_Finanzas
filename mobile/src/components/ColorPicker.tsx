@@ -397,8 +397,6 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
                 editable={!disabled}
                 autoCapitalize="characters"
                 maxLength={7}
-                placeholder="#2563EB"
-                placeholderTextColor={colors.textMuted}
                 style={{
                   backgroundColor: colors.bgCard,
                   borderWidth: 1,

@@ -1,33 +1,47 @@
-import React, { useCallback, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, Pressable, TouchableOpacity } from 'react-native';
-import { Spinner } from '../../components/Spinner';
-import { useAuth } from '../../context/AuthContext';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useTheme } from '../../context/ThemeContext';
-import { useDialog } from '../../context/DialogContext';
-import { useFocusEffect } from '@react-navigation/native';
-import apiClient from '../../api/client';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Trophy,
-  BarChart2,
-  Users,
-  Sparkles,
-  Zap,
-  Globe,
-  Tag,
-  Flame,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from '@react-navigation/native';
+import {
   Award,
-  TrendingUp,
-  Crown,
-  Sliders,
-  Target,
-  ShieldCheck,
-  UserPlus,
+  BarChart2,
+  Camera,
   CheckCircle2,
+  Crown,
+  Flame,
+  Globe,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Tag,
+  Target,
+  TrendingUp,
+  Trophy,
+  UserPlus,
+  Users,
+  X,
+  Zap,
 } from 'lucide-react-native';
+import apiClient from '../../api/client';
+import { AvatarPickerSheet } from '../../components/AvatarPickerSheet';
+import { Spinner } from '../../components/Spinner';
+import { UserAvatar } from '../../components/UserAvatar';
+import { useAuth } from '../../context/AuthContext';
+import { useDialog } from '../../context/DialogContext';
+import { ThemeColors, useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/currency';
+import { getProfileInvalidatedAt } from '../../utils/syncEvents';
 
-interface AchievementItem {
+export interface AchievementItem {
   code: string;
   title: string;
   description: string;
@@ -60,6 +74,8 @@ const ACHIEVEMENT_ICONS: Record<string, any> = {
   CheckCircle2,
 };
 
+const PROFILE_CACHE_TTL_MS = 30_000;
+
 const formatCompactExpense = (val: number): string => {
   if (!val || val <= 0) return '—';
   if (val >= 1_000_000) {
@@ -86,7 +102,20 @@ interface MonthlySeriesItem {
   isCurrent: boolean;
 }
 
-const SHORT_MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+const SHORT_MONTHS = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+];
 const FULL_MONTHS = [
   'Enero',
   'Febrero',
@@ -102,21 +131,167 @@ const FULL_MONTHS = [
   'Diciembre',
 ];
 
+const AchievementRow = React.memo(
+  ({
+    item,
+    colors,
+    isDark,
+    onPress,
+  }: {
+    item: AchievementItem;
+    colors: ThemeColors;
+    isDark: boolean;
+    onPress: (item: AchievementItem) => void;
+  }) => {
+    const IconComp = ACHIEVEMENT_ICONS[item.icon] || Trophy;
+    const pct = Math.min(
+      100,
+      Math.round((item.progress / Math.max(1, item.target)) * 100),
+    );
+
+    return (
+      <Pressable
+        testID={`achievement-row-${item.code}`}
+        onPress={() => onPress(item)}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: colors.bgCard,
+          borderRadius: 14,
+          padding: 14,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: isDark ? 0.2 : 0.05,
+          shadowRadius: 3,
+          elevation: 1,
+          gap: 12,
+          opacity: pressed ? 0.72 : item.unlocked ? 1 : 0.82,
+        })}
+      >
+        <View
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 12,
+            backgroundColor: `${item.color}18`,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <IconComp size={22} color={item.color} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              marginBottom: 2,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Inter_600SemiBold',
+                fontSize: 14,
+                color: colors.textPrimary,
+              }}
+            >
+              {item.title}
+            </Text>
+            {item.unlocked && (
+              <View
+                style={{
+                  backgroundColor: '#10B98120',
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderRadius: 6,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 10,
+                    color: '#10B981',
+                  }}
+                >
+                  Completado
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text
+            style={{
+              fontFamily: 'Inter_400Regular',
+              fontSize: 12,
+              color: colors.textMuted,
+              marginBottom: item.unlocked ? 0 : 6,
+            }}
+          >
+            {item.description}
+          </Text>
+          {!item.unlocked && (
+            <View style={{ gap: 4 }}>
+              <View
+                style={{
+                  height: 5,
+                  borderRadius: 3,
+                  backgroundColor: colors.bgSubtle,
+                  overflow: 'hidden',
+                }}
+              >
+                <View
+                  style={{
+                    width: `${pct}%`,
+                    height: '100%',
+                    backgroundColor: item.color,
+                    borderRadius: 3,
+                  }}
+                />
+              </View>
+              <Text
+                style={{
+                  fontFamily: 'Inter_500Medium',
+                  fontSize: 11,
+                  color: colors.textMuted,
+                }}
+              >
+                {item.progressLabel}
+              </Text>
+            </View>
+          )}
+        </View>
+      </Pressable>
+    );
+  },
+);
+
 export const ProfileScreen = () => {
-  const { user } = useAuth();
+  const { user, setUserData } = useAuth();
   const { colors, isDark } = useTheme();
-  const { showAlert } = useDialog();
+  const { showAlert, toast } = useDialog();
 
   const [groupCount, setGroupCount] = useState(0);
   const [monthlySeries, setMonthlySeries] = useState<MonthlySeriesItem[]>([]);
   const [achievements, setAchievements] = useState<AchievementItem[]>([]);
-  const [achievementFilter, setAchievementFilter] = useState<'ALL' | 'UNLOCKED' | 'IN_PROGRESS'>('ALL');
+  const [achievementFilter, setAchievementFilter] = useState<
+    'ALL' | 'UNLOCKED' | 'IN_PROGRESS'
+  >('ALL');
   const [selectedIndex, setSelectedIndex] = useState<number>(5);
+  const [selectedAchievement, setSelectedAchievement] =
+    useState<AchievementItem | null>(null);
+  const [avatarSheetVisible, setAvatarSheetVisible] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const lastFetchedAtRef = useRef<number>(0);
+  const isFetchingRef = useRef<boolean>(false);
+
   const fetchData = useCallback(async (isPull = false) => {
+    if (isFetchingRef.current && !isPull) return;
+    isFetchingRef.current = true;
     if (isPull) setRefreshing(true);
+
     try {
       const now = new Date();
       const currentMonth = now.getMonth() + 1;
@@ -145,9 +320,8 @@ export const ProfileScreen = () => {
         });
       }
 
-      const [groupsRes, currentTxRes, achievementsRes, ...summariesData] = await Promise.all([
+      const [groupsRes, achievementsRes, ...summariesData] = await Promise.all([
         apiClient.get('/groups'),
-        apiClient.get(`/transactions?month=${currentMonth}&year=${currentYear}`).catch(() => ({ data: [] })),
         apiClient.get('/users/me/achievements').catch(() => ({ data: [] })),
         ...monthRequests.map((req) =>
           apiClient
@@ -161,7 +335,10 @@ export const ProfileScreen = () => {
               totalIncome: res.data?.totalIncome ?? 0,
               totalExpense: res.data?.totalExpense ?? 0,
               balance: res.data?.balance ?? 0,
-              expenseCount: typeof res.data?.expenseCount === 'number' ? res.data.expenseCount : -1,
+              expenseCount:
+                typeof res.data?.expenseCount === 'number'
+                  ? res.data.expenseCount
+                  : 0,
               isCurrent: req.isCurrent,
             }))
             .catch(() => ({
@@ -179,38 +356,76 @@ export const ProfileScreen = () => {
         ),
       ]);
 
-      const fallbackCurrentExpenseCount = Array.isArray(currentTxRes.data)
-        ? currentTxRes.data.filter((t: any) => t.type === 'EXPENSE').length
-        : 0;
-
-      const normalizedSeries = summariesData.map((item) => ({
-        ...item,
-        expenseCount:
-          item.expenseCount >= 0
-            ? item.expenseCount
-            : item.isCurrent
-              ? fallbackCurrentExpenseCount
-              : 0,
-      }));
-
       setGroupCount(Array.isArray(groupsRes.data) ? groupsRes.data.length : 0);
-      setAchievements(Array.isArray(achievementsRes.data) ? achievementsRes.data : []);
-      setMonthlySeries(normalizedSeries);
-      setSelectedIndex((prev) => (prev >= 0 && prev < normalizedSeries.length ? prev : normalizedSeries.length - 1));
+      setAchievements(
+        Array.isArray(achievementsRes.data) ? achievementsRes.data : [],
+      );
+      setMonthlySeries(summariesData);
+      setSelectedIndex((prev) =>
+        prev >= 0 && prev < summariesData.length
+          ? prev
+          : summariesData.length - 1,
+      );
+      lastFetchedAtRef.current = Date.now();
     } catch (e) {
       console.error('Error loading profile:', e);
     } finally {
+      isFetchingRef.current = false;
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { fetchData(); }, [fetchData]));
+  useFocusEffect(
+    useCallback(() => {
+      const now = Date.now();
+      const wasNeverLoaded = lastFetchedAtRef.current === 0;
+      const wasInvalidated =
+        getProfileInvalidatedAt() > lastFetchedAtRef.current;
+      const isStale = now - lastFetchedAtRef.current > PROFILE_CACHE_TTL_MS;
 
-  const selectedMonth = monthlySeries[selectedIndex] ?? monthlySeries[monthlySeries.length - 1] ?? null;
-  const currentMonthItem = monthlySeries.find((m) => m.isCurrent) ?? selectedMonth;
-  const closedMonths = monthlySeries.filter((m) => !m.isCurrent);
-  const closedSavedMonths = closedMonths.filter((m) => m.balance > 0 && m.totalIncome > 0);
+      if (wasNeverLoaded || wasInvalidated || isStale) {
+        void fetchData(false);
+      }
+    }, [fetchData]),
+  );
+
+  const handleUpdateAvatar = useCallback(
+    async (nextAvatarUrl: string | null) => {
+      if (savingAvatar) return;
+      setSavingAvatar(true);
+      try {
+        const res = await apiClient.patch('/users/me', {
+          avatarUrl: nextAvatarUrl,
+        });
+        if (res.data) {
+          await setUserData(res.data);
+        } else if (user) {
+          await setUserData({ ...user, avatarUrl: nextAvatarUrl });
+        }
+        toast(
+          nextAvatarUrl
+            ? 'Foto de perfil actualizada'
+            : 'Foto de perfil eliminada',
+        );
+      } catch (e: any) {
+        const msg =
+          e.response?.data?.message || 'No se pudo actualizar la foto de perfil.';
+        await showAlert({
+          title: 'Error',
+          message: Array.isArray(msg) ? msg[0] : msg,
+        });
+      } finally {
+        setSavingAvatar(false);
+      }
+    },
+    [savingAvatar, setUserData, showAlert, toast, user],
+  );
+
+  const selectedMonth =
+    monthlySeries[selectedIndex] ??
+    monthlySeries[monthlySeries.length - 1] ??
+    null;
 
   // El ahorro de un mes solo se considera efectivo cuando el mes ya terminó
   const selectedMonthSaved =
@@ -218,48 +433,101 @@ export const ProfileScreen = () => {
       ? Math.max(0, selectedMonth.balance)
       : 0;
 
-  const currentTxCount = currentMonthItem?.expenseCount ?? 0;
   const selectedTxCount = selectedMonth?.expenseCount ?? 0;
 
-  const unlockedCount = achievements.filter((a) => a.unlocked).length;
+  const unlockedCount = useMemo(
+    () => achievements.filter((a) => a.unlocked).length,
+    [achievements],
+  );
   const totalAchievements = achievements.length || 16;
-  const filteredAchievements = achievements.filter((a) => {
-    if (achievementFilter === 'UNLOCKED') return a.unlocked;
-    if (achievementFilter === 'IN_PROGRESS') return !a.unlocked;
-    return true;
-  });
 
-  const handleOpenAchievement = (item: AchievementItem) => {
-    const IconComp = ACHIEVEMENT_ICONS[item.icon] || Trophy;
-    const dateStr = item.unlockedAt
-      ? new Date(item.unlockedAt).toLocaleDateString('es-AR', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        })
-      : null;
+  const filteredAchievements = useMemo(
+    () =>
+      achievements.filter((a) => {
+        if (achievementFilter === 'UNLOCKED') return a.unlocked;
+        if (achievementFilter === 'IN_PROGRESS') return !a.unlocked;
+        return true;
+      }),
+    [achievements, achievementFilter],
+  );
 
-    const detailMsg = item.unlocked
-      ? `${item.description}\n\nEstado: Completado${dateStr ? ` el ${dateStr}` : ''}.`
-      : `${item.description}\n\nAvance actual: ${item.progressLabel}.`;
+  const handleOpenAchievement = useCallback((item: AchievementItem) => {
+    setSelectedAchievement(item);
+  }, []);
 
-    void showAlert({
-      title: item.title,
-      message: detailMsg,
-      icon: <IconComp size={24} color={item.color} />,
-      iconBgColor: `${item.color}18`,
-    });
-  };
+  const maxVal = useMemo(
+    () => Math.max(...monthlySeries.map((m) => m.totalExpense), 1),
+    [monthlySeries],
+  );
 
-  const maxVal = Math.max(...monthlySeries.map((m) => m.totalExpense), 1);
+  const heroGradientColors: [string, string, string] = isDark
+    ? ['#1E3A8A', '#1D4ED8', '#2563EB']
+    : ['#1D4ED8', '#2563EB', '#3B82F6'];
+
+  const selectedAchievementDate = selectedAchievement?.unlockedAt
+    ? new Date(selectedAchievement.unlockedAt).toLocaleDateString('es-AR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : null;
+  const SelectedAchievementIcon = selectedAchievement
+    ? ACHIEVEMENT_ICONS[selectedAchievement.icon] || Trophy
+    : Trophy;
+  const selectedAchievementPct = selectedAchievement
+    ? Math.min(
+        100,
+        Math.round(
+          (selectedAchievement.progress /
+            Math.max(1, selectedAchievement.target)) *
+            100,
+        ),
+      )
+    : 0;
 
   if (loading) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.bg,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
         <Spinner size="large" color={colors.brand} />
       </View>
     );
   }
+
+  const statsItems = [
+    {
+      key: 'groups',
+      label: 'Grupos',
+      value: String(groupCount),
+      labelTestID: 'profile-stat-groups-label',
+      valueTestID: 'profile-stat-groups-value',
+    },
+    {
+      key: 'expenses',
+      label: selectedMonth ? `Gastos (${selectedMonth.month})` : 'Gastos',
+      value: String(selectedTxCount),
+      labelTestID: 'profile-stat-expenses-label',
+      valueTestID: 'profile-stat-expenses-value',
+    },
+    {
+      key: 'saved',
+      label: selectedMonth ? `Ahorrado (${selectedMonth.month})` : 'Ahorrado',
+      value:
+        selectedMonth && !selectedMonth.isCurrent
+          ? selectedMonthSaved > 0
+            ? formatCurrency(selectedMonthSaved)
+            : '$0,00'
+          : 'En curso',
+      labelTestID: 'profile-stat-saved-label',
+      valueTestID: 'profile-stat-saved-value',
+    },
+  ];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -267,58 +535,137 @@ export const ProfileScreen = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 100 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => fetchData(true)} tintColor={colors.brand} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void fetchData(true)}
+            tintColor={colors.brand}
+          />
         }
       >
-
-        {/* Hero */}
+        {/* Hero con paleta azul oficial de la app */}
         <LinearGradient
-          colors={['#1D4ED8', '#2563EB', '#7C3AED']}
-          start={{ x: 0.2, y: 0 }}
-          end={{ x: 0.8, y: 1 }}
-          style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 32, alignItems: 'center' }}
+          testID="profile-hero-gradient"
+          colors={heroGradientColors}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{
+            paddingHorizontal: 20,
+            paddingTop: 60,
+            paddingBottom: 32,
+            alignItems: 'center',
+          }}
         >
-          <LinearGradient
-            colors={['#7C3AED', '#2563EB']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{ width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(255,255,255,0.3)', marginBottom: 14 }}
+          <TouchableOpacity
+            testID="profile-avatar-button"
+            activeOpacity={0.85}
+            disabled={savingAvatar}
+            onPress={() => setAvatarSheetVisible(true)}
+            accessibilityLabel="Cambiar foto de perfil"
+            style={{ position: 'relative', marginBottom: 14 }}
           >
-            <Text style={{ fontFamily: 'Outfit_800ExtraBold', fontSize: 32, color: '#fff' }}>
-              {(user?.name?.trim()?.[0] ?? '?').toUpperCase()}
-            </Text>
-          </LinearGradient>
+            <UserAvatar
+              testID="profile-avatar"
+              name={user?.name}
+              avatarUrl={user?.avatarUrl}
+              size={84}
+              backgroundColor="rgba(255,255,255,0.2)"
+              borderWidth={3}
+              borderColor="rgba(255,255,255,0.38)"
+              fontSize={32}
+              fontFamily="Outfit_800ExtraBold"
+            />
+            <View
+              style={{
+                position: 'absolute',
+                right: -2,
+                bottom: -2,
+                width: 28,
+                height: 28,
+                borderRadius: 14,
+                backgroundColor: '#FFFFFF',
+                borderWidth: 2,
+                borderColor: isDark ? '#1D4ED8' : '#2563EB',
+                alignItems: 'center',
+                justifyContent: 'center',
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.18,
+                shadowRadius: 4,
+                elevation: 3,
+              }}
+            >
+              {savingAvatar ? (
+                <Spinner size={12} color="#2563EB" />
+              ) : (
+                <Camera size={14} color="#2563EB" />
+              )}
+            </View>
+          </TouchableOpacity>
 
-          <Text style={{ fontFamily: 'Outfit_800ExtraBold', fontSize: 22, color: '#fff', marginBottom: 4 }}>
+          <Text
+            style={{
+              fontFamily: 'Outfit_800ExtraBold',
+              fontSize: 22,
+              color: '#fff',
+              marginBottom: 4,
+            }}
+          >
             {user?.name || 'Usuario'}
           </Text>
-          <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: 'rgba(255,255,255,0.72)' }}>
+          <Text
+            style={{
+              fontFamily: 'Inter_400Regular',
+              fontSize: 13,
+              color: 'rgba(255,255,255,0.78)',
+            }}
+          >
             {user?.email}
           </Text>
 
           {/* Stats row */}
-          <View style={{ flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 16, marginTop: 20, width: '100%' }}>
-            {[
-              { label: 'Grupos', value: String(groupCount) },
-              {
-                label: selectedMonth && !selectedMonth.isCurrent ? `Gastos (${selectedMonth.month})` : 'Gastos',
-                value: String(selectedTxCount),
-              },
-              {
-                label: selectedMonth && !selectedMonth.isCurrent ? `Ahorrado (${selectedMonth.month})` : 'Ahorrado',
-                value:
-                  selectedMonth && !selectedMonth.isCurrent
-                    ? selectedMonthSaved > 0
-                      ? formatCurrency(selectedMonthSaved)
-                      : '$0,00'
-                    : 'En curso',
-              },
-            ].map((s, i) => (
-              <View key={s.label} style={{ flex: 1, paddingVertical: 12, alignItems: 'center', borderRightWidth: i < 2 ? 1 : 0, borderRightColor: 'rgba(255,255,255,0.12)' }}>
-                <Text style={{ fontFamily: 'Outfit_800ExtraBold', fontSize: 17, color: '#fff', marginBottom: 2 }} numberOfLines={1} adjustsFontSizeToFit>
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: 'rgba(255,255,255,0.14)',
+              borderRadius: 16,
+              marginTop: 20,
+              width: '100%',
+            }}
+          >
+            {statsItems.map((s, i) => (
+              <View
+                key={s.key}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  paddingHorizontal: 6,
+                  alignItems: 'center',
+                  borderRightWidth: i < 2 ? 1 : 0,
+                  borderRightColor: 'rgba(255,255,255,0.16)',
+                }}
+              >
+                <Text
+                  testID={s.valueTestID}
+                  style={{
+                    fontFamily: 'Outfit_800ExtraBold',
+                    fontSize: 17,
+                    color: '#fff',
+                    marginBottom: 2,
+                  }}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
                   {s.value}
                 </Text>
-                <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 11, color: 'rgba(255,255,255,0.65)' }}>
+                <Text
+                  testID={s.labelTestID}
+                  style={{
+                    fontFamily: 'Inter_400Regular',
+                    fontSize: 11,
+                    color: 'rgba(255,255,255,0.76)',
+                  }}
+                  numberOfLines={1}
+                >
                   {s.label}
                 </Text>
               </View>
@@ -329,24 +676,59 @@ export const ProfileScreen = () => {
         {/* Monthly spending bar chart */}
         {monthlySeries.length > 0 && (
           <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
-            <View style={{ backgroundColor: colors.bgCard, borderRadius: 20, padding: 18, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: isDark ? 0.2 : 0.04, shadowRadius: 16, elevation: 2 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 20 }}>
-                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.textPrimary }}>
+            <View
+              style={{
+                backgroundColor: colors.bgCard,
+                borderRadius: 20,
+                padding: 18,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: isDark ? 0.2 : 0.04,
+                shadowRadius: 16,
+                elevation: 2,
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'baseline',
+                  marginBottom: 20,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Outfit_700Bold',
+                    fontSize: 15,
+                    color: colors.textPrimary,
+                  }}
+                >
                   Historial de Gastos
                 </Text>
-                <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 12, color: colors.brand }}>
+                <Text
+                  style={{
+                    fontFamily: 'Inter_500Medium',
+                    fontSize: 12,
+                    color: colors.brand,
+                  }}
+                >
                   {selectedMonth
                     ? `${selectedMonth.fullMonthName} ${selectedMonth.year}${selectedMonth.isCurrent ? ' · En curso' : ''}`
                     : 'Últimos 6 meses'}
                 </Text>
               </View>
 
-              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+              <View
+                style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}
+              >
                 {monthlySeries.map((m, idx) => {
                   const isSelected = idx === selectedIndex;
                   const hasExpense = m.totalExpense > 0;
-                  const ratio = hasExpense && maxVal > 0 ? m.totalExpense / maxVal : 0;
-                  const fillHeight = hasExpense ? Math.max(16, Math.round(Math.pow(ratio, 0.55) * 88)) : 0;
+                  const ratio =
+                    hasExpense && maxVal > 0 ? m.totalExpense / maxVal : 0;
+                  const fillHeight = hasExpense
+                    ? Math.max(16, Math.round(Math.pow(ratio, 0.55) * 88))
+                    : 0;
                   return (
                     <Pressable
                       key={m.key}
@@ -357,7 +739,9 @@ export const ProfileScreen = () => {
                         numberOfLines={1}
                         adjustsFontSizeToFit
                         style={{
-                          fontFamily: isSelected ? 'Inter_700Bold' : 'Inter_500Medium',
+                          fontFamily: isSelected
+                            ? 'Inter_700Bold'
+                            : 'Inter_500Medium',
                           fontSize: 10,
                           color: isSelected
                             ? colors.brand
@@ -407,7 +791,9 @@ export const ProfileScreen = () => {
 
                       <Text
                         style={{
-                          fontFamily: isSelected ? 'Inter_700Bold' : 'Inter_500Medium',
+                          fontFamily: isSelected
+                            ? 'Inter_700Bold'
+                            : 'Inter_500Medium',
                           fontSize: 11,
                           color: isSelected ? colors.brand : colors.textMuted,
                         }}
@@ -420,7 +806,9 @@ export const ProfileScreen = () => {
                           height: 4,
                           borderRadius: 2,
                           marginTop: 3,
-                          backgroundColor: isSelected ? colors.brand : 'transparent',
+                          backgroundColor: isSelected
+                            ? colors.brand
+                            : 'transparent',
                         }}
                       />
                     </Pressable>
@@ -429,28 +817,79 @@ export const ProfileScreen = () => {
               </View>
 
               {/* Month totals summary for selected month */}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  marginTop: 14,
+                  paddingTop: 14,
+                  borderTopWidth: 1,
+                  borderTopColor: colors.borderSubtle,
+                }}
+              >
                 <View style={{ alignItems: 'center', flex: 1 }}>
-                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 11, color: colors.textMuted, marginBottom: 2 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 11,
+                      color: colors.textMuted,
+                      marginBottom: 2,
+                    }}
+                  >
                     Ingresos
                   </Text>
-                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.income }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Outfit_700Bold',
+                      fontSize: 14,
+                      color: colors.income,
+                    }}
+                  >
                     {formatCurrency(selectedMonth?.totalIncome ?? 0)}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'center', flex: 1 }}>
-                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 11, color: colors.textMuted, marginBottom: 2 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 11,
+                      color: colors.textMuted,
+                      marginBottom: 2,
+                    }}
+                  >
                     Gastos
                   </Text>
-                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.expense }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Outfit_700Bold',
+                      fontSize: 14,
+                      color: colors.expense,
+                    }}
+                  >
                     {formatCurrency(selectedMonth?.totalExpense ?? 0)}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'center', flex: 1 }}>
-                  <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 11, color: colors.textMuted, marginBottom: 2 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 11,
+                      color: colors.textMuted,
+                      marginBottom: 2,
+                    }}
+                  >
                     Balance
                   </Text>
-                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: (selectedMonth?.balance ?? 0) >= 0 ? colors.income : colors.expense }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Outfit_700Bold',
+                      fontSize: 14,
+                      color:
+                        (selectedMonth?.balance ?? 0) >= 0
+                          ? colors.income
+                          : colors.expense,
+                    }}
+                  >
                     {(selectedMonth?.balance ?? 0) < 0
                       ? `-${formatCurrency(Math.abs(selectedMonth?.balance ?? 0))}`
                       : formatCurrency(selectedMonth?.balance ?? 0)}
@@ -463,19 +902,53 @@ export const ProfileScreen = () => {
 
         {/* Achievements / Logros */}
         <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.textPrimary }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 10,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Outfit_700Bold',
+                fontSize: 15,
+                color: colors.textPrimary,
+              }}
+            >
               Logros
             </Text>
-            <View style={{ backgroundColor: colors.brandLight, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
-              <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.brand }}>
+            <View
+              style={{
+                backgroundColor: colors.brandLight,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+                borderRadius: 99,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 11,
+                  color: colors.brand,
+                }}
+              >
                 {unlockedCount} / {totalAchievements} desbloqueados
               </Text>
             </View>
           </View>
 
           {/* Barra general de logros */}
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.bgSubtle, overflow: 'hidden', marginBottom: 12 }}>
+          <View
+            style={{
+              height: 6,
+              borderRadius: 3,
+              backgroundColor: colors.bgSubtle,
+              overflow: 'hidden',
+              marginBottom: 12,
+            }}
+          >
             <View
               style={{
                 width: `${Math.round((unlockedCount / Math.max(1, totalAchievements)) * 100)}%`,
@@ -487,7 +960,16 @@ export const ProfileScreen = () => {
           </View>
 
           {/* Filtros */}
-          <View style={{ flexDirection: 'row', backgroundColor: colors.bgCard, padding: 4, borderRadius: 12, gap: 4, marginBottom: 12 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: colors.bgCard,
+              padding: 4,
+              borderRadius: 12,
+              gap: 4,
+              marginBottom: 12,
+            }}
+          >
             {(
               [
                 { key: 'ALL', label: 'Todos' },
@@ -508,7 +990,13 @@ export const ProfileScreen = () => {
                     backgroundColor: selected ? colors.brand : 'transparent',
                   }}
                 >
-                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 12, color: selected ? '#FFFFFF' : colors.textMuted }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 12,
+                      color: selected ? '#FFFFFF' : colors.textMuted,
+                    }}
+                  >
                     {tab.label}
                   </Text>
                 </TouchableOpacity>
@@ -518,73 +1006,234 @@ export const ProfileScreen = () => {
 
           <View style={{ gap: 8 }}>
             {filteredAchievements.length === 0 ? (
-              <View style={{ backgroundColor: colors.bgCard, borderRadius: 14, padding: 18, alignItems: 'center' }}>
-                <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: colors.textMuted }}>
+              <View
+                style={{
+                  backgroundColor: colors.bgCard,
+                  borderRadius: 14,
+                  padding: 18,
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_400Regular',
+                    fontSize: 13,
+                    color: colors.textMuted,
+                  }}
+                >
                   {achievementFilter === 'UNLOCKED'
                     ? 'Todavía no completaste logros.'
-                    : '¡Completaste todos los logros disponibles!'}
+                    : 'Completaste todos los logros disponibles.'}
                 </Text>
               </View>
             ) : (
-              filteredAchievements.map((b) => {
-                const IconComp = ACHIEVEMENT_ICONS[b.icon] || Trophy;
-                const pct = Math.min(100, Math.round((b.progress / Math.max(1, b.target)) * 100));
-                return (
-                  <TouchableOpacity
-                    key={b.code}
-                    activeOpacity={0.75}
-                    onPress={() => handleOpenAchievement(b)}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      backgroundColor: colors.bgCard,
-                      borderRadius: 14,
-                      padding: 14,
-                      shadowColor: '#000',
-                      shadowOffset: { width: 0, height: 1 },
-                      shadowOpacity: isDark ? 0.2 : 0.05,
-                      shadowRadius: 3,
-                      elevation: 1,
-                      gap: 12,
-                      opacity: b.unlocked ? 1 : 0.78,
-                    }}
-                  >
-                    <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: `${b.color}18`, alignItems: 'center', justifyContent: 'center' }}>
-                      <IconComp size={22} color={b.color} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                        <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 14, color: colors.textPrimary }}>
-                          {b.title}
-                        </Text>
-                        {b.unlocked && (
-                          <View style={{ backgroundColor: '#10B98120', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
-                            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 10, color: '#10B981' }}>Completado</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted, marginBottom: b.unlocked ? 0 : 6 }}>
-                        {b.description}
-                      </Text>
-                      {!b.unlocked && (
-                        <View style={{ gap: 4 }}>
-                          <View style={{ height: 5, borderRadius: 3, backgroundColor: colors.bgSubtle, overflow: 'hidden' }}>
-                            <View style={{ width: `${pct}%`, height: '100%', backgroundColor: b.color, borderRadius: 3 }} />
-                          </View>
-                          <Text style={{ fontFamily: 'Inter_500Medium', fontSize: 11, color: colors.textMuted }}>
-                            {b.progressLabel}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })
+              filteredAchievements.map((b) => (
+                <AchievementRow
+                  key={b.code}
+                  item={b}
+                  colors={colors}
+                  isDark={isDark}
+                  onPress={handleOpenAchievement}
+                />
+              ))
             )}
           </View>
         </View>
-
       </ScrollView>
+
+      {/* Modal local instantáneo de detalle de logro (sin pasar por el DialogProvider raíz) */}
+      <Modal
+        visible={Boolean(selectedAchievement)}
+        transparent
+        animationType="none"
+        onRequestClose={() => setSelectedAchievement(null)}
+      >
+        {selectedAchievement ? (
+          <View
+            style={{
+              flex: 1,
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingHorizontal: 24,
+            }}
+          >
+            <Pressable
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: 'rgba(15, 23, 42, 0.55)' },
+              ]}
+              onPress={() => setSelectedAchievement(null)}
+            />
+            <View
+              testID="achievement-detail-modal"
+              style={{
+                width: '100%',
+                maxWidth: 380,
+                backgroundColor: colors.bgCard,
+                borderRadius: 24,
+                padding: 22,
+                borderWidth: isDark ? 1 : 0,
+                borderColor: colors.border,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 12 },
+                shadowOpacity: isDark ? 0.4 : 0.18,
+                shadowRadius: 24,
+                elevation: 10,
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'flex-end',
+                  marginBottom: 2,
+                }}
+              >
+                <TouchableOpacity
+                  onPress={() => setSelectedAchievement(null)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <X size={20} color={colors.textMuted} />
+                </TouchableOpacity>
+              </View>
+
+              <View
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 16,
+                  backgroundColor: `${selectedAchievement.color}18`,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  alignSelf: 'center',
+                  marginBottom: 12,
+                }}
+              >
+                <SelectedAchievementIcon
+                  size={26}
+                  color={selectedAchievement.color}
+                />
+              </View>
+
+              <Text
+                style={{
+                  fontFamily: 'Outfit_700Bold',
+                  fontSize: 19,
+                  color: colors.textPrimary,
+                  textAlign: 'center',
+                  marginBottom: 6,
+                }}
+              >
+                {selectedAchievement.title}
+              </Text>
+
+              <View
+                style={{
+                  alignSelf: 'center',
+                  backgroundColor: selectedAchievement.unlocked
+                    ? '#10B98120'
+                    : colors.brandLight,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 99,
+                  marginBottom: 12,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 11,
+                    color: selectedAchievement.unlocked
+                      ? '#10B981'
+                      : colors.brand,
+                  }}
+                >
+                  {selectedAchievement.unlocked
+                    ? selectedAchievementDate
+                      ? `Completado el ${selectedAchievementDate}`
+                      : 'Completado'
+                    : 'En progreso'}
+                </Text>
+              </View>
+
+              <Text
+                style={{
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 14,
+                  lineHeight: 20,
+                  color: colors.textSecondary,
+                  textAlign: 'center',
+                  marginBottom: selectedAchievement.unlocked ? 20 : 14,
+                }}
+              >
+                {selectedAchievement.description}
+              </Text>
+
+              {!selectedAchievement.unlocked && (
+                <View style={{ gap: 6, marginBottom: 20 }}>
+                  <View
+                    style={{
+                      height: 7,
+                      borderRadius: 4,
+                      backgroundColor: colors.bgSubtle,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: `${selectedAchievementPct}%`,
+                        height: '100%',
+                        backgroundColor: selectedAchievement.color,
+                        borderRadius: 4,
+                      }}
+                    />
+                  </View>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_500Medium',
+                      fontSize: 12,
+                      color: colors.textMuted,
+                      textAlign: 'center',
+                    }}
+                  >
+                    Avance actual: {selectedAchievement.progressLabel}
+                  </Text>
+                </View>
+              )}
+
+              <TouchableOpacity
+                testID="achievement-detail-close"
+                activeOpacity={0.8}
+                onPress={() => setSelectedAchievement(null)}
+                style={{
+                  backgroundColor: colors.brand,
+                  borderRadius: 14,
+                  paddingVertical: 13,
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_600SemiBold',
+                    fontSize: 14,
+                    color: '#FFFFFF',
+                  }}
+                >
+                  Entendido
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
+      </Modal>
+
+      <AvatarPickerSheet
+        visible={avatarSheetVisible}
+        hasAvatar={Boolean(user?.avatarUrl)}
+        busy={savingAvatar}
+        onClose={() => setAvatarSheetVisible(false)}
+        onSelectAvatar={(dataUri) => handleUpdateAvatar(dataUri)}
+        onRemoveAvatar={() => handleUpdateAvatar(null)}
+      />
     </View>
   );
 };

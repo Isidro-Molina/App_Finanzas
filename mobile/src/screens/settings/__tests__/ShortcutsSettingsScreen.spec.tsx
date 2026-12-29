@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import { ShortcutsSettingsScreen } from '../ShortcutsSettingsScreen';
@@ -101,15 +102,28 @@ jest.mock('lucide-react-native', () => ({
 }));
 
 describe('ShortcutsSettingsScreen', () => {
+  const originalOS = Platform.OS;
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsPro = false;
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      value: 'ios',
+    });
     (apiClient.get as jest.Mock).mockResolvedValue({
       data: { hasToken: false, isPro: false },
     });
   });
 
-  it('abre el flujo guiado de Gasto rapido, genera y copia clave automaticamente, bloquea Pro y permite desconectar', async () => {
+  afterAll(() => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      value: originalOS,
+    });
+  });
+
+  it('en iOS muestra Automatizaciones con Apple Pay, genera/copia clave y permite desconectar', async () => {
     (apiClient.post as jest.Mock).mockResolvedValueOnce({
       data: { token: 'sc_generated_token_1234567890abcdef' },
     });
@@ -120,7 +134,10 @@ describe('ShortcutsSettingsScreen', () => {
     await render(<ShortcutsSettingsScreen />);
 
     await waitFor(() => {
+      expect(screen.getByText('Automatizaciones')).toBeTruthy();
       expect(screen.getByTestId('shortcut-card-manual')).toBeTruthy();
+      expect(screen.getByTestId('shortcut-card-applePay')).toBeTruthy();
+      expect(screen.getByText('Conexión con tu iPhone')).toBeTruthy();
     });
 
     // En Gratis, Apple Pay y Mails abren Paywall
@@ -135,6 +152,7 @@ describe('ShortcutsSettingsScreen', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Configurar Gasto rápido')).toBeTruthy();
+      expect(screen.getByTestId('shortcut-open-ios-button')).toBeTruthy();
       expect(apiClient.post).toHaveBeenCalledWith(
         '/integrations/shortcut-token/rotate',
       );
@@ -154,5 +172,38 @@ describe('ShortcutsSettingsScreen', () => {
         '/integrations/shortcut-token',
       );
     });
+  });
+
+  it('en Android adapta el contenido sin Apple Pay y expone la URL HTTP para apps de automatizacion', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      value: 'android',
+    });
+    (apiClient.post as jest.Mock).mockResolvedValueOnce({
+      data: { token: 'sc_android_token_123456' },
+    });
+
+    await render(<ShortcutsSettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Automatizaciones')).toBeTruthy();
+      expect(screen.getByText('Conexión en Android')).toBeTruthy();
+      expect(screen.getByTestId('shortcut-card-manual')).toBeTruthy();
+      expect(screen.getByTestId('shortcut-card-email')).toBeTruthy();
+    });
+
+    expect(screen.queryByTestId('shortcut-card-applePay')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('shortcut-card-manual'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('shortcut-copy-url-android-button')).toBeTruthy();
+      expect(screen.queryByTestId('shortcut-open-ios-button')).toBeNull();
+    });
+
+    await fireEvent.press(screen.getByTestId('shortcut-copy-url-android-button'));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
+      'http://localhost:3000/api/v1/integrations/shortcuts/manual',
+    );
   });
 });

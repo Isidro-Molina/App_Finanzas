@@ -400,11 +400,12 @@ export const ManageCategoriesScreen: React.FC = () => {
             </View>
 
             {/* Name */}
+            <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
+              Nombre
+            </Text>
             <TextInput
               value={editName}
               onChangeText={setEditName}
-              placeholder="Nombre de la categoría"
-              placeholderTextColor={colors.textMuted}
               autoFocus
               style={{ borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, fontFamily: 'Inter_500Medium', fontSize: 15, color: colors.textPrimary, backgroundColor: colors.bgInput, marginBottom: 16 }}
             />

@@ -5,6 +5,15 @@ let lastDashboardSyncAt = 0;
 
 const groupDetailRefreshHandlers = new Map<string, RefreshHandler>();
 const lastGroupSyncAt = new Map<string, number>();
+let lastProfileInvalidatedAt = 0;
+
+export function invalidateProfileCache() {
+  lastProfileInvalidatedAt = Date.now();
+}
+
+export function getProfileInvalidatedAt(): number {
+  return lastProfileInvalidatedAt;
+}
 
 export function registerDashboardRefresh(handler: RefreshHandler) {
   dashboardRefreshHandler = handler;
@@ -16,6 +25,7 @@ export function registerDashboardRefresh(handler: RefreshHandler) {
 }
 
 export async function awaitDashboardRefresh(): Promise<void> {
+  invalidateProfileCache();
   if (dashboardRefreshHandler) {
     await dashboardRefreshHandler();
     lastDashboardSyncAt = Date.now();
@@ -39,6 +49,7 @@ export function registerGroupDetailRefresh(
 }
 
 export async function awaitGroupDetailRefresh(groupId: string): Promise<void> {
+  invalidateProfileCache();
   const handler = groupDetailRefreshHandlers.get(groupId);
   if (handler) {
     await handler();

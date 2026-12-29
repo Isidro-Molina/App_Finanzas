@@ -274,6 +274,7 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
         where: { id: 'user-1' },
         data: {
           email: 'deleted_user-1@deleted.finova.local',
+          avatarUrl: null,
           passwordHash: '',
           paymentAlias: null,
           paymentBank: null,
@@ -575,6 +576,47 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
           }),
         }),
       );
+    });
+
+    it('debe permitir actualizar y eliminar avatarUrl del perfil', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        avatarUrl: null,
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const sampleAvatar = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+      mockPrisma.user.update.mockResolvedValueOnce({
+        id: 'user-1',
+        name: 'Isidro',
+        email: 'isidro@finova.com',
+        avatarUrl: sampleAvatar,
+      });
+
+      const updated = await service.update('user-1', {
+        avatarUrl: sampleAvatar,
+      });
+
+      expect(updated.avatarUrl).toBe(sampleAvatar);
+      expect(mockPrisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'user-1' },
+          data: expect.objectContaining({ avatarUrl: sampleAvatar }),
+        }),
+      );
+
+      mockPrisma.user.update.mockResolvedValueOnce({
+        id: 'user-1',
+        name: 'Isidro',
+        email: 'isidro@finova.com',
+        avatarUrl: null,
+      });
+
+      const cleared = await service.update('user-1', { avatarUrl: null });
+      expect(cleared.avatarUrl).toBeNull();
     });
   });
 });

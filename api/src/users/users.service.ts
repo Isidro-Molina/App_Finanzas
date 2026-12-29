@@ -34,6 +34,7 @@ export const SAFE_USER_SELECT = {
   id: true,
   email: true,
   name: true,
+  avatarUrl: true,
   regionCode: true,
   onboardingCompleted: true,
   paymentAlias: true,
@@ -135,6 +136,7 @@ export class UsersService {
         id: true,
         name: true,
         email: true,
+        avatarUrl: true,
         paymentAlias: true,
         paymentBank: true,
         paymentMethods: true,
@@ -150,6 +152,7 @@ export class UsersService {
       id: targetUser.id,
       name: targetUser.name,
       email: targetUser.email,
+      avatarUrl: targetUser.avatarUrl ?? null,
       paymentAlias: targetUser.paymentAlias ?? null,
       paymentBank: targetUser.paymentBank ?? null,
       paymentMethods: parseStoredPaymentMethods(
@@ -183,6 +186,7 @@ export class UsersService {
       id: user.id,
       email: user.email,
       name: user.name,
+      avatarUrl: user.avatarUrl ?? null,
       regionCode: user.regionCode ?? 'AR',
       onboardingCompleted: user.onboardingCompleted ?? false,
       paymentAlias: user.paymentAlias ?? null,
@@ -335,6 +339,7 @@ export class UsersService {
       data: {
         ...(dto.name !== undefined ? { name: dto.name } : {}),
         ...(dto.email !== undefined ? { email: dto.email } : {}),
+        ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl } : {}),
         ...(dto.regionCode !== undefined ? { regionCode: dto.regionCode } : {}),
         ...(nextPaymentAlias !== undefined
           ? { paymentAlias: nextPaymentAlias }
@@ -683,6 +688,7 @@ export class UsersService {
           where: { id },
           data: {
             email: `deleted_${id}@deleted.finova.local`,
+            avatarUrl: null,
             passwordHash: '',
             paymentAlias: null,
             paymentBank: null,

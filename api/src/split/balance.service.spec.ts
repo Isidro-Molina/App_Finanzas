@@ -51,8 +51,8 @@ describe('BalanceService - Cálculo de saldos y simplificación de deudas', () =
     expect(result.isSettled).toBe(true);
     expect(result.transactions).toHaveLength(0);
     expect(result.balances).toEqual([
-      { userId: 'user-1', name: 'Alice', net: 0 },
-      { userId: 'user-2', name: 'Bob', net: 0 },
+      { userId: 'user-1', name: 'Alice', avatarUrl: null, net: 0 },
+      { userId: 'user-2', name: 'Bob', avatarUrl: null, net: 0 },
     ]);
   });
 
@@ -146,10 +146,11 @@ describe('BalanceService - Cálculo de saldos y simplificación de deudas', () =
 
     expect(result.transactions).toHaveLength(1);
     expect(result.transactions[0]).toEqual({
-      from: { id: 'u3', name: 'Charlie' },
+      from: { id: 'u3', name: 'Charlie', avatarUrl: null },
       to: {
         id: 'u1',
         name: 'Alice',
+        avatarUrl: null,
         paymentAlias: null,
         paymentBank: null,
         paymentMethods: [],
@@ -207,6 +208,7 @@ describe('BalanceService - Cálculo de saldos y simplificación de deudas', () =
     expect(result.transactions[0].to).toEqual({
       id: 'u1',
       name: 'Alice',
+      avatarUrl: null,
       paymentAlias: 'alice.mp',
       paymentBank: 'Mercado Pago',
       paymentMethods: [

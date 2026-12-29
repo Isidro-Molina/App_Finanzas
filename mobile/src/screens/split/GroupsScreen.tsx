@@ -21,6 +21,7 @@ import { useDialog } from '../../context/DialogContext';
 import { useSubscription } from '../../context/SubscriptionContext';
 import { Users, Plus, X, Lock, ChevronRight } from 'lucide-react-native';
 import { Spinner } from '../../components/Spinner';
+import { UserAvatar } from '../../components/UserAvatar';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 
 interface Group {
@@ -32,6 +33,7 @@ interface Group {
     user: {
       id: string;
       name: string;
+      avatarUrl?: string | null;
     };
   }>;
 }
@@ -42,7 +44,7 @@ const AvatarStack = ({
   members,
   borderColor,
 }: {
-  members: Array<{ user: { id: string; name: string } }>;
+  members: Array<{ user: { id: string; name: string; avatarUrl?: string | null } }>;
   borderColor: string;
 }) => {
   const visible = members.slice(0, 4);
@@ -50,26 +52,18 @@ const AvatarStack = ({
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {visible.map((m, i) => (
-        <View
+        <UserAvatar
           key={m.user.id || i}
-          style={{
-            width: 22,
-            height: 22,
-            borderRadius: 11,
-            backgroundColor: AVATAR_COLORS[i % AVATAR_COLORS.length],
-            borderWidth: 1.5,
-            borderColor,
-            marginLeft: i > 0 ? -6 : 0,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text
-            style={{ fontFamily: 'Inter_700Bold', fontSize: 8, color: '#fff' }}
-          >
-            {(m.user.name?.trim()?.[0] ?? '?').toUpperCase()}
-          </Text>
-        </View>
+          name={m.user.name}
+          avatarUrl={m.user.avatarUrl}
+          size={22}
+          backgroundColor={AVATAR_COLORS[i % AVATAR_COLORS.length]}
+          borderWidth={1.5}
+          borderColor={borderColor}
+          fontSize={8}
+          fontFamily="Inter_700Bold"
+          style={{ marginLeft: i > 0 ? -6 : 0 }}
+        />
       ))}
       {extra > 0 && (
         <View

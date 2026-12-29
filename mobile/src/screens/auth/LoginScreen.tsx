@@ -162,16 +162,16 @@ export const LoginScreen = () => {
           {isRegisterMode && (
             <View>
               <Text style={labelStyle}>Nombre Completo</Text>
-              <TextInput value={name} onChangeText={setName} placeholder="Ej: Ana Rodríguez" placeholderTextColor={colors.textMuted} style={inputStyle} autoCapitalize="words" />
+              <TextInput value={name} onChangeText={setName} style={inputStyle} autoCapitalize="words" />
             </View>
           )}
           <View>
             <Text style={labelStyle}>Email</Text>
-            <TextInput value={email} onChangeText={setEmail} placeholder="tu@email.com" placeholderTextColor={colors.textMuted} style={inputStyle} keyboardType="email-address" autoCapitalize="none" />
+            <TextInput value={email} onChangeText={setEmail} style={inputStyle} keyboardType="email-address" autoCapitalize="none" />
           </View>
           <View>
             <Text style={labelStyle}>Contraseña</Text>
-            <TextInput value={password} onChangeText={setPassword} placeholder="••••••••" placeholderTextColor={colors.textMuted} style={inputStyle} secureTextEntry />
+            <TextInput value={password} onChangeText={setPassword} style={inputStyle} secureTextEntry />
           </View>
 
           {!isRegisterMode && (

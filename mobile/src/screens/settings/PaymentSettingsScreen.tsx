@@ -480,25 +480,27 @@ export const PaymentSettingsScreen: React.FC = () => {
             </View>
 
             {selectedBank === 'Otro' && (
-              <TextInput
-                value={customBank}
-                onChangeText={setCustomBank}
-                placeholder="Nombre del banco o billetera"
-                placeholderTextColor={colors.textMuted}
-                maxLength={60}
-                style={{
-                  marginBottom: 12,
-                  borderWidth: 1.5,
-                  borderColor: colors.border,
-                  borderRadius: 12,
-                  paddingHorizontal: 14,
-                  paddingVertical: 11,
-                  fontFamily: 'Inter_400Regular',
-                  fontSize: 14,
-                  color: colors.textPrimary,
-                  backgroundColor: colors.bgInput,
-                }}
-              />
+              <View style={{ marginBottom: 12 }}>
+                <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
+                  Nombre del banco o billetera
+                </Text>
+                <TextInput
+                  value={customBank}
+                  onChangeText={setCustomBank}
+                  maxLength={60}
+                  style={{
+                    borderWidth: 1.5,
+                    borderColor: colors.border,
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 11,
+                    fontFamily: 'Inter_400Regular',
+                    fontSize: 14,
+                    color: colors.textPrimary,
+                    backgroundColor: colors.bgInput,
+                  }}
+                />
+              </View>
             )}
 
             <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
@@ -507,8 +509,6 @@ export const PaymentSettingsScreen: React.FC = () => {
             <TextInput
               value={aliasInput}
               onChangeText={setAliasInput}
-              placeholder={regionConfig.aliasPlaceholder}
-              placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
               maxLength={80}

@@ -31,7 +31,6 @@ interface RegionOption {
   defaultCurrencies: CurrencyCode[];
   banks: string[];
   aliasLabel: string;
-  aliasPlaceholder: string;
 }
 
 export const REGION_OPTIONS: RegionOption[] = [
@@ -42,7 +41,6 @@ export const REGION_OPTIONS: RegionOption[] = [
     defaultCurrencies: ['ARS', 'USD', 'EUR'],
     banks: ['Mercado Pago', 'Galicia', 'Santander', 'BBVA', 'Brubank', 'Ualá', 'MODO', 'Otro'],
     aliasLabel: 'Alias, CVU o CBU (opcional)',
-    aliasPlaceholder: 'Ej: mi.alias.mp o 00000031000...',
   },
   {
     code: 'LATAM',
@@ -51,7 +49,6 @@ export const REGION_OPTIONS: RegionOption[] = [
     defaultCurrencies: ['ARS', 'USD', 'BRL'],
     banks: ['Mercado Pago', 'Nubank', 'Banco local', 'Otro'],
     aliasLabel: 'Alias, cuenta o Pix (opcional)',
-    aliasPlaceholder: 'Ej: tu cuenta o alias para transferencias',
   },
   {
     code: 'GLOBAL',
@@ -60,7 +57,6 @@ export const REGION_OPTIONS: RegionOption[] = [
     defaultCurrencies: ['USD', 'EUR', 'ARS'],
     banks: ['Revolut', 'Wise', 'Zelle', 'Banco local', 'Otro'],
     aliasLabel: 'IBAN, usuario o cuenta (opcional)',
-    aliasPlaceholder: 'Ej: @usuario o IBAN para recibir pagos',
   },
 ];
 
@@ -320,25 +316,27 @@ export const OnboardingScreen: React.FC = () => {
               </View>
 
               {selectedBank === 'Otro' && (
-                <TextInput
-                  value={customBank}
-                  onChangeText={setCustomBank}
-                  placeholder="Nombre del banco o billetera"
-                  placeholderTextColor={colors.textMuted}
-                  maxLength={60}
-                  style={{
-                    marginTop: 12,
-                    borderWidth: 1.5,
-                    borderColor: colors.border,
-                    borderRadius: 12,
-                    paddingHorizontal: 14,
-                    paddingVertical: 11,
-                    fontFamily: 'Inter_400Regular',
-                    fontSize: 14,
-                    color: colors.textPrimary,
-                    backgroundColor: colors.bgInput,
-                  }}
-                />
+                <View style={{ marginTop: 12 }}>
+                  <Text style={{ fontFamily: 'Inter_600SemiBold', fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
+                    Nombre del banco o billetera
+                  </Text>
+                  <TextInput
+                    value={customBank}
+                    onChangeText={setCustomBank}
+                    maxLength={60}
+                    style={{
+                      borderWidth: 1.5,
+                      borderColor: colors.border,
+                      borderRadius: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 11,
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 14,
+                      color: colors.textPrimary,
+                      backgroundColor: colors.bgInput,
+                    }}
+                  />
+                </View>
               )}
             </View>
 
@@ -350,8 +348,6 @@ export const OnboardingScreen: React.FC = () => {
               <TextInput
                 value={paymentAlias}
                 onChangeText={setPaymentAlias}
-                placeholder={regionConfig.aliasPlaceholder}
-                placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={80}

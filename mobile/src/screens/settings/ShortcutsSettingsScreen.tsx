@@ -1,33 +1,34 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
   Linking,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import {
   ArrowLeft,
-  KeyRound,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
   Copy,
+  CreditCard,
+  ExternalLink,
+  KeyRound,
+  Lock,
+  Mail,
+  Play,
   RefreshCw,
   Trash2,
-  Zap,
-  CreditCard,
-  Mail,
-  Lock,
-  ExternalLink,
-  Play,
-  Check,
   X,
-  ChevronRight,
-  ChevronDown,
-  ChevronUp,
+  Zap,
 } from 'lucide-react-native';
 import apiClient, { API_URL } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -46,51 +47,114 @@ interface ShortcutSpec {
   requiresPro: boolean;
   icloudUrl: string;
   endpointPath: string;
+  step2Title: string;
+  step2Body: string;
   step3Title: string;
   step3Body: string;
   sampleBody: string;
 }
 
-const SHORTCUTS: ShortcutSpec[] = [
-  {
-    key: 'manual',
-    title: 'Gasto rápido',
-    shortDesc: 'Dictale un gasto a Siri o asignalo al Botón de Acción del iPhone.',
-    requiresPro: false,
-    icloudUrl: process.env.EXPO_PUBLIC_SHORTCUT_MANUAL_URL?.trim() || '',
-    endpointPath: '/integrations/shortcuts/manual',
-    step3Title: 'Usalo cuando quieras',
-    step3Body:
-      'Decile a Siri el nombre del atajo o asignalo al Botón de Acción desde Ajustes de tu iPhone.',
-    sampleBody: '{"amount":"2500","description":"Café"}',
-  },
-  {
-    key: 'applePay',
-    title: 'Apple Pay',
-    shortDesc: 'Anota cada compra automáticamente cuando pagás con tu iPhone.',
-    requiresPro: true,
-    icloudUrl: process.env.EXPO_PUBLIC_SHORTCUT_APPLE_PAY_URL?.trim() || '',
-    endpointPath: '/integrations/shortcuts/apple-pay',
-    step3Title: 'Activá la automatización',
-    step3Body:
-      'En la app Atajos entrá a Automatización, tocá Nueva, elegí Transacción, seleccioná tus tarjetas y elegí Ejecutar de inmediato.',
-    sampleBody: '{"amount":"12500","merchant":"Carrefour","cardName":"Visa"}',
-  },
-  {
-    key: 'email',
-    title: 'Mails de bancos',
-    shortDesc:
-      'Detecta automáticamente compras, cuotas y moneda desde los correos de tu banco o billetera.',
-    requiresPro: true,
-    icloudUrl: process.env.EXPO_PUBLIC_SHORTCUT_EMAIL_URL?.trim() || '',
-    endpointPath: '/integrations/shortcuts/email',
-    step3Title: 'Activá la automatización',
-    step3Body:
-      'En la app Atajos entrá a Automatización, tocá Nueva, elegí Correo electrónico, filtrá por remitentes de tus bancos y vinculá este atajo.',
-    sampleBody:
-      '{"sender":"alertas@banco.com","subject":"Consumo","body":"Compra en Coto por $15.000"}',
-  },
-];
+const buildShortcutsForPlatform = (isIOS: boolean): ShortcutSpec[] => {
+  if (isIOS) {
+    const manualUrl = process.env.EXPO_PUBLIC_SHORTCUT_MANUAL_URL?.trim() || '';
+    const applePayUrl =
+      process.env.EXPO_PUBLIC_SHORTCUT_APPLE_PAY_URL?.trim() || '';
+    const emailUrl = process.env.EXPO_PUBLIC_SHORTCUT_EMAIL_URL?.trim() || '';
+
+    return [
+      {
+        key: 'manual',
+        title: 'Gasto rápido',
+        shortDesc:
+          'Dictale un gasto a Siri o asignalo al Botón de Acción del iPhone.',
+        requiresPro: false,
+        icloudUrl: manualUrl,
+        endpointPath: '/integrations/shortcuts/manual',
+        step2Title: 'Agregalo en tu iPhone',
+        step2Body: manualUrl
+          ? 'Tocá el botón para instalar la plantilla oficial en la app Atajos y pegá tu clave cuando te la pida.'
+          : 'Abrí la app Atajos en tu iPhone. Si estás armando la plantilla por primera vez, desplegá los datos de conexión abajo.',
+        step3Title: 'Usalo cuando quieras',
+        step3Body:
+          'Decile a Siri el nombre del atajo o asignalo al Botón de Acción desde Ajustes de tu iPhone.',
+        sampleBody: '{"amount":"2500","description":"Café"}',
+      },
+      {
+        key: 'applePay',
+        title: 'Apple Pay',
+        shortDesc:
+          'Anota cada compra automáticamente cuando pagás con tu iPhone.',
+        requiresPro: true,
+        icloudUrl: applePayUrl,
+        endpointPath: '/integrations/shortcuts/apple-pay',
+        step2Title: 'Agregalo en tu iPhone',
+        step2Body: applePayUrl
+          ? 'Tocá el botón para instalar la plantilla oficial en la app Atajos y pegá tu clave cuando te la pida.'
+          : 'Abrí la app Atajos en tu iPhone. Si estás armando la plantilla por primera vez, desplegá los datos de conexión abajo.',
+        step3Title: 'Activá la automatización',
+        step3Body:
+          'En la app Atajos entrá a Automatización, tocá Nueva, elegí Transacción, seleccioná tus tarjetas y elegí Ejecutar de inmediato.',
+        sampleBody:
+          '{"amount":"12500","merchant":"Carrefour","cardName":"Visa"}',
+      },
+      {
+        key: 'email',
+        title: 'Mails de bancos',
+        shortDesc:
+          'Detecta automáticamente compras, cuotas y moneda desde los correos de tu banco o billetera.',
+        requiresPro: true,
+        icloudUrl: emailUrl,
+        endpointPath: '/integrations/shortcuts/email',
+        step2Title: 'Agregalo en tu iPhone',
+        step2Body: emailUrl
+          ? 'Tocá el botón para instalar la plantilla oficial en la app Atajos y pegá tu clave cuando te la pida.'
+          : 'Abrí la app Atajos en tu iPhone. Si estás armando la plantilla por primera vez, desplegá los datos de conexión abajo.',
+        step3Title: 'Activá la automatización',
+        step3Body:
+          'En la app Atajos entrá a Automatización, tocá Nueva, elegí Correo electrónico, filtrá por remitentes de tus bancos y vinculá este atajo.',
+        sampleBody:
+          '{"sender":"alertas@banco.com","subject":"Consumo","body":"Compra en Coto por $15.000"}',
+      },
+    ];
+  }
+
+  // Android: automatizaciones compatibles mediante webhook HTTP (MacroDroid, Tasker, Rutinas, Zapier/Make)
+  return [
+    {
+      key: 'manual',
+      title: 'Gasto rápido',
+      shortDesc:
+        'Registrá gastos con un toque o por voz desde MacroDroid, Tasker o Rutinas de Samsung.',
+      requiresPro: false,
+      icloudUrl: '',
+      endpointPath: '/integrations/shortcuts/manual',
+      step2Title: 'Configurá la solicitud HTTP',
+      step2Body:
+        'En MacroDroid, Tasker o tu app de automatización creá una acción HTTP POST usando la URL, el encabezado y el formato JSON de abajo.',
+      step3Title: 'Disparalo cuando quieras',
+      step3Body:
+        'Agregá un acceso directo en tu pantalla de inicio o vinculalo a una rutina para anotar gastos sin abrir Finova.',
+      sampleBody: '{"amount":"2500","description":"Café"}',
+    },
+    {
+      key: 'email',
+      title: 'Mails de bancos',
+      shortDesc:
+        'Detecta automáticamente compras, cuotas y moneda reenviando avisos de tu banco o billetera.',
+      requiresPro: true,
+      icloudUrl: '',
+      endpointPath: '/integrations/shortcuts/email',
+      step2Title: 'Configurá el envío automático',
+      step2Body:
+        'Usá MacroDroid, Tasker, Zapier o Make para enviar un HTTP POST cada vez que recibas un correo o aviso bancario.',
+      step3Title: 'Activá la automatización',
+      step3Body:
+        'Filtrá por los remitentes de tus bancos o billeteras para que Finova registre cada compra de forma automática.',
+      sampleBody:
+        '{"sender":"alertas@banco.com","subject":"Consumo","body":"Compra en Coto por $15.000"}',
+    },
+  ];
+};
 
 export const ShortcutsSettingsScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -98,6 +162,9 @@ export const ShortcutsSettingsScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { showAlert, showConfirm, toast } = useDialog();
   const { isPro, openPaywall } = useSubscription();
+
+  const isIOS = Platform.OS === 'ios';
+  const shortcuts = useMemo(() => buildShortcutsForPlatform(isIOS), [isIOS]);
 
   const [loading, setLoading] = useState(true);
   const [hasToken, setHasToken] = useState(false);
@@ -112,7 +179,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
   const [activeShortcut, setActiveShortcut] = useState<ShortcutSpec | null>(
     null,
   );
-  const [showTechDetails, setShowTechDetails] = useState(false);
+  const [showTechDetails, setShowTechDetails] = useState(!isIOS);
   const [testingManual, setTestingManual] = useState(false);
 
   const storageKey = `finova_shortcuts_configured_${user?.id ?? 'default'}`;
@@ -189,7 +256,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
       return;
     }
     setCopiedKey(false);
-    setShowTechDetails(false);
+    setShowTechDetails(!isIOS);
     setActiveShortcut(spec);
 
     // Si todavía no tiene ninguna clave creada, la generamos automáticamente al abrir
@@ -205,7 +272,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
         const confirmed = await showConfirm({
           title: 'Renovar clave de conexión',
           message:
-            'Por seguridad no guardamos tu clave anterior en texto visible. Al renovarla, cualquier atajo viejo dejará de funcionar hasta que pegues la nueva.',
+            'Por seguridad no guardamos tu clave anterior en texto visible. Al renovarla, cualquier automatización previa dejará de funcionar hasta que pegues la nueva.',
           confirmText: 'Renovar y copiar',
         });
         if (!confirmed) return null;
@@ -225,7 +292,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
       const confirmed = await showConfirm({
         title: 'Renovar clave',
         message:
-          'Los atajos configurados con la clave anterior dejarán de funcionar hasta que actualices la clave nueva.',
+          'Las automatizaciones configuradas con la clave anterior dejarán de funcionar hasta que actualices la clave nueva.',
         confirmText: 'Renovar',
       });
       if (!confirmed) return;
@@ -241,9 +308,10 @@ export const ShortcutsSettingsScreen: React.FC = () => {
 
   const handleRevokeToken = async () => {
     const confirmed = await showConfirm({
-      title: 'Desconectar atajos',
-      message:
-        'Tus Atajos de iOS dejarán de enviar gastos a Finova hasta que vuelvas a activar la conexión.',
+      title: 'Desconectar automatizaciones',
+      message: isIOS
+        ? 'Tus Atajos de iOS dejarán de enviar gastos a Finova hasta que vuelvas a activar la conexión.'
+        : 'Tus automatizaciones dejarán de enviar gastos a Finova hasta que vuelvas a activar la conexión.',
       confirmText: 'Desconectar',
       destructive: true,
     });
@@ -257,7 +325,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
       setCopiedKey(false);
       setConfiguredMap({});
       void AsyncStorage.removeItem(storageKey).catch(() => {});
-      toast('Atajos desconectados');
+      toast('Automatizaciones desconectadas');
     } catch (e: any) {
       const msg =
         e.response?.data?.message || 'No se pudo desconectar la clave.';
@@ -271,7 +339,6 @@ export const ShortcutsSettingsScreen: React.FC = () => {
   };
 
   const handleInstallOrOpenShortcutsApp = async (spec: ShortcutSpec) => {
-    // Copiar clave antes de salir a Atajos si está disponible en sesión
     if (visibleToken) {
       await Clipboard.setStringAsync(visibleToken);
       setCopiedKey(true);
@@ -318,7 +385,9 @@ export const ShortcutsSettingsScreen: React.FC = () => {
         '/integrations/shortcuts/manual',
         {
           amount: '2500',
-          description: 'Café desde Atajo iOS',
+          description: isIOS
+            ? 'Café desde Atajo iOS'
+            : 'Café desde Automatización',
           type: 'EXPENSE',
         },
         {
@@ -396,7 +465,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
               color: colors.textPrimary,
             }}
           >
-            Atajos de iOS
+            Automatizaciones
           </Text>
           <Text
             style={{
@@ -405,7 +474,9 @@ export const ShortcutsSettingsScreen: React.FC = () => {
               color: colors.textMuted,
             }}
           >
-            Registrá gastos sin abrir Finova
+            {isIOS
+              ? 'Registrá gastos desde Atajos de iOS'
+              : 'Registrá gastos desde apps de automatización'}
           </Text>
         </View>
       </View>
@@ -414,8 +485,8 @@ export const ShortcutsSettingsScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48 }}
       >
-        {/* 3 tarjetas simples */}
-        {SHORTCUTS.map((spec) => {
+        {/* Tarjetas adaptadas a iOS / Android */}
+        {shortcuts.map((spec) => {
           const Icon = getShortcutIcon(spec.key);
           const locked = spec.requiresPro && !isPro;
           const isConfigured = hasToken && Boolean(configuredMap[spec.key]);
@@ -560,7 +631,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
                   color: colors.textPrimary,
                 }}
               >
-                Conexión con tu iPhone
+                {isIOS ? 'Conexión con tu iPhone' : 'Conexión en Android'}
               </Text>
             </View>
             {loading ? (
@@ -597,8 +668,12 @@ export const ShortcutsSettingsScreen: React.FC = () => {
             }}
           >
             {hasToken
-              ? 'Tu cuenta tiene una clave privada activa para recibir gastos desde Atajos.'
-              : 'Tocá cualquiera de los atajos de arriba para activarla automáticamente en segundos.'}
+              ? isIOS
+                ? 'Tu cuenta tiene una clave privada activa para recibir gastos desde Atajos.'
+                : 'Tu cuenta tiene una clave privada activa para recibir gastos desde tus automatizaciones.'
+              : isIOS
+                ? 'Tocá cualquiera de los atajos de arriba para activarla automáticamente en segundos.'
+                : 'Tocá cualquiera de las automatizaciones de arriba para activar tu clave privada en segundos.'}
           </Text>
 
           {hasToken && (
@@ -673,7 +748,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
         </View>
       </ScrollView>
 
-      {/* Modal guiado paso a paso para el atajo seleccionado */}
+      {/* Modal guiado paso a paso para la automatización seleccionada */}
       <Modal
         visible={!!activeShortcut}
         transparent
@@ -806,7 +881,9 @@ export const ShortcutsSettingsScreen: React.FC = () => {
                         lineHeight: 17,
                       }}
                     >
-                      La pegás una sola vez en Atajos para vincular tu cuenta de Finova.
+                      {isIOS
+                        ? 'La pegás una sola vez en Atajos para vincular tu cuenta de Finova.'
+                        : 'Usala en el encabezado x-shortcut-token de tu app de automatización para vincular tu cuenta.'}
                     </Text>
 
                     <TouchableOpacity
@@ -865,7 +942,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
                     </TouchableOpacity>
                   </View>
 
-                  {/* Paso 2: Agregar a Atajos */}
+                  {/* Paso 2: Configuración específica iOS / Android */}
                   <View
                     style={{
                       backgroundColor: colors.bgInput,
@@ -911,7 +988,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
                           flex: 1,
                         }}
                       >
-                        Agregalo en tu iPhone
+                        {activeShortcut.step2Title}
                       </Text>
                     </View>
 
@@ -923,68 +1000,100 @@ export const ShortcutsSettingsScreen: React.FC = () => {
                         lineHeight: 17,
                       }}
                     >
-                      {activeShortcut.icloudUrl
-                        ? 'Tocá el botón para instalar la plantilla oficial en la app Atajos y pegá tu clave cuando te la pida.'
-                        : 'Abrí la app Atajos en tu iPhone. Si estás armando la plantilla por primera vez, desplegá los datos de conexión abajo.'}
+                      {activeShortcut.step2Body}
                     </Text>
 
-                    <TouchableOpacity
-                      testID="shortcut-open-ios-button"
-                      onPress={() =>
-                        void handleInstallOrOpenShortcutsApp(activeShortcut)
-                      }
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        backgroundColor: colors.brand,
-                        borderRadius: 11,
-                        paddingVertical: 12,
-                      }}
-                    >
-                      <ExternalLink size={15} color="#FFFFFF" />
-                      <Text
+                    {isIOS ? (
+                      <>
+                        <TouchableOpacity
+                          testID="shortcut-open-ios-button"
+                          onPress={() =>
+                            void handleInstallOrOpenShortcutsApp(activeShortcut)
+                          }
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 6,
+                            backgroundColor: colors.brand,
+                            borderRadius: 11,
+                            paddingVertical: 12,
+                          }}
+                        >
+                          <ExternalLink size={15} color="#FFFFFF" />
+                          <Text
+                            style={{
+                              fontFamily: 'Inter_600SemiBold',
+                              fontSize: 13,
+                              color: '#FFFFFF',
+                            }}
+                          >
+                            {activeShortcut.icloudUrl
+                              ? 'Agregar a Atajos'
+                              : 'Abrir app Atajos'}
+                          </Text>
+                        </TouchableOpacity>
+
+                        {/* Desplegable técnico en iOS */}
+                        <TouchableOpacity
+                          testID="shortcut-tech-toggle"
+                          onPress={() => setShowTechDetails((prev) => !prev)}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingTop: 4,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: 'Inter_500Medium',
+                              fontSize: 12,
+                              color: colors.textMuted,
+                            }}
+                          >
+                            Datos para configurar manualmente
+                          </Text>
+                          {showTechDetails ? (
+                            <ChevronUp size={15} color={colors.textMuted} />
+                          ) : (
+                            <ChevronDown size={15} color={colors.textMuted} />
+                          )}
+                        </TouchableOpacity>
+                      </>
+                    ) : (
+                      <TouchableOpacity
+                        testID="shortcut-copy-url-android-button"
+                        onPress={() =>
+                          void handleCopyValue(
+                            `${API_URL}${activeShortcut.endpointPath}`,
+                            'URL',
+                          )
+                        }
                         style={{
-                          fontFamily: 'Inter_600SemiBold',
-                          fontSize: 13,
-                          color: '#FFFFFF',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 6,
+                          backgroundColor: colors.brand,
+                          borderRadius: 11,
+                          paddingVertical: 12,
                         }}
                       >
-                        {activeShortcut.icloudUrl
-                          ? 'Agregar a Atajos'
-                          : 'Abrir app Atajos'}
-                      </Text>
-                    </TouchableOpacity>
+                        <Copy size={15} color="#FFFFFF" />
+                        <Text
+                          style={{
+                            fontFamily: 'Inter_600SemiBold',
+                            fontSize: 13,
+                            color: '#FFFFFF',
+                          }}
+                        >
+                          Copiar URL de conexión
+                        </Text>
+                      </TouchableOpacity>
+                    )}
 
-                    {/* Desplegable técnico solo si alguien necesita armar el atajo a mano */}
-                    <TouchableOpacity
-                      testID="shortcut-tech-toggle"
-                      onPress={() => setShowTechDetails((prev) => !prev)}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingTop: 4,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontFamily: 'Inter_500Medium',
-                          fontSize: 12,
-                          color: colors.textMuted,
-                        }}
-                      >
-                        Datos para configurar manualmente
-                      </Text>
-                      {showTechDetails ? (
-                        <ChevronUp size={15} color={colors.textMuted} />
-                      ) : (
-                        <ChevronDown size={15} color={colors.textMuted} />
-                      )}
-                    </TouchableOpacity>
-
-                    {showTechDetails && (
+                    {(showTechDetails || !isIOS) && (
                       <View
                         style={{
                           backgroundColor: colors.bgCard,

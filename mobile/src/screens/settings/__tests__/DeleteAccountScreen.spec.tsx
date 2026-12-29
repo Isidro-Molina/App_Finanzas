@@ -87,7 +87,11 @@ describe('DeleteAccountScreen', () => {
     await render(<DeleteAccountScreen />);
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText('ELIMINAR')).toBeTruthy();
+      const confirmInput = screen.getByTestId('delete-account-confirmation-input');
+      const passwordInput = screen.getByTestId('delete-account-password-input');
+      expect(confirmInput).toBeTruthy();
+      expect(confirmInput.props.placeholder).toBeUndefined();
+      expect(passwordInput.props.placeholder).toBeUndefined();
       expect(screen.getByTestId('delete-account-subscription-notice')).toBeTruthy();
       expect(screen.getByTestId('manage-subscriptions-button')).toBeTruthy();
     });
@@ -98,8 +102,14 @@ describe('DeleteAccountScreen', () => {
     expect(apiClient.delete).not.toHaveBeenCalled();
 
     // Escribir ELIMINAR y contraseña
-    await fireEvent.changeText(screen.getByPlaceholderText('ELIMINAR'), 'ELIMINAR');
-    await fireEvent.changeText(screen.getByPlaceholderText('Ingresá tu contraseña'), 'secreto123');
+    await fireEvent.changeText(
+      screen.getByTestId('delete-account-confirmation-input'),
+      'ELIMINAR',
+    );
+    await fireEvent.changeText(
+      screen.getByTestId('delete-account-password-input'),
+      'secreto123',
+    );
 
     // Inicia cuenta regresiva en 3
     expect(screen.getByText('Eliminar cuenta (3)')).toBeTruthy();
@@ -143,7 +153,7 @@ describe('DeleteAccountScreen', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Tenés saldos pendientes en grupos')).toBeTruthy();
-      expect(screen.queryByPlaceholderText('ELIMINAR')).toBeNull();
+      expect(screen.queryByTestId('delete-account-confirmation-input')).toBeNull();
     });
   });
 });

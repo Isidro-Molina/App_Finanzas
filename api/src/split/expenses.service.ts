@@ -34,6 +34,7 @@ export class ExpensesService {
           select: {
             id: true,
             name: true,
+            avatarUrl: true,
             paymentAlias: true,
             paymentBank: true,
             paymentMethods: true,
@@ -47,7 +48,11 @@ export class ExpensesService {
             type: true,
           },
         },
-        splits: { include: { user: { select: { id: true, name: true } } } },
+        splits: {
+          include: {
+            user: { select: { id: true, name: true, avatarUrl: true } },
+          },
+        },
         items: { orderBy: { position: 'asc' } },
       },
       orderBy: { date: 'desc' },
@@ -192,9 +197,11 @@ export class ExpensesService {
             date: expenseDate,
           },
           include: {
-            paidBy: { select: { id: true, name: true } },
+            paidBy: { select: { id: true, name: true, avatarUrl: true } },
             splits: {
-              include: { user: { select: { id: true, name: true } } },
+              include: {
+                user: { select: { id: true, name: true, avatarUrl: true } },
+              },
             },
             items: { orderBy: { position: 'asc' } },
           },
@@ -236,8 +243,12 @@ export class ExpensesService {
             : {}),
         },
         include: {
-          paidBy: { select: { id: true, name: true } },
-          splits: { include: { user: { select: { id: true, name: true } } } },
+          paidBy: { select: { id: true, name: true, avatarUrl: true } },
+          splits: {
+            include: {
+              user: { select: { id: true, name: true, avatarUrl: true } },
+            },
+          },
           items: { orderBy: { position: 'asc' } },
         },
       });
@@ -692,6 +703,7 @@ export class ExpensesService {
             select: {
               id: true,
               name: true,
+              avatarUrl: true,
               paymentAlias: true,
               paymentBank: true,
               paymentMethods: true,
@@ -705,7 +717,11 @@ export class ExpensesService {
               type: true,
             },
           },
-          splits: { include: { user: { select: { id: true, name: true } } } },
+          splits: {
+            include: {
+              user: { select: { id: true, name: true, avatarUrl: true } },
+            },
+          },
           items: { orderBy: { position: 'asc' } },
         },
       });

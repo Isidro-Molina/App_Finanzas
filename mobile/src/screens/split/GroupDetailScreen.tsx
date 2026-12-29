@@ -23,6 +23,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../../api/client';
 import { Spinner } from '../../components/Spinner';
+import { UserAvatar } from '../../components/UserAvatar';
 import {
   registerGroupDetailRefresh,
   wasGroupJustSynced,
@@ -69,6 +70,7 @@ interface Member {
     id: string;
     name: string;
     email: string;
+    avatarUrl?: string | null;
     paymentAlias?: string | null;
     paymentBank?: string | null;
     paymentMethods?: PaymentMethod[];
@@ -92,7 +94,7 @@ interface SplitItem {
   amountOwed: string;
   isPaid: boolean;
   paidCurrency?: CurrencyCode | null;
-  user: { id: string; name: string; email?: string };
+  user: { id: string; name: string; email?: string; avatarUrl?: string | null };
 }
 
 interface GroupExpenseItemRow {
@@ -147,7 +149,12 @@ interface DebtTransaction {
 
 interface BalanceData {
   isSettled: boolean;
-  balances: Array<{ userId: string; name: string; net: number }>;
+  balances: Array<{
+    userId: string;
+    name: string;
+    avatarUrl?: string | null;
+    net: number;
+  }>;
   transactions: DebtTransaction[];
 }
 
@@ -1646,15 +1653,39 @@ export const GroupDetailScreen = () => {
                       borderBottomColor: colors.borderSubtle,
                     }}
                   >
-                    <Text
+                    <View
                       style={{
-                        fontFamily: 'Inter_500Medium',
-                        fontSize: 14,
-                        color: colors.textPrimary,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                        flex: 1,
+                        marginRight: 8,
                       }}
                     >
-                      {b.name}
-                    </Text>
+                      <UserAvatar
+                        name={b.name}
+                        avatarUrl={
+                          b.avatarUrl ??
+                          group?.members.find((m) => m.userId === b.userId)
+                            ?.user.avatarUrl
+                        }
+                        size={28}
+                        backgroundColor={AVATAR_COLORS[i % AVATAR_COLORS.length]}
+                        fontSize={11}
+                        fontFamily="Inter_700Bold"
+                      />
+                      <Text
+                        style={{
+                          fontFamily: 'Inter_500Medium',
+                          fontSize: 14,
+                          color: colors.textPrimary,
+                          flexShrink: 1,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {b.name}
+                      </Text>
+                    </View>
                     <Text
                       style={{
                         fontFamily: 'Inter_700Bold',
@@ -3240,27 +3271,16 @@ export const GroupDetailScreen = () => {
                         flex: 1,
                       }}
                     >
-                      <View
-                        style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 17,
-                          backgroundColor:
-                            AVATAR_COLORS[idx % AVATAR_COLORS.length],
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontFamily: 'Inter_700Bold',
-                            fontSize: 12,
-                            color: '#fff',
-                          }}
-                        >
-                          {m.user.name.slice(0, 1).toUpperCase()}
-                        </Text>
-                      </View>
+                      <UserAvatar
+                        name={m.user.name}
+                        avatarUrl={m.user.avatarUrl}
+                        size={34}
+                        backgroundColor={
+                          AVATAR_COLORS[idx % AVATAR_COLORS.length]
+                        }
+                        fontSize={12}
+                        fontFamily="Inter_700Bold"
+                      />
                       <View style={{ flex: 1 }}>
                         <View
                           style={{
