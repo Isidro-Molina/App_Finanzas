@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import {
   render,
   screen,
@@ -421,5 +422,38 @@ describe('GroupDetailScreen (rediseño Bloque 4B)', () => {
       resolvePatch({ data: { isPaid: false, paidCurrency: null } });
       await pendingPress;
     });
+  });
+
+  it('actualiza el detalle del grupo automáticamente al volver la app a primer plano (AppState)', async () => {
+    let appStateHandler: ((nextState: AppStateStatus) => void) | null = null;
+    const spy = jest
+      .spyOn(AppState, 'addEventListener')
+      .mockImplementation((_type, handler) => {
+        appStateHandler = handler;
+        return { remove: jest.fn() };
+      });
+
+    try {
+      await render(<GroupDetailScreen />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Cena en la playa')).toBeTruthy();
+      });
+
+      const initialCalls = (apiClient.get as jest.Mock).mock.calls.length;
+
+      await act(async () => {
+        appStateHandler?.('background');
+        appStateHandler?.('active');
+      });
+
+      await waitFor(() => {
+        expect((apiClient.get as jest.Mock).mock.calls.length).toBeGreaterThan(
+          initialCalls,
+        );
+      });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

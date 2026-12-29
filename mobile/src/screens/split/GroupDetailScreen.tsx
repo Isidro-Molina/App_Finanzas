@@ -12,6 +12,8 @@ import {
   StyleSheet,
   Platform,
   KeyboardAvoidingView,
+  AppState,
+  AppStateStatus,
 } from 'react-native';
 import {
   useFocusEffect,
@@ -192,6 +194,7 @@ export const GroupDetailScreen = () => {
   const [togglingSplitId, setTogglingSplitId] = useState<string | null>(null);
   const [deletingExpense, setDeletingExpense] = useState(false);
   const expenseActionBusyRef = useRef(false);
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const [confirmingPayment, setConfirmingPayment] =
     useState<ConfirmingPaymentState | null>(null);
 
@@ -250,8 +253,29 @@ export const GroupDetailScreen = () => {
 
   useFocusEffect(
     useCallback(() => {
-      if (wasGroupJustSynced(groupId)) return;
-      fetchData(false);
+      if (!wasGroupJustSynced(groupId)) {
+        fetchData(false);
+      }
+
+      appStateRef.current = AppState.currentState;
+      const subscription = AppState.addEventListener(
+        'change',
+        (nextState: AppStateStatus) => {
+          const prev = appStateRef.current;
+          appStateRef.current = nextState;
+          if (
+            (prev === 'background' || prev === 'inactive') &&
+            nextState === 'active' &&
+            !expenseActionBusyRef.current
+          ) {
+            fetchData(false);
+          }
+        },
+      );
+
+      return () => {
+        subscription.remove();
+      };
     }, [groupId, refreshTimestamp, fetchData]),
   );
 
