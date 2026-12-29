@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { VoiceExpenseService } from './voice-expense.service';
 
 describe('VoiceExpenseService', () => {
@@ -71,5 +71,38 @@ describe('VoiceExpenseService', () => {
     await expect(service.parseVoiceExpense('user-1')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('bloquea con 403 cuando se supera el cupo de 3 usos por mes del plan Gratis y consume cupo al procesar', async () => {
+    const mockBilling = {
+      assertCanParseVoice: jest.fn().mockRejectedValueOnce(
+        new ForbiddenException({
+          code: 'PLAN_LIMIT_VOICE_ENTRIES',
+          message: 'Límite alcanzado',
+        }),
+      ),
+      consumeVoiceParse: jest.fn().mockResolvedValue({ used: 1, max: 3 }),
+    };
+    const serviceWithBilling = new VoiceExpenseService(
+      mockPrisma as any,
+      mockBilling as any,
+    );
+
+    await expect(
+      serviceWithBilling.parseVoiceExpense(
+        'user-free',
+        undefined,
+        'Gasté 5000 en café',
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    mockBilling.assertCanParseVoice.mockResolvedValueOnce(undefined);
+    const res = await serviceWithBilling.parseVoiceExpense(
+      'user-free',
+      undefined,
+      'Gasté 5000 en café',
+    );
+    expect(mockBilling.consumeVoiceParse).toHaveBeenCalledWith('user-free');
+    expect(res.quota).toEqual({ used: 1, max: 3 });
   });
 });

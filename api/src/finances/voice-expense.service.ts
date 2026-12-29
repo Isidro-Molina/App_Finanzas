@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  Optional,
   PayloadTooLargeException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { BillingService } from 'src/billing/billing.service';
 import { SUPPORTED_CURRENCIES } from 'src/users/user-preferences.constants';
 import {
   MatchableCategory,
@@ -49,6 +51,10 @@ export interface ParsedVoiceExpenseDraft {
   suggestedCategoryName: string;
   provider: string;
   isFallback: boolean;
+  quota?: {
+    used: number;
+    max: number | null;
+  };
 }
 
 interface RawVoiceExtraction {
@@ -67,13 +73,21 @@ interface RawVoiceExtraction {
 export class VoiceExpenseService {
   private readonly logger = new Logger(VoiceExpenseService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly billingService?: BillingService,
+  ) {}
 
   async parseVoiceExpense(
     userId: string,
     file?: UploadedVoiceFile,
     transcriptHint?: string,
   ): Promise<ParsedVoiceExpenseDraft> {
+    // 1. Verificar cupo mensual ANTES de procesar (3/mes Gratis, ilimitado Pro)
+    if (this.billingService) {
+      await this.billingService.assertCanParseVoice(userId);
+    }
+
     const cleanHint = transcriptHint?.trim();
 
     if ((!file || !file.buffer || file.buffer.length === 0) && !cleanHint) {
@@ -138,6 +152,10 @@ export class VoiceExpenseService {
     const safeAmount =
       extracted.amount > 0 ? extracted.amount.toFixed(2) : '0.00';
 
+    const quota = this.billingService
+      ? await this.billingService.consumeVoiceParse(userId)
+      : undefined;
+
     return {
       transcript: sanitizeTextField(extracted.transcript, 300) || '',
       description:
@@ -150,6 +168,7 @@ export class VoiceExpenseService {
       suggestedCategoryName: matchedCategory?.name ?? 'Otros',
       provider: extracted.provider,
       isFallback: extracted.isFallback,
+      ...(quota ? { quota } : {}),
     };
   }
 
@@ -313,7 +332,7 @@ export class VoiceExpenseService {
     const model =
       process.env.GEMINI_VOICE_MODEL?.trim() ||
       process.env.GEMINI_OCR_MODEL?.trim() ||
-      'gemini-2.5-flash';
+      'gemini-3.5-flash-lite';
     const mimeType =
       file.mimetype && file.mimetype !== 'application/octet-stream'
         ? file.mimetype.split(';')[0]

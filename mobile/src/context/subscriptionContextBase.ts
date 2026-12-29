@@ -13,6 +13,8 @@ export interface BillingLimits {
   budgetsMax: number | null;
   scansUsed: number;
   scansMax: number | null;
+  voiceUsed?: number;
+  voiceMax?: number | null;
   visibleCurrenciesUsed: number;
   visibleCurrenciesMax: number | null;
 }
@@ -67,6 +69,8 @@ export const DEFAULT_FREE_LIMITS: BillingLimits = {
   budgetsMax: 2,
   scansUsed: 0,
   scansMax: 3,
+  voiceUsed: 0,
+  voiceMax: 3,
   visibleCurrenciesUsed: 3,
   visibleCurrenciesMax: 3,
 };

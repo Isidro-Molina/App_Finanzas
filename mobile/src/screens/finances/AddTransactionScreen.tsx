@@ -183,6 +183,19 @@ export const AddTransactionScreen: React.FC = () => {
       ? Math.max(0, limits.scansMax - limits.scansUsed)
       : null;
 
+  const voiceMax = limits.voiceMax ?? (isPro ? null : 3);
+  const voiceUsed = limits.voiceUsed ?? 0;
+  const remainingVoiceUses =
+    !isPro && voiceMax !== null ? Math.max(0, voiceMax - voiceUsed) : null;
+
+  const handleOpenVoiceModal = () => {
+    if (!isPro && voiceMax !== null && voiceUsed >= voiceMax) {
+      openPaywall('voice_entries');
+      return;
+    }
+    setVoiceModalOpen(true);
+  };
+
   const formattedDate = formatShortDateChip(selectedDate);
   const formattedTime = selectedDate.toLocaleTimeString('es-AR', {
     hour: '2-digit',
@@ -272,6 +285,7 @@ export const AddTransactionScreen: React.FC = () => {
           : 'Datos cargados por voz. Revisá antes de guardar.',
     );
     toast?.('Gasto cargado por voz');
+    void refreshStatus?.();
   };
 
   const applyScannedReceiptData = (data: any) => {
@@ -690,7 +704,7 @@ export const AddTransactionScreen: React.FC = () => {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <TouchableOpacity
               testID="voice-expense-open-button"
-              onPress={() => setVoiceModalOpen(true)}
+              onPress={handleOpenVoiceModal}
               disabled={isBusy}
               activeOpacity={0.8}
               style={{
@@ -1724,6 +1738,8 @@ export const AddTransactionScreen: React.FC = () => {
         visible={voiceModalOpen}
         onClose={() => setVoiceModalOpen(false)}
         onParsed={applyVoiceExpenseData}
+        remainingFreeUses={remainingVoiceUses}
+        onQuotaExceeded={() => openPaywall('voice_entries')}
       />
     </KeyboardAvoidingView>
   );

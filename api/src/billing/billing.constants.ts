@@ -7,6 +7,7 @@ export const FREE_LIMITS = {
   maxBudgetsPerMonth: 2,
   maxVisibleCurrencies: 3,
   maxReceiptScansPerMonth: 3,
+  maxVoiceEntriesPerMonth: 3,
 } as const;
 
 export const PLAN_LIMIT_CODES = {
@@ -16,6 +17,7 @@ export const PLAN_LIMIT_CODES = {
   CURRENCIES: 'PLAN_LIMIT_CURRENCIES',
   CSV_RANGE: 'PLAN_LIMIT_CSV_RANGE',
   RECEIPT_SCANS: 'PLAN_LIMIT_RECEIPT_SCANS',
+  VOICE_ENTRIES: 'PLAN_LIMIT_VOICE_ENTRIES',
   PDF_IMPORT: 'PLAN_LIMIT_PDF_IMPORT',
   SHORTCUTS_PRO: 'PLAN_LIMIT_SHORTCUTS_PRO',
 } as const;

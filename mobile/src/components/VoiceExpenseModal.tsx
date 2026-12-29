@@ -20,6 +20,7 @@ import apiClient from '../api/client';
 import { Spinner } from './Spinner';
 import { useTheme } from '../context/ThemeContext';
 import { captureEvent } from '../utils/analytics';
+import { extractPlanLimitFeature } from '../utils/billingErrors';
 
 export interface VoiceParsedDraft {
   transcript: string;
@@ -38,12 +39,16 @@ interface VoiceExpenseModalProps {
   visible: boolean;
   onClose: () => void;
   onParsed: (draft: VoiceParsedDraft) => void;
+  remainingFreeUses?: number | null;
+  onQuotaExceeded?: () => void;
 }
 
 const VoiceRecorderContent: React.FC<{
   onClose: () => void;
   onParsed: (draft: VoiceParsedDraft) => void;
-}> = ({ onClose, onParsed }) => {
+  remainingFreeUses?: number | null;
+  onQuotaExceeded?: () => void;
+}> = ({ onClose, onParsed, remainingFreeUses = null, onQuotaExceeded }) => {
   const { colors, isDark } = useTheme();
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
@@ -151,6 +156,12 @@ const VoiceRecorderContent: React.FC<{
       onParsed(res.data);
       onClose();
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        onClose();
+        onQuotaExceeded?.();
+        return;
+      }
       const msg =
         e?.response?.data?.message ||
         'No pudimos interpretar el audio. Intentá hablar más cerca o escribir la frase.';
@@ -177,6 +188,12 @@ const VoiceRecorderContent: React.FC<{
       onParsed(res.data);
       onClose();
     } catch (e: any) {
+      const limitFeature = extractPlanLimitFeature(e);
+      if (limitFeature) {
+        onClose();
+        onQuotaExceeded?.();
+        return;
+      }
       const msg =
         e?.response?.data?.message ||
         'No pudimos interpretar la frase. Probá incluir monto y concepto.';
@@ -258,7 +275,9 @@ const VoiceRecorderContent: React.FC<{
                     color: colors.textMuted,
                   }}
                 >
-                  Decí el monto y en qué gastaste
+                  {remainingFreeUses !== null
+                    ? `Plan Gratis: ${remainingFreeUses} de 3 usos disponibles este mes`
+                    : 'Decí el monto y en qué gastaste'}
                 </Text>
               </View>
             </View>
@@ -430,6 +449,8 @@ export const VoiceExpenseModal: React.FC<VoiceExpenseModalProps> = ({
   visible,
   onClose,
   onParsed,
+  remainingFreeUses = null,
+  onQuotaExceeded,
 }) => {
   if (!visible) return null;
   return (
@@ -439,7 +460,12 @@ export const VoiceExpenseModal: React.FC<VoiceExpenseModalProps> = ({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <VoiceRecorderContent onClose={onClose} onParsed={onParsed} />
+      <VoiceRecorderContent
+        onClose={onClose}
+        onParsed={onParsed}
+        remainingFreeUses={remainingFreeUses}
+        onQuotaExceeded={onQuotaExceeded}
+      />
     </Modal>
   );
 };

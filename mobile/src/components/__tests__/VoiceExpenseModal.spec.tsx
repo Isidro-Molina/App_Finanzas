@@ -105,4 +105,40 @@ describe('VoiceExpenseModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
+
+  it('dispara onQuotaExceeded cuando el backend responde 403 PLAN_LIMIT_VOICE_ENTRIES', async () => {
+    (apiClient.post as jest.Mock).mockRejectedValueOnce({
+      response: {
+        status: 403,
+        data: { code: 'PLAN_LIMIT_VOICE_ENTRIES' },
+      },
+    });
+
+    const onParsed = jest.fn();
+    const onClose = jest.fn();
+    const onQuotaExceeded = jest.fn();
+
+    await render(
+      <VoiceExpenseModal
+        visible
+        onClose={onClose}
+        onParsed={onParsed}
+        remainingFreeUses={0}
+        onQuotaExceeded={onQuotaExceeded}
+      />,
+    );
+
+    await fireEvent.press(screen.getByTestId('voice-open-text-fallback'));
+    await fireEvent.changeText(
+      screen.getByTestId('voice-text-input'),
+      'Café 3000',
+    );
+    await fireEvent.press(screen.getByTestId('voice-text-submit'));
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalled();
+      expect(onQuotaExceeded).toHaveBeenCalled();
+      expect(onParsed).not.toHaveBeenCalled();
+    });
+  });
 });

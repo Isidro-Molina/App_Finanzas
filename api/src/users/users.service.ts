@@ -641,6 +641,9 @@ export class UsersService {
       await tx.passwordResetToken.deleteMany({ where: { userId: id } });
       await tx.userAchievement.deleteMany({ where: { userId: id } });
       await tx.receiptScanUsage.deleteMany({ where: { userId: id } });
+      if (tx.voiceParseUsage?.deleteMany) {
+        await tx.voiceParseUsage.deleteMany({ where: { userId: id } });
+      }
       await tx.appFeedback.deleteMany({ where: { userId: id } });
 
       // 3. Finanzas personales: desvincular splits de transacciones personales, borrar presupuestos, transacciones y categorías propias

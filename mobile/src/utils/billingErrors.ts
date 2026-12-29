@@ -5,6 +5,7 @@ export type PaywallFeatureKey =
   | 'currencies'
   | 'csv_range'
   | 'receipt_scans'
+  | 'voice_entries'
   | 'pdf_import'
   | 'shortcuts'
   | 'general';
@@ -16,6 +17,7 @@ export const PLAN_LIMIT_TO_FEATURE: Record<string, PaywallFeatureKey> = {
   PLAN_LIMIT_CURRENCIES: 'currencies',
   PLAN_LIMIT_CSV_RANGE: 'csv_range',
   PLAN_LIMIT_RECEIPT_SCANS: 'receipt_scans',
+  PLAN_LIMIT_VOICE_ENTRIES: 'voice_entries',
   PLAN_LIMIT_PDF_IMPORT: 'pdf_import',
   PLAN_LIMIT_SHORTCUTS_PRO: 'shortcuts',
 };

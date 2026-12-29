@@ -27,6 +27,8 @@ export interface BillingLimitsStatus {
   budgetsMax: number | null;
   scansUsed: number;
   scansMax: number | null;
+  voiceUsed: number;
+  voiceMax: number | null;
   visibleCurrenciesUsed: number;
   visibleCurrenciesMax: number | null;
 }
@@ -109,7 +111,7 @@ export class BillingService {
     const currentYear = now.getFullYear();
     const monthKey = getMonthKey(now);
 
-    const [groupsUsed, categoriesUsed, budgetsUsed, scanUsage] =
+    const [groupsUsed, categoriesUsed, budgetsUsed, scanUsage, voiceUsage] =
       await Promise.all([
         this.prisma.group.count({
           where: {
@@ -127,6 +129,12 @@ export class BillingService {
           where: { userId_monthKey: { userId, monthKey } },
           select: { count: true },
         }),
+        this.prisma.voiceParseUsage?.findUnique
+          ? this.prisma.voiceParseUsage.findUnique({
+              where: { userId_monthKey: { userId, monthKey } },
+              select: { count: true },
+            })
+          : Promise.resolve(null),
       ]);
 
     const visibleCurrenciesUsed =
@@ -148,6 +156,8 @@ export class BillingService {
         budgetsMax: isPro ? null : FREE_LIMITS.maxBudgetsPerMonth,
         scansUsed: scanUsage?.count ?? 0,
         scansMax: isPro ? null : FREE_LIMITS.maxReceiptScansPerMonth,
+        voiceUsed: voiceUsage?.count ?? 0,
+        voiceMax: isPro ? null : FREE_LIMITS.maxVoiceEntriesPerMonth,
         visibleCurrenciesUsed,
         visibleCurrenciesMax: isPro ? null : FREE_LIMITS.maxVisibleCurrencies,
       },
@@ -329,6 +339,50 @@ export class BillingService {
     return {
       used: updated.count,
       max: isPro ? null : FREE_LIMITS.maxReceiptScansPerMonth,
+    };
+  }
+
+  async assertCanParseVoice(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<void> {
+    if (await this.isUserPro(userId, now)) return;
+
+    const monthKey = getMonthKey(now);
+    const usage = await this.prisma.voiceParseUsage.findUnique({
+      where: { userId_monthKey: { userId, monthKey } },
+      select: { count: true },
+    });
+
+    if ((usage?.count ?? 0) >= FREE_LIMITS.maxVoiceEntriesPerMonth) {
+      throw new ForbiddenException({
+        code: PLAN_LIMIT_CODES.VOICE_ENTRIES,
+        message: `Alcanzaste el límite de ${FREE_LIMITS.maxVoiceEntriesPerMonth} anotaciones por voz este mes en el plan Gratis. Pasate a Pro o Plan Viaje para uso ilimitado.`,
+      });
+    }
+  }
+
+  async consumeVoiceParse(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<{ used: number; max: number | null }> {
+    const isPro = await this.isUserPro(userId, now);
+    const monthKey = getMonthKey(now);
+
+    if (!isPro) {
+      await this.assertCanParseVoice(userId, now);
+    }
+
+    const updated = await this.prisma.voiceParseUsage.upsert({
+      where: { userId_monthKey: { userId, monthKey } },
+      create: { userId, monthKey, count: 1 },
+      update: { count: { increment: 1 } },
+      select: { count: true },
+    });
+
+    return {
+      used: updated.count,
+      max: isPro ? null : FREE_LIMITS.maxVoiceEntriesPerMonth,
     };
   }
 
