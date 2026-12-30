@@ -98,6 +98,7 @@ export class UsersController {
    * Cambia la contraseña del usuario autenticado.
    * Requiere la contraseña actual para confirmar la identidad.
    */
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Patch('me/password')
   changePassword(
     @Request() req: { user: { userId: string } },

@@ -297,5 +297,33 @@ describe('ImportService - Importador PDF y CSV bancario', () => {
         }),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('clasifica débitos PDF con signo negativo como EXPENSE y rechaza overflow DECIMAL(12,2) (AUD3-22)', async () => {
+      const parsed = service.parseStatementLines(
+        '05/08/2026 MERPAGO*PEDIDOSYA -8.400,00\n06/08/2026 DEVOLUCION COMPRA -1.500,00',
+      );
+      expect(parsed).toHaveLength(2);
+      expect(parsed[0].type).toBe('EXPENSE');
+      expect(parsed[0].amount).toBe(8400);
+      expect(parsed[1].type).toBe('INCOME');
+
+      mockPrisma.category.findMany.mockResolvedValue([
+        { id: 'cat-comida', type: 'EXPENSE' },
+      ]);
+      await expect(
+        service.confirm('user-pro', {
+          items: [
+            {
+              amount: '999999999999.00',
+              currency: 'ARS',
+              type: 'EXPENSE',
+              categoryId: 'cat-comida',
+              description: 'Overflow',
+              date: '2026-08-15T12:00:00.000Z',
+            },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 });

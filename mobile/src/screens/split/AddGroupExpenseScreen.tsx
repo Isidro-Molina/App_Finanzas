@@ -31,6 +31,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { formatCurrency } from '../../utils/currency';
 import { Spinner } from '../../components/Spinner';
@@ -81,6 +82,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
   const { showAlert, toast } = useDialog();
+  const insets = useSafeInsetsSafe();
   const subscription = useSubscription();
   const isPro = subscription?.isPro ?? false;
   const limits = subscription?.limits ?? { scansUsed: 0, scansMax: 3 };
@@ -832,7 +834,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
           alignItems: 'center',
           justifyContent: 'space-between',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 14,
           gap: 12,
         }}

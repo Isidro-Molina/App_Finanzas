@@ -5,6 +5,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useNotificationPrefs } from '../../context/NotificationPrefsContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import {
   Lock,
   Bell,
@@ -64,6 +65,7 @@ export const SettingsScreen = () => {
   const { toast } = useDialog();
   const { notificationsEnabled, toggleNotifications } = useNotificationPrefs();
   const { isPro, openPaywall } = useSubscription();
+  const insets = useSafeInsetsSafe();
   const navigation = useNavigation<any>();
   const [helpVisible, setHelpVisible] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
@@ -189,7 +191,7 @@ export const SettingsScreen = () => {
         contentContainerStyle={{ paddingBottom: 100 }}
       >
         {/* Header */}
-        <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 20 }}>
+        <View style={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top + 14, 52), paddingBottom: 20 }}>
           <Text
             style={{
               fontFamily: 'Outfit_700Bold',

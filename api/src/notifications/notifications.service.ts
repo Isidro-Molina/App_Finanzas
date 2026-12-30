@@ -71,21 +71,25 @@ export class NotificationsService {
     });
   }
 
-  /** Crea una notificación y despacha push vía Expo Push API sin bloquear la respuesta. */
+  /** Crea una notificación y despacha push vía Expo Push API (solo si no corre dentro de una transacción abierta). */
   async create(data: NotificationPayloadInput, db: DbClient = this.prisma) {
     const created = await db.notification.create({ data });
-    void this.dispatchPushNotifications([data]);
+    if (db === this.prisma) {
+      void this.dispatchPushNotifications([data]);
+    }
     return created;
   }
 
-  /** Crea varias notificaciones a la vez y despacha push en lote vía Expo Push API. */
+  /** Crea varias notificaciones a la vez y despacha push en lote (solo si no corre dentro de una transacción abierta). */
   async createMany(
     data: NotificationPayloadInput[],
     db: DbClient = this.prisma,
   ) {
     if (data.length === 0) return { count: 0 };
     const result = await db.notification.createMany({ data });
-    void this.dispatchPushNotifications(data);
+    if (db === this.prisma) {
+      void this.dispatchPushNotifications(data);
+    }
     return result;
   }
 
@@ -173,12 +177,47 @@ export class NotificationsService {
           method: 'POST',
           headers,
           body: JSON.stringify(chunk),
+          signal: AbortSignal.timeout(10_000),
         });
 
         if (!response.ok) {
           this.logger.warn(`Expo Push API respondió HTTP ${response.status}`);
           continue;
         }
+
+        // Procesar tickets para limpiar tokens inválidos (DeviceNotRegistered)
+        try {
+          const ticketPayload = (await response.json()) as {
+            data?: Array<{
+              status?: string;
+              details?: { error?: string };
+            }>;
+          };
+          const tickets = Array.isArray(ticketPayload?.data)
+            ? ticketPayload.data
+            : [];
+          const deadTokens: string[] = [];
+          tickets.forEach((ticket, idx) => {
+            if (
+              ticket?.status === 'error' &&
+              ticket?.details?.error === 'DeviceNotRegistered' &&
+              chunk[idx]?.to
+            ) {
+              deadTokens.push(chunk[idx].to);
+            }
+          });
+          if (deadTokens.length > 0 && this.prisma?.user?.updateMany) {
+            await this.prisma.user
+              .updateMany({
+                where: { expoPushToken: { in: deadTokens } },
+                data: { expoPushToken: null },
+              })
+              .catch(() => {});
+          }
+        } catch {
+          // Respuesta sin JSON parseable no debe romper el flujo
+        }
+
         sent += chunk.length;
       }
 

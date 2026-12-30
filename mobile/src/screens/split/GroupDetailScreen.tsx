@@ -51,6 +51,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { formatCurrency } from '../../utils/currency';
 import {
   getRateMeta,
@@ -171,6 +172,7 @@ export const GroupDetailScreen = () => {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
   const { showAlert, showConfirm, toast } = useDialog();
+  const insets = useSafeInsetsSafe();
 
   const [group, setGroup] = useState<GroupDetail | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -192,6 +194,7 @@ export const GroupDetailScreen = () => {
   const [togglingSplitId, setTogglingSplitId] = useState<string | null>(null);
   const [deletingExpense, setDeletingExpense] = useState(false);
   const expenseActionBusyRef = useRef(false);
+  const activeFetchIdRef = useRef(0);
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const [confirmingPayment, setConfirmingPayment] =
     useState<ConfirmingPaymentState | null>(null);
@@ -216,6 +219,7 @@ export const GroupDetailScreen = () => {
 
   const fetchData = useCallback(
     async (showLoadingOverlay = false) => {
+      const fetchId = ++activeFetchIdRef.current;
       if (showLoadingOverlay) setIsUpdating(true);
       try {
         const [groupRes, expRes, balRes] = await Promise.all([
@@ -223,23 +227,86 @@ export const GroupDetailScreen = () => {
           apiClient.get(`/groups/${groupId}/expenses`),
           apiClient.get(`/groups/${groupId}/balance`),
         ]);
+        if (fetchId !== activeFetchIdRef.current) return;
+
+        // Resolver avatares desde group.members para evitar duplicar Base64 en expenses/balance (AUD3-11)
+        const avatarByUserId = new Map<string, string | null>();
+        for (const m of (groupRes.data?.members ?? []) as Member[]) {
+          avatarByUserId.set(m.userId, m.user?.avatarUrl ?? null);
+        }
+
+        const hydratedExpenses = ((expRes.data ?? []) as Expense[]).map(
+          (exp) => ({
+            ...exp,
+            paidBy: exp.paidBy
+              ? {
+                  ...exp.paidBy,
+                  avatarUrl:
+                    (exp.paidBy as { avatarUrl?: string | null }).avatarUrl ??
+                    avatarByUserId.get(exp.paidBy.id) ??
+                    null,
+                }
+              : exp.paidBy,
+            splits: (exp.splits ?? []).map((sp) => ({
+              ...sp,
+              user: sp.user
+                ? {
+                    ...sp.user,
+                    avatarUrl:
+                      (sp.user as { avatarUrl?: string | null }).avatarUrl ??
+                      avatarByUserId.get(sp.user.id) ??
+                      null,
+                  }
+                : sp.user,
+            })),
+          }),
+        );
+
+        const hydratedBalance: BalanceData | null = balRes.data
+          ? {
+              ...balRes.data,
+              transactions: (balRes.data.transactions ?? []).map((tx: any) => ({
+                ...tx,
+                from: tx.from
+                  ? {
+                      ...tx.from,
+                      avatarUrl:
+                        tx.from.avatarUrl ??
+                        avatarByUserId.get(tx.from.id) ??
+                        null,
+                    }
+                  : tx.from,
+                to: tx.to
+                  ? {
+                      ...tx.to,
+                      avatarUrl:
+                        tx.to.avatarUrl ??
+                        avatarByUserId.get(tx.to.id) ??
+                        null,
+                    }
+                  : tx.to,
+              })),
+            }
+          : null;
+
         setGroup(groupRes.data);
-        setExpenses(expRes.data);
-        setBalance(balRes.data);
+        setExpenses(hydratedExpenses);
+        setBalance(hydratedBalance);
 
         setSelectedExpense((prev) => {
           if (!prev) return null;
-          const updatedExp = (expRes.data as Expense[]).find(
-            (e) => e.id === prev.id,
-          );
+          const updatedExp = hydratedExpenses.find((e) => e.id === prev.id);
           return updatedExp ?? prev;
         });
       } catch (e) {
+        if (fetchId !== activeFetchIdRef.current) return;
         console.error('Error al cargar grupo:', e);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
-        setIsUpdating(false);
+        if (fetchId === activeFetchIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+          setIsUpdating(false);
+        }
       }
     },
     [groupId],
@@ -700,7 +767,7 @@ export const GroupDetailScreen = () => {
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 16,
           gap: 10,
         }}

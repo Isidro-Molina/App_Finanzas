@@ -19,7 +19,7 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:db:up": "docker compose -f docker-compose.test.yml up -d --wait",
     "test:db:down": "docker compose -f docker-compose.test.yml down",
-    "test:e2e": "set -a && . ./.env.test && set +a && npx prisma db push --force-reset --skip-generate && npx prisma db seed && jest --config ./test/jest-e2e.json",
+    "test:e2e": "set -a && . ./.env.test && set +a && npx prisma migrate reset --force --skip-generate --skip-seed && npx prisma db seed && jest --config ./test/jest-e2e.json",
     "postinstall": "prisma generate"
   },
   "prisma": {
@@ -40,7 +40,6 @@
     "google-auth-library": "^11.0.2",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
-    "jwks-rsa": "^4.1.0",
     "multer": "^2.5.0",
     "nodemailer": "^10.2.1",
     "passport": "^0.7.0",

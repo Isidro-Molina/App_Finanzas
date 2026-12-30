@@ -7,6 +7,7 @@ import {
   Linking,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import * as Clipboard from 'expo-clipboard';
 import {
   ArrowLeft,
@@ -65,6 +66,8 @@ export const SettleDebtScreen: React.FC = () => {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
   const { showAlert, toast } = useDialog();
+  const insets = useSafeInsetsSafe();
+  const submittingPaidRef = useRef(false);
 
   const { groupId, groupName, strictPayments = false, creditor, amountArs, splits = [] } = params;
 
@@ -197,8 +200,10 @@ export const SettleDebtScreen: React.FC = () => {
   };
 
   const handleMarkAsPaid = async () => {
-    if (splits.length === 0 || strictPayments) return;
+    if (splits.length === 0 || strictPayments || submittingPaidRef.current) return;
+    submittingPaidRef.current = true;
     setMarkingPaid(true);
+    let anyMarked = false;
     try {
       for (const split of splits) {
         const splitIsForeign =
@@ -213,17 +218,22 @@ export const SettleDebtScreen: React.FC = () => {
           `/groups/${groupId}/expenses/${split.expenseId}/splits/${split.splitId}/toggle-paid`,
           { paidCurrency: chosenCurrency },
         );
+        anyMarked = true;
       }
       await awaitGroupDetailRefresh(groupId);
       toast('Pago registrado correctamente');
       navigation.goBack();
     } catch (e: any) {
+      if (anyMarked) {
+        await awaitGroupDetailRefresh(groupId).catch(() => {});
+      }
       const msg = e.response?.data?.message || 'No se pudo marcar el pago.';
       await showAlert({
         title: 'Error',
         message: Array.isArray(msg) ? msg[0] : msg,
       });
     } finally {
+      submittingPaidRef.current = false;
       setMarkingPaid(false);
     }
   };
@@ -249,7 +259,7 @@ export const SettleDebtScreen: React.FC = () => {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16, gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: Math.max(insets.top + 10, 44), paddingBottom: 16, gap: 12 }}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={{

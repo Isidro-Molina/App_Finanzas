@@ -146,15 +146,18 @@ export class AuthService {
       process.env.GOOGLE_ANDROID_CLIENT_ID,
     ].filter((id): id is string => Boolean(id));
 
+    if (allowedAudiences.length === 0) {
+      throw new UnauthorizedException(
+        'Google Sign-In no está configurado en el servidor',
+      );
+    }
+
     // 1. Verificar el idToken con Google
     let ticket;
     try {
       ticket = await this.googleClient.verifyIdToken({
         idToken: dto.idToken,
-        audience:
-          allowedAudiences.length > 0
-            ? allowedAudiences
-            : process.env.GOOGLE_CLIENT_ID,
+        audience: allowedAudiences,
       });
     } catch {
       throw new UnauthorizedException('Token de Google inválido o expirado');
@@ -220,16 +223,14 @@ export class AuthService {
       user = null;
     }
 
-    const candidateEmail =
-      verified.email ||
-      (typeof dto.email === 'string' && dto.email.trim()
-        ? dto.email.trim().toLowerCase()
-        : null);
+    // Usar exclusivamente el email firmado y verificado por Apple; nunca confiar en dto.email del cliente
+    const verifiedEmail =
+      verified.email && verified.emailVerified ? verified.email : null;
 
     // 2. Si no existe por appleUserId, buscar por email verificado y vincular
-    if (!user && candidateEmail && verified.emailVerified) {
+    if (!user && verifiedEmail) {
       const existingByEmail =
-        await this.usersService.findByEmail(candidateEmail);
+        await this.usersService.findByEmail(verifiedEmail);
       if (existingByEmail) {
         user = await this.prisma.user.update({
           where: { id: existingByEmail.id },
@@ -243,9 +244,9 @@ export class AuthService {
 
     // 3. Si es usuario nuevo, crear cuenta soportando Hide My Email y fullName opcional
     if (!user) {
-      if (!candidateEmail) {
+      if (!verifiedEmail) {
         throw new UnauthorizedException(
-          'No se pudo obtener un email válido desde Apple',
+          'No se pudo obtener un email verificado desde Apple',
         );
       }
 
@@ -256,7 +257,7 @@ export class AuthService {
 
       const fallbackFromEmail = verified.isPrivateEmail
         ? 'Usuario Apple'
-        : candidateEmail.split('@')[0] || 'Usuario Apple';
+        : verifiedEmail.split('@')[0] || 'Usuario Apple';
 
       const name =
         fullNameParts.length > 0
@@ -265,7 +266,7 @@ export class AuthService {
 
       user = await this.prisma.user.create({
         data: {
-          email: candidateEmail,
+          email: verifiedEmail,
           name,
           passwordHash: '',
           appleUserId: verified.sub,

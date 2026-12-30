@@ -48,7 +48,14 @@ const VoiceRecorderContent: React.FC<{
   onParsed: (draft: VoiceParsedDraft) => void;
   remainingFreeUses?: number | null;
   onQuotaExceeded?: () => void;
-}> = ({ onClose, onParsed, remainingFreeUses = null, onQuotaExceeded }) => {
+  busyRef: React.MutableRefObject<boolean>;
+}> = ({
+  onClose,
+  onParsed,
+  remainingFreeUses = null,
+  onQuotaExceeded,
+  busyRef,
+}) => {
   const { colors, isDark } = useTheme();
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
@@ -60,9 +67,17 @@ const VoiceRecorderContent: React.FC<{
   const [showTextMode, setShowTextMode] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isRecordingRef = useRef(false);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    busyRef.current = isRecording || processing;
+  }, [busyRef, isRecording, processing]);
+
+  useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      busyRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
       // Nunca leer propiedades del objeto nativo audioRecorder al desmontar:
       // useAudioRecorder puede haber liberado ya el shared object nativo en Swift.
@@ -159,6 +174,7 @@ const VoiceRecorderContent: React.FC<{
           timeout: 30000,
         },
       );
+      if (!mountedRef.current) return;
       captureEvent('voice_expense_parsed', {
         provider: res.data.provider,
         isFallback: res.data.isFallback,
@@ -166,6 +182,7 @@ const VoiceRecorderContent: React.FC<{
       onParsed(res.data);
       onClose();
     } catch (e: any) {
+      if (!mountedRef.current) return;
       const limitFeature = extractPlanLimitFeature(e);
       if (limitFeature) {
         onClose();
@@ -177,7 +194,9 @@ const VoiceRecorderContent: React.FC<{
         'No pudimos interpretar el audio. Intentá hablar más cerca o escribir la frase.';
       setErrorMsg(Array.isArray(msg) ? msg[0] : msg);
     } finally {
-      setProcessing(false);
+      if (mountedRef.current) {
+        setProcessing(false);
+      }
     }
   };
 
@@ -191,6 +210,7 @@ const VoiceRecorderContent: React.FC<{
         '/transactions/parse-voice',
         { transcript: clean },
       );
+      if (!mountedRef.current) return;
       captureEvent('voice_expense_parsed', {
         provider: res.data.provider,
         isFallback: res.data.isFallback,
@@ -198,6 +218,7 @@ const VoiceRecorderContent: React.FC<{
       onParsed(res.data);
       onClose();
     } catch (e: any) {
+      if (!mountedRef.current) return;
       const limitFeature = extractPlanLimitFeature(e);
       if (limitFeature) {
         onClose();
@@ -209,7 +230,9 @@ const VoiceRecorderContent: React.FC<{
         'No pudimos interpretar la frase. Probá incluir monto y concepto.';
       setErrorMsg(Array.isArray(msg) ? msg[0] : msg);
     } finally {
-      setProcessing(false);
+      if (mountedRef.current) {
+        setProcessing(false);
+      }
     }
   };
 
@@ -470,19 +493,23 @@ export const VoiceExpenseModal: React.FC<VoiceExpenseModalProps> = ({
   remainingFreeUses = null,
   onQuotaExceeded,
 }) => {
+  const busyRef = useRef(false);
   if (!visible) return null;
   return (
     <Modal
       visible={visible}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (!busyRef.current) onClose();
+      }}
     >
       <VoiceRecorderContent
         onClose={onClose}
         onParsed={onParsed}
         remainingFreeUses={remainingFreeUses}
         onQuotaExceeded={onQuotaExceeded}
+        busyRef={busyRef}
       />
     </Modal>
   );

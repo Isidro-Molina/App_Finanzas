@@ -9,6 +9,9 @@ export class MailService {
   constructor() {
     this.transporter = nodemailer.createTransport({
       service: 'gmail',
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
       auth: {
         user: process.env.MAIL_USER,
         pass: process.env.MAIL_APP_PASSWORD,

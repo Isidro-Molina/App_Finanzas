@@ -15,6 +15,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { Spinner } from '../../components/Spinner';
 import { ColorPicker } from '../../components/ColorPicker';
 import { CATEGORY_PRESET_COLORS } from '../../utils/categoryColors';
@@ -43,6 +44,7 @@ export const AddCategoryScreen: React.FC = () => {
   const { showAlert } = useDialog();
   const { refreshCategories } = useCategories();
   const { openPaywall, refreshStatus } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const [name, setName] = useState(editingCategory?.name ?? '');
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>(defaultType);
@@ -111,7 +113,7 @@ export const AddCategoryScreen: React.FC = () => {
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 14,
           gap: 12,
         }}

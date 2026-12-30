@@ -1,3 +1,5 @@
+import { getTzMonthKey } from 'src/common/utils/date-tz.util';
+
 export const PLAN_TIERS = ['FREE', 'PRO'] as const;
 export type PlanTier = (typeof PLAN_TIERS)[number];
 
@@ -63,7 +65,5 @@ export function resolveTravelPassDays(
 }
 
 export function getMonthKey(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${year}-${month}`;
+  return getTzMonthKey(date);
 }

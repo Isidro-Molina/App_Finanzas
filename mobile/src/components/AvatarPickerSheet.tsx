@@ -12,7 +12,7 @@ import { Camera, ImagePlus, Trash2, X } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { useDialog } from '../context/DialogContext';
 
-const MAX_AVATAR_BASE64_LENGTH = 480_000;
+const MAX_AVATAR_BASE64_LENGTH = 150_000;
 
 export interface AvatarPickerSheetProps {
   visible: boolean;
@@ -59,7 +59,8 @@ export const AvatarPickerSheet: React.FC<AvatarPickerSheetProps> = ({
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.35,
+        quality: 0.2,
+        exif: false,
         base64: true,
       };
 

@@ -8,6 +8,14 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { BillingService } from 'src/billing/billing.service';
 import { normalizeAndValidateExpenseItems } from 'src/common/dto/expense-item.dto';
+import {
+  formatDateKeyInTz,
+  getDayEndExclusiveInTz,
+  getDayStartInTz,
+  getMonthRangeInTz,
+  getTzYearMonthDay,
+  getYearRangeInTz,
+} from 'src/common/utils/date-tz.util';
 import { BudgetsService } from './budgets.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
@@ -42,14 +50,12 @@ export class TransactionsService {
   findAll(userId: string, query: TransactionQueryDto) {
     const where: Prisma.TransactionWhereInput = { userId };
 
-    // Filtro por mes/año: construir rango de fechas
+    // Filtro por mes/año: construir rango de fechas en zona horaria consistente (UTC-3)
     if (query.month && query.year) {
-      const start = new Date(query.year, query.month - 1, 1);
-      const end = new Date(query.year, query.month, 1); // Primer día del mes siguiente
+      const { start, end } = getMonthRangeInTz(query.year, query.month);
       where.date = { gte: start, lt: end };
     } else if (query.year) {
-      const start = new Date(query.year, 0, 1);
-      const end = new Date(query.year + 1, 0, 1);
+      const { start, end } = getYearRangeInTz(query.year);
       where.date = { gte: start, lt: end };
     }
 
@@ -117,8 +123,7 @@ export class TransactionsService {
   // ─── Resumen / Balance ───────────────────────────────────────────────────
 
   async getSummary(userId: string, month: number, year: number) {
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    const { start, end } = getMonthRangeInTz(year, month);
 
     const transactions = await this.prisma.transaction.findMany({
       where: { userId, date: { gte: start, lt: end } },
@@ -168,24 +173,23 @@ export class TransactionsService {
   // ─── Analítica avanzada (evolución anual, comparativa mensual y tabla por categoría) ──
 
   async getAnalytics(userId: string, year: number, month?: number) {
-    const now = new Date();
+    const nowTz = getTzYearMonthDay(new Date());
     const safeYear =
       Number.isInteger(year) && year >= 2000 && year <= 2100
         ? year
-        : now.getFullYear();
+        : nowTz.year;
     const safeMonth =
       typeof month === 'number' && month >= 1 && month <= 12
         ? month
-        : safeYear === now.getFullYear()
-          ? now.getMonth() + 1
+        : safeYear === nowTz.year
+          ? nowTz.month
           : 12;
 
-    const yearStart = new Date(safeYear, 0, 1);
-    const yearEnd = new Date(safeYear + 1, 0, 1);
+    const { start: yearStart, end: yearEnd } = getYearRangeInTz(safeYear);
 
     // Para comparar enero contra diciembre del año anterior, incluimos diciembre de year - 1 si safeMonth === 1
     const queryStart =
-      safeMonth === 1 ? new Date(safeYear - 1, 11, 1) : yearStart;
+      safeMonth === 1 ? getMonthRangeInTz(safeYear - 1, 12).start : yearStart;
 
     const transactions = await this.prisma.transaction.findMany({
       where: {
@@ -227,9 +231,9 @@ export class TransactionsService {
     const prevMonthExpenseByCategory = new Map<string, number>();
 
     for (const tx of transactions) {
-      const txDate = new Date(tx.date);
-      const txYear = txDate.getFullYear();
-      const txMonth = txDate.getMonth() + 1;
+      const { year: txYear, month: txMonth } = getTzYearMonthDay(
+        new Date(tx.date),
+      );
       const amount = Number(tx.amount);
       const catId = tx.categoryId || 'unknown';
       const catName = tx.category?.name ?? 'Sin categoría';
@@ -508,18 +512,45 @@ export class TransactionsService {
       );
     }
 
+    if (
+      dto.type &&
+      dto.type !== 'EXPENSE' &&
+      this.prisma.expenseSplit?.findFirst
+    ) {
+      const linkedSplit = await this.prisma.expenseSplit.findFirst({
+        where: { transactionId: id },
+        select: { id: true },
+      });
+      if (linkedSplit) {
+        throw new BadRequestException(
+          'No se puede cambiar a ingreso una transacción vinculada a un gasto grupal',
+        );
+      }
+    }
+
+    const resultingCurrency = dto.currency ?? existing.currency ?? 'ARS';
+    const isNowArs = resultingCurrency === 'ARS';
+
     const updated = await this.prisma.transaction.update({
       where: { id },
       data: {
         ...(dto.amount && { amount: dto.amount }),
         ...(dto.currency !== undefined && { currency: dto.currency }),
-        ...(dto.originalAmount !== undefined && {
-          originalAmount: dto.originalAmount,
-        }),
-        ...(dto.exchangeRate !== undefined && {
-          exchangeRate: dto.exchangeRate,
-        }),
-        ...(dto.rateType !== undefined && { rateType: dto.rateType }),
+        ...(isNowArs
+          ? {
+              originalAmount: null,
+              exchangeRate: null,
+              rateType: null,
+            }
+          : {
+              ...(dto.originalAmount !== undefined && {
+                originalAmount: dto.originalAmount,
+              }),
+              ...(dto.exchangeRate !== undefined && {
+                exchangeRate: dto.exchangeRate,
+              }),
+              ...(dto.rateType !== undefined && { rateType: dto.rateType }),
+            }),
         ...(dto.type && { type: dto.type }),
         ...(dto.categoryId && { categoryId: dto.categoryId }),
         ...(dto.description !== undefined && { description: dto.description }),
@@ -563,11 +594,23 @@ export class TransactionsService {
       // revertimos isPaid a false cuando corresponda a un deudor para mantener sincronizado el balance grupal.
       const linkedSplits = await tx.expenseSplit.findMany({
         where: { transactionId: id },
-        include: { groupExpense: { select: { paidById: true } } },
+        include: {
+          groupExpense: {
+            select: {
+              paidById: true,
+              group: { select: { strictPayments: true } },
+            },
+          },
+        },
       });
 
       for (const split of linkedSplits) {
         const isPayerOwnSplit = split.userId === split.groupExpense.paidById;
+        if (!isPayerOwnSplit && split.groupExpense.group?.strictPayments) {
+          throw new ForbiddenException(
+            'En este grupo está activado el modo estricto: solo quien pagó el gasto puede desmarcar este pago.',
+          );
+        }
         await tx.expenseSplit.update({
           where: { id: split.id },
           data: {
@@ -598,15 +641,8 @@ export class TransactionsService {
     await this.billingService.assertCanExportCsvRange(userId, fromKey, toKey);
 
     if (fromKey || toKey) {
-      const start = fromKey
-        ? new Date(`${fromKey}T00:00:00.000-03:00`)
-        : undefined;
-      let endExclusive: Date | undefined;
-
-      if (toKey) {
-        const toDate = new Date(`${toKey}T00:00:00.000-03:00`);
-        endExclusive = new Date(toDate.getTime() + 24 * 60 * 60 * 1000);
-      }
+      const start = fromKey ? getDayStartInTz(fromKey) : undefined;
+      const endExclusive = toKey ? getDayEndExclusiveInTz(toKey) : undefined;
 
       if (start && endExclusive && start >= endExclusive) {
         throw new BadRequestException(
@@ -648,7 +684,7 @@ export class TransactionsService {
       'Tipo de cotización',
     ];
     const rows = transactions.map((t) => {
-      const dateStr = t.date.toISOString().split('T')[0];
+      const dateStr = formatDateKeyInTz(new Date(t.date));
       const typeStr = t.type === 'INCOME' ? 'Ingreso' : 'Gasto';
       const catStr = sanitizeField(t.category?.name || 'Sin categoría');
       const descStr = sanitizeField(t.description || '');

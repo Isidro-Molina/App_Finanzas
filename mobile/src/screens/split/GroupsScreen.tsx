@@ -19,6 +19,7 @@ import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { Users, Plus, X, Lock, ChevronRight } from 'lucide-react-native';
 import { Spinner } from '../../components/Spinner';
 import { UserAvatar } from '../../components/UserAvatar';
@@ -100,6 +101,7 @@ export const GroupsScreen = () => {
   const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
   const { isPro, limits, openPaywall, refreshStatus } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,17 +110,24 @@ export const GroupsScreen = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
+  const activeFetchIdRef = useRef(0);
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
 
   const fetchGroups = useCallback(async () => {
+    const fetchId = ++activeFetchIdRef.current;
     try {
       const res = await apiClient.get('/groups');
+      if (fetchId !== activeFetchIdRef.current) return;
       setGroups(res.data);
     } catch (e) {
+      if (fetchId !== activeFetchIdRef.current) return;
       console.error('Error al cargar grupos:', e);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (fetchId === activeFetchIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -166,6 +175,7 @@ export const GroupsScreen = () => {
   };
 
   const handleCreateGroup = async () => {
+    if (creatingRef.current) return;
     if (!newGroupName.trim()) {
       await showAlert({
         title: 'Nombre requerido',
@@ -174,6 +184,7 @@ export const GroupsScreen = () => {
       return;
     }
 
+    creatingRef.current = true;
     setCreating(true);
     try {
       const res = await apiClient.post('/groups', {
@@ -197,6 +208,7 @@ export const GroupsScreen = () => {
         message: Array.isArray(msg) ? msg[0] : msg,
       });
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   };
@@ -246,7 +258,7 @@ export const GroupsScreen = () => {
         <View
           style={{
             paddingHorizontal: 20,
-            paddingTop: 60,
+            paddingTop: Math.max(insets.top + 14, 52),
             paddingBottom: 14,
           }}
         >
@@ -452,7 +464,9 @@ export const GroupsScreen = () => {
         visible={isCreateModalOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setIsCreateModalOpen(false)}
+        onRequestClose={() => {
+          if (!creatingRef.current) setIsCreateModalOpen(false);
+        }}
       >
         <KeyboardAvoidingView
           style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24 }}
@@ -463,7 +477,9 @@ export const GroupsScreen = () => {
               StyleSheet.absoluteFill,
               { backgroundColor: 'rgba(0,0,0,0.5)' },
             ]}
-            onPress={() => setIsCreateModalOpen(false)}
+            onPress={() => {
+              if (!creatingRef.current) setIsCreateModalOpen(false);
+            }}
           />
           <View
             style={{
@@ -497,7 +513,10 @@ export const GroupsScreen = () => {
                 Nuevo grupo
               </Text>
               <TouchableOpacity
-                onPress={() => setIsCreateModalOpen(false)}
+                onPress={() => {
+                  if (!creatingRef.current) setIsCreateModalOpen(false);
+                }}
+                disabled={creating}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 style={{
                   width: 32,
@@ -531,7 +550,10 @@ export const GroupsScreen = () => {
               onChangeText={setNewGroupName}
               autoFocus
               returnKeyType="done"
-              onSubmitEditing={handleCreateGroup}
+              editable={!creating}
+              onSubmitEditing={() => {
+                if (!creatingRef.current) void handleCreateGroup();
+              }}
               style={{
                 borderWidth: 1.5,
                 borderColor: colors.border,
@@ -548,7 +570,10 @@ export const GroupsScreen = () => {
 
             <View style={{ flexDirection: 'row', gap: 12 }}>
               <TouchableOpacity
-                onPress={() => setIsCreateModalOpen(false)}
+                onPress={() => {
+                  if (!creatingRef.current) setIsCreateModalOpen(false);
+                }}
+                disabled={creating}
                 style={{
                   flex: 1,
                   paddingVertical: 14,

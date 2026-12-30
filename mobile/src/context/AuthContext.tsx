@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import apiClient, { setOnUnauthorizedCallback } from '../api/client';
@@ -50,6 +50,17 @@ const AVATAR_KEY_PREFIX = 'app_finanzas_user_avatar_';
 
 const getAvatarStorageKey = (userId: string) => `${AVATAR_KEY_PREFIX}${userId}`;
 
+async function clearLocalUserStorage(userId?: string | null) {
+  if (!userId) return;
+  await Promise.all([
+    AsyncStorage.removeItem(getAvatarStorageKey(userId)).catch(() => {}),
+    AsyncStorage.removeItem(`@finova_categories_${userId}`).catch(() => {}),
+    AsyncStorage.removeItem(`finova_shortcuts_configured_${userId}`).catch(
+      () => {},
+    ),
+  ]);
+}
+
 async function persistUserLocally(userData: User) {
   // SecureStore tiene limite de ~2KB; guardamos avatarUrl en AsyncStorage
   const { avatarUrl, ...compactUser } = userData;
@@ -66,11 +77,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const userRef = useRef<User | null>(null);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   useEffect(() => {
     setOnUnauthorizedCallback(() => {
+      const previousUserId = userRef.current?.id;
+      resetAnalyticsUser();
       setUser(null);
       setToken(null);
+      void clearLocalUserStorage(previousUserId);
     });
     loadStorageData();
   }, []);
@@ -148,11 +167,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     await SecureStore.deleteItemAsync(USER_KEY);
-    if (previousUserId) {
-      await AsyncStorage.removeItem(getAvatarStorageKey(previousUserId)).catch(
-        () => {},
-      );
-    }
+    await clearLocalUserStorage(previousUserId);
   }
 
   async function setUserData(userData: User) {

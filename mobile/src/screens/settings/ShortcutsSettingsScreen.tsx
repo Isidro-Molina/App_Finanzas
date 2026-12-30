@@ -35,6 +35,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { Spinner } from '../../components/Spinner';
 import { awaitDashboardRefresh } from '../../utils/syncEvents';
 
@@ -162,6 +163,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { showAlert, showConfirm, toast } = useDialog();
   const { isPro, openPaywall } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const isIOS = Platform.OS === 'ios';
   const shortcuts = useMemo(() => buildShortcutsForPlatform(isIOS), [isIOS]);
@@ -437,7 +439,7 @@ export const ShortcutsSettingsScreen: React.FC = () => {
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 16,
           gap: 12,
         }}

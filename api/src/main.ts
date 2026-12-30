@@ -17,6 +17,9 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Respetar IP real del cliente detrás de reverse proxy (Railway/Render/Nginx) para ThrottlerGuard
+  app.set('trust proxy', process.env.TRUST_PROXY === 'false' ? false : 1);
+
   // Cabeceras HTTP seguras
   app.use(helmet());
 

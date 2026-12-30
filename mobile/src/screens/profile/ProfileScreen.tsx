@@ -35,6 +35,7 @@ import { Spinner } from '../../components/Spinner';
 import { UserAvatar } from '../../components/UserAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { ThemeColors, useTheme } from '../../context/ThemeContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { formatCurrency } from '../../utils/currency';
 import { getProfileInvalidatedAt } from '../../utils/syncEvents';
 
@@ -268,6 +269,7 @@ export const ProfileScreen = () => {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
+  const insets = useSafeInsetsSafe();
 
   const [groupCount, setGroupCount] = useState(0);
   const [monthlySeries, setMonthlySeries] = useState<MonthlySeriesItem[]>([]);
@@ -515,7 +517,7 @@ export const ProfileScreen = () => {
           end={{ x: 1, y: 1 }}
           style={{
             paddingHorizontal: 20,
-            paddingTop: 60,
+            paddingTop: Math.max(insets.top + 14, 52),
             paddingBottom: 32,
             alignItems: 'center',
           }}

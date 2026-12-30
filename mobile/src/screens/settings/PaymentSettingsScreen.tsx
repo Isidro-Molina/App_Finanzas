@@ -25,6 +25,7 @@ import apiClient from '../../api/client';
 import { RegionCode, useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { Spinner } from '../../components/Spinner';
 import { REGION_OPTIONS } from '../onboarding/OnboardingScreen';
 import {
@@ -61,6 +62,7 @@ export const PaymentSettingsScreen: React.FC = () => {
   const { user, setUserData } = useAuth();
   const { colors, isDark } = useTheme();
   const { showAlert, toast } = useDialog();
+  const insets = useSafeInsetsSafe();
 
   const initialRegion: RegionCode = user?.regionCode ?? 'AR';
   const initialMethods = getUserPaymentMethods(user);
@@ -256,7 +258,7 @@ export const PaymentSettingsScreen: React.FC = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16, gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: Math.max(insets.top + 10, 44), paddingBottom: 16, gap: 12 }}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={{

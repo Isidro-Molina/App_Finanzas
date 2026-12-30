@@ -22,6 +22,7 @@ import apiClient from '../../api/client';
 import { RegionCode, CurrencyCode, useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { Spinner } from '../../components/Spinner';
 
 interface RegionOption {
@@ -64,6 +65,7 @@ export const OnboardingScreen: React.FC = () => {
   const { user, setUserData } = useAuth();
   const { colors, isDark } = useTheme();
   const { showAlert } = useDialog();
+  const insets = useSafeInsetsSafe();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [regionCode, setRegionCode] = useState<RegionCode>(user?.regionCode ?? 'AR');
@@ -127,7 +129,7 @@ export const OnboardingScreen: React.FC = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {/* Top progress header */}
-      <View style={{ paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16 }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top + 14, 52), paddingBottom: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           {step > 1 ? (
             <TouchableOpacity

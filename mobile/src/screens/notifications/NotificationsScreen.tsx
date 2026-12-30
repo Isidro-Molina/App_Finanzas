@@ -30,6 +30,9 @@ import {
 import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { useSubscription } from '../../context/subscriptionContextBase';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
+import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { SwipeableNotificationRow } from '../../components/notifications/SwipeableNotificationRow';
 import {
   AppNotification,
@@ -67,6 +70,8 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
   const { showAlert, showConfirm, toast } = useDialog();
+  const { openPaywall } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -346,6 +351,21 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
             };
           }),
         );
+        const limitFeature = extractPlanLimitFeature(e);
+        if (action === 'accept' && limitFeature === 'groups') {
+          const wantsUpgrade = await showConfirm({
+            title: 'Límite de grupos alcanzado',
+            message:
+              'Ya llegaste al máximo de 3 grupos activos en el plan Gratis y no podés unirte a esta invitación. Saldá o salí de un grupo existente, o pasate a Plan Pro / Viaje.',
+            confirmText: 'Ver planes Pro',
+            cancelText: 'Entendido',
+          });
+          if (wantsUpgrade) {
+            openPaywall('groups');
+          }
+          void load({ silent: true, forceApply: true });
+          return;
+        }
         const msg =
           e.response?.data?.message || 'No se pudo responder la invitación';
         await showAlert({
@@ -357,7 +377,7 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
         respondingIdsRef.current.delete(n.id);
       }
     },
-    [load, navigation, showAlert, toast],
+    [load, navigation, openPaywall, showAlert, showConfirm, toast],
   );
 
   const handlePress = useCallback(
@@ -725,7 +745,7 @@ export const NotificationsScreen = ({ onUnreadChange }: Props) => {
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       {/* Header limpio alineado con Mis Finanzas */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 12, 50) }]}>
         <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
           Notificaciones
         </Text>

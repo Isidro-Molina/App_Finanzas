@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
+  FlatList,
   ScrollView,
   TouchableOpacity,
   Modal,
   Pressable,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import * as DocumentPicker from 'expo-document-picker';
 import {
   ArrowLeft,
@@ -64,9 +66,11 @@ export const ImportStatementsScreen: React.FC = () => {
   const { showAlert, toast } = useDialog();
   const { categories } = useCategories();
   const { isPro, openPaywall } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const [uploading, setUploading] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const confirmingRef = useRef(false);
   const [fileMeta, setFileMeta] = useState<{
     fileName: string;
     format: 'PDF' | 'CSV';
@@ -92,13 +96,20 @@ export const ImportStatementsScreen: React.FC = () => {
     return 'CUSTOM';
   }, [items, selectedItems]);
 
-  const selectedExpenseTotal = useMemo(
-    () =>
-      selectedItems
-        .filter((it) => it.type === 'EXPENSE')
-        .reduce((acc, it) => acc + Number(it.amount || 0), 0),
-    [selectedItems],
-  );
+  const selectedExpenseTotalsLabel = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const it of selectedItems) {
+      if (it.type !== 'EXPENSE') continue;
+      const curr = (it.currency || 'ARS').toUpperCase();
+      totals.set(curr, (totals.get(curr) ?? 0) + Number(it.amount || 0));
+    }
+    if (totals.size === 0) return formatCurrency(0);
+    return Array.from(totals.entries())
+      .map(([curr, sum]) =>
+        curr === 'ARS' ? formatCurrency(sum) : formatForeignAmount(sum, curr),
+      )
+      .join(' + ');
+  }, [selectedItems]);
 
   const applyPreviewResponse = (data: any, fallbackName: string) => {
     const previewItems: PreviewMovement[] = data?.items ?? [];
@@ -215,6 +226,7 @@ export const ImportStatementsScreen: React.FC = () => {
   };
 
   const handleConfirmImport = async () => {
+    if (confirmingRef.current) return;
     if (selectedItems.length === 0) {
       await showAlert({
         title: 'Sin movimientos seleccionados',
@@ -232,6 +244,7 @@ export const ImportStatementsScreen: React.FC = () => {
       return;
     }
 
+    confirmingRef.current = true;
     setConfirming(true);
     try {
       const payload = {
@@ -267,6 +280,7 @@ export const ImportStatementsScreen: React.FC = () => {
         message: Array.isArray(msg) ? msg[0] : msg,
       });
     } finally {
+      confirmingRef.current = false;
       setConfirming(false);
     }
   };
@@ -283,7 +297,7 @@ export const ImportStatementsScreen: React.FC = () => {
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 16,
           gap: 12,
         }}
@@ -325,11 +339,20 @@ export const ImportStatementsScreen: React.FC = () => {
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
+        data={isPro ? items : []}
+        keyExtractor={(item) => item.tempId}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
-      >
-        {!isPro ? (
+        initialNumToRender={20}
+        maxToRenderPerBatch={20}
+        windowSize={7}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingBottom: 120 + Math.max(insets.bottom, 16),
+        }}
+        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+        ListHeaderComponent={
+          !isPro ? (
           <View
             testID="import-pro-gate"
             style={{
@@ -601,159 +624,154 @@ export const ImportStatementsScreen: React.FC = () => {
                 </View>
               </View>
             )}
-
-            {/* Lista de movimientos previsualizados */}
-            <View style={{ gap: 10 }}>
-              {items.map((item) => {
-                const isIncome = item.type === 'INCOME';
-                const catObj = categories.find((c) => c.id === item.categoryId);
-                const catColor = getCategoryColor(catObj?.icon ?? null, item.categoryName);
-                const dateLabel = new Date(item.date).toLocaleDateString('es-AR', {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric',
-                });
-
-                return (
-                  <View
-                    key={item.tempId}
-                    testID={`import-row-${item.tempId}`}
-                    style={{
-                      backgroundColor: colors.bgCard,
-                      borderRadius: 16,
-                      padding: 14,
-                      borderWidth: 1.5,
-                      borderColor: item.selected ? colors.brand : colors.border,
-                      opacity: item.selected ? 1 : 0.65,
-                      gap: 8,
-                    }}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-                      <TouchableOpacity
-                        testID={`import-checkbox-${item.tempId}`}
-                        onPress={() => toggleItem(item.tempId)}
-                        style={{
-                          width: 24,
-                          height: 24,
-                          borderRadius: 7,
-                          borderWidth: item.selected ? 0 : 1.5,
-                          borderColor: colors.border,
-                          backgroundColor: item.selected
-                            ? colors.brand
-                            : colors.bgInput,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          marginTop: 2,
-                        }}
-                      >
-                        {item.selected && <Check size={14} color="#FFFFFF" />}
-                      </TouchableOpacity>
-
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={{
-                            fontFamily: 'Inter_600SemiBold',
-                            fontSize: 14,
-                            color: colors.textPrimary,
-                          }}
-                        >
-                          {item.description}
-                        </Text>
-                        <Text
-                          style={{
-                            fontFamily: 'Inter_400Regular',
-                            fontSize: 11,
-                            color: colors.textMuted,
-                            marginTop: 2,
-                          }}
-                        >
-                          {dateLabel} · {item.currency}
-                        </Text>
-                      </View>
-
-                      <Text
-                        style={{
-                          fontFamily: 'Outfit_700Bold',
-                          fontSize: 15,
-                          color: isIncome ? colors.income : colors.expense,
-                        }}
-                      >
-                        {isIncome ? '+' : '-'}
-                        {item.currency && item.currency !== 'ARS'
-                          ? formatForeignAmount(item.amount, item.currency)
-                          : formatCurrency(item.amount)}
-                      </Text>
-                    </View>
-
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: 8,
-                        paddingLeft: 34,
-                      }}
-                    >
-                      <TouchableOpacity
-                        testID={`import-category-${item.tempId}`}
-                        onPress={() => setEditingCategoryFor(item)}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 6,
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                          backgroundColor: `${catColor}18`,
-                          borderWidth: 1,
-                          borderColor: `${catColor}40`,
-                        }}
-                      >
-                        <Tag size={11} color={catColor} />
-                        <Text
-                          style={{
-                            fontFamily: 'Inter_600SemiBold',
-                            fontSize: 11,
-                            color: catColor,
-                          }}
-                        >
-                          {item.categoryName}
-                        </Text>
-                      </TouchableOpacity>
-
-                      {item.isDuplicate && (
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 4,
-                            backgroundColor: isDark ? '#78350F' : '#FEF3C7',
-                            paddingHorizontal: 8,
-                            paddingVertical: 4,
-                            borderRadius: 8,
-                          }}
-                        >
-                          <AlertTriangle size={11} color="#D97706" />
-                          <Text
-                            style={{
-                              fontFamily: 'Inter_600SemiBold',
-                              fontSize: 10,
-                              color: isDark ? '#FDE68A' : '#92400E',
-                            }}
-                          >
-                            Posible duplicado
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
           </>
         )}
-      </ScrollView>
+        renderItem={({ item }) => {
+          const isIncome = item.type === 'INCOME';
+          const catObj = categories.find((c) => c.id === item.categoryId);
+          const catColor = getCategoryColor(catObj?.icon ?? null, item.categoryName);
+          const dateLabel = new Date(item.date).toLocaleDateString('es-AR', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          });
+
+          return (
+            <View
+              testID={`import-row-${item.tempId}`}
+              style={{
+                backgroundColor: colors.bgCard,
+                borderRadius: 16,
+                padding: 14,
+                borderWidth: 1.5,
+                borderColor: item.selected ? colors.brand : colors.border,
+                opacity: item.selected ? 1 : 0.65,
+                gap: 8,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                <TouchableOpacity
+                  testID={`import-checkbox-${item.tempId}`}
+                  onPress={() => toggleItem(item.tempId)}
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: 7,
+                    borderWidth: item.selected ? 0 : 1.5,
+                    borderColor: colors.border,
+                    backgroundColor: item.selected
+                      ? colors.brand
+                      : colors.bgInput,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginTop: 2,
+                  }}
+                >
+                  {item.selected && <Check size={14} color="#FFFFFF" />}
+                </TouchableOpacity>
+
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 14,
+                      color: colors.textPrimary,
+                    }}
+                  >
+                    {item.description}
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_400Regular',
+                      fontSize: 11,
+                      color: colors.textMuted,
+                      marginTop: 2,
+                    }}
+                  >
+                    {dateLabel} · {item.currency}
+                  </Text>
+                </View>
+
+                <Text
+                  style={{
+                    fontFamily: 'Outfit_700Bold',
+                    fontSize: 15,
+                    color: isIncome ? colors.income : colors.expense,
+                  }}
+                >
+                  {isIncome ? '+' : '-'}
+                  {item.currency && item.currency !== 'ARS'
+                    ? formatForeignAmount(item.amount, item.currency)
+                    : formatCurrency(item.amount)}
+                </Text>
+              </View>
+
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  paddingLeft: 34,
+                }}
+              >
+                <TouchableOpacity
+                  testID={`import-category-${item.tempId}`}
+                  onPress={() => setEditingCategoryFor(item)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                    backgroundColor: `${catColor}18`,
+                    borderWidth: 1,
+                    borderColor: `${catColor}40`,
+                  }}
+                >
+                  <Tag size={11} color={catColor} />
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 11,
+                      color: catColor,
+                    }}
+                  >
+                    {item.categoryName}
+                  </Text>
+                </TouchableOpacity>
+
+                {item.isDuplicate && (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: isDark ? '#78350F' : '#FEF3C7',
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <AlertTriangle size={11} color="#D97706" />
+                    <Text
+                      style={{
+                        fontFamily: 'Inter_600SemiBold',
+                        fontSize: 10,
+                        color: isDark ? '#FDE68A' : '#92400E',
+                      }}
+                    >
+                      Posible duplicado
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          );
+        }}
+      />
 
       {/* Footer de confirmación */}
       {isPro && items.length > 0 && (
@@ -768,11 +786,11 @@ export const ImportStatementsScreen: React.FC = () => {
             borderTopColor: colors.border,
             paddingHorizontal: 20,
             paddingTop: 12,
-            paddingBottom: 28,
+            paddingBottom: Math.max(insets.bottom + 8, 24),
             gap: 8,
           }}
         >
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
             <Text
               style={{
                 fontFamily: 'Inter_500Medium',
@@ -787,9 +805,12 @@ export const ImportStatementsScreen: React.FC = () => {
                 fontFamily: 'Outfit_700Bold',
                 fontSize: 13,
                 color: colors.textPrimary,
+                flexShrink: 1,
+                textAlign: 'right',
               }}
+              numberOfLines={1}
             >
-              Gastos: {formatCurrency(selectedExpenseTotal)}
+              Gastos: {selectedExpenseTotalsLabel}
             </Text>
           </View>
           <TouchableOpacity

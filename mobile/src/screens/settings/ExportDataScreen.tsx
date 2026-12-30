@@ -15,6 +15,7 @@ import apiClient from '../../api/client';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { Spinner } from '../../components/Spinner';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import {
@@ -90,6 +91,7 @@ export const ExportDataScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { showAlert, toast } = useDialog();
   const { isPro, openPaywall } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const [preset, setPreset] = useState<PresetKey>('THIS_MONTH');
   const [exportType, setExportType] = useState<ExportCsvType>('ALL');
@@ -259,7 +261,7 @@ export const ExportDataScreen: React.FC = () => {
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 16,
           gap: 12,
         }}

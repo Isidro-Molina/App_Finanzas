@@ -8,6 +8,7 @@ import { TransactionType } from '@prisma/client';
 import { PDFParse } from 'pdf-parse';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { BillingService } from 'src/billing/billing.service';
+import { getTzMonthKey } from 'src/common/utils/date-tz.util';
 import { BudgetsService } from './budgets.service';
 import { ExchangeRatesService } from './exchange-rates.service';
 import { ConfirmImportDto } from './dto/import-transactions.dto';
@@ -314,12 +315,32 @@ export class ImportService {
             ? (liveRates.find((r) => r.rateType === 'TARJETA') ??
               liveRates.find((r) => r.currency === 'USD'))
             : liveRates.find((r) => r.currency === currency);
-        const sellRate = matchedRate?.sell ?? 1;
+        if (
+          !matchedRate ||
+          !Number.isFinite(matchedRate.sell) ||
+          matchedRate.sell <= 0
+        ) {
+          throw new BadRequestException(
+            `No se pudo obtener una cotización válida para convertir ${currency} a ARS. Reintentá en unos segundos.`,
+          );
+        }
+        const sellRate = matchedRate.sell;
         originalAmount = foreignNum.toFixed(2);
         exchangeRate = sellRate.toFixed(2);
         rateType =
-          matchedRate?.rateType ?? (currency === 'USD' ? 'TARJETA' : currency);
+          matchedRate.rateType ?? (currency === 'USD' ? 'TARJETA' : currency);
         amountArs = (foreignNum * sellRate).toFixed(2);
+      }
+
+      const parsedAmountArs = parseFloat(amountArs);
+      if (
+        !Number.isFinite(parsedAmountArs) ||
+        parsedAmountArs <= 0 ||
+        parsedAmountArs > 9999999999.99
+      ) {
+        throw new BadRequestException(
+          `El monto convertido en ARS para "${cleanDesc}" supera el máximo permitido (9.999.999.999,99).`,
+        );
       }
 
       rowsToInsert.push({
@@ -347,7 +368,7 @@ export class ImportService {
     >();
     for (const row of rowsToInsert) {
       if (row.type !== 'EXPENSE') continue;
-      const key = `${row.categoryId}|${row.date.getFullYear()}-${row.date.getMonth()}`;
+      const key = `${row.categoryId}|${getTzMonthKey(row.date)}`;
       if (!budgetCheckKeys.has(key)) {
         budgetCheckKeys.set(key, {
           categoryId: row.categoryId,
@@ -508,10 +529,14 @@ export class ImportService {
       const description = this.cleanPdfDescription(rawDesc);
       if (!description || description.length < 2) continue;
 
+      // En resúmenes bancarios los débitos suelen llevar signo "-"; solo clasificar como INCOME
+      // ante devoluciones/reintegros explícitos, keywords de ingreso o signo "+" explícito.
       const isCreditCardRefund =
-        parsedAmount < 0 ||
         lower.includes('dev.imp') ||
-        lower.includes('devolucion');
+        lower.includes('devolucion') ||
+        lower.includes('reintegro') ||
+        lower.includes('nota de credito') ||
+        lower.includes('bonificacion');
       const isIncome =
         isCreditCardRefund ||
         this.looksLikeIncome(description) ||
@@ -684,9 +709,17 @@ export class ImportService {
         }
       }
 
+      const rawAmountCell =
+        amountCol >= 0 ? (cols[amountCol] ?? '').trim() : '';
       const type: TransactionType =
         explicitType ??
-        (this.looksLikeIncome(description) ? 'INCOME' : 'EXPENSE');
+        (rawAmountCell.startsWith('+')
+          ? 'INCOME'
+          : signedAmount < 0
+            ? 'EXPENSE'
+            : this.looksLikeIncome(description)
+              ? 'INCOME'
+              : 'EXPENSE');
 
       const rawCurrency =
         currencyCol >= 0

@@ -32,6 +32,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import { Spinner } from '../../components/Spinner';
 import { CurrencyAmountHero } from '../../components/CurrencyAmountHero';
@@ -72,6 +73,7 @@ export const AddTransactionScreen: React.FC = () => {
   const { user } = useAuth();
   const { showAlert, showConfirm, toast } = useDialog();
   const { isPro, limits, openPaywall, refreshStatus } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const transaction = route.params?.transaction;
   const isEditing = Boolean(transaction?.id);
@@ -641,7 +643,7 @@ export const AddTransactionScreen: React.FC = () => {
           alignItems: 'center',
           justifyContent: 'space-between',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 14,
         }}
       >

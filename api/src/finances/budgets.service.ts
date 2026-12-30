@@ -8,6 +8,10 @@ import {
 import { PrismaService } from 'src/prisma/prisma.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
 import { BillingService } from 'src/billing/billing.service';
+import {
+  getMonthRangeInTz,
+  getTzYearMonthDay,
+} from 'src/common/utils/date-tz.util';
 import { CreateBudgetDto } from './dto/create-budget.dto';
 
 @Injectable()
@@ -36,9 +40,8 @@ export class BudgetsService {
       return [];
     }
 
-    // Para todos los presupuestos, calcular el gasto real del mes en una sola consulta
-    const start = new Date(year, month - 1, 1);
-    const end = new Date(year, month, 1);
+    // Para todos los presupuestos, calcular el gasto real del mes en una sola consulta (UTC-3)
+    const { start, end } = getMonthRangeInTz(year, month);
     const categoryIds = budgets.map((b) => b.categoryId);
 
     const expenseAggregations = await this.prisma.transaction.groupBy({
@@ -142,8 +145,7 @@ export class BudgetsService {
     txDate: Date,
   ): Promise<void> {
     try {
-      const month = txDate.getMonth() + 1;
-      const year = txDate.getFullYear();
+      const { month, year } = getTzYearMonthDay(txDate);
 
       const budget = await this.prisma.budget.findUnique({
         where: {
@@ -163,8 +165,7 @@ export class BudgetsService {
       const budgetAmount = Number(budget.amount);
       if (budgetAmount <= 0) return;
 
-      const start = new Date(year, month - 1, 1);
-      const end = new Date(year, month, 1);
+      const { start, end } = getMonthRangeInTz(year, month);
 
       const agg = await this.prisma.transaction.aggregate({
         where: {
