@@ -99,6 +99,7 @@ const ConsumerProbe = () => {
     <View>
       <Text testID="probe-plan">{`${planTier}:${isPro ? 'PRO' : 'FREE'}`}</Text>
       <Text testID="probe-groups">{`${limits.groupsUsed}/${limits.groupsMax ?? 'INF'}`}</Text>
+      <Text testID="probe-voice">{`${limits.voiceUsed ?? 0}/${limits.voiceMax ?? 'INF'}`}</Text>
       <Text testID="probe-sdk">{sdkConfigured ? 'CONFIGURED' : 'FALLBACK'}</Text>
       <TouchableOpacity testID="probe-open-paywall" onPress={() => openPaywall('groups')}>
         <Text>Abrir Paywall</Text>
@@ -134,6 +135,8 @@ describe('SubscriptionContext', () => {
           budgetsMax: 2,
           scansUsed: 1,
           scansMax: 3,
+          voiceUsed: 2,
+          voiceMax: 3,
           visibleCurrenciesUsed: 3,
           visibleCurrenciesMax: 3,
         },
@@ -150,6 +153,7 @@ describe('SubscriptionContext', () => {
       expect(apiClient.get).toHaveBeenCalledWith('/billing/status');
       expect(screen.getByTestId('probe-plan').props.children).toBe('FREE:FREE');
       expect(screen.getByTestId('probe-groups').props.children).toBe('3/3');
+      expect(screen.getByTestId('probe-voice').props.children).toBe('2/3');
       expect(screen.getByTestId('probe-sdk').props.children).toBe('FALLBACK');
     });
 

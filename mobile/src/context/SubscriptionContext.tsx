@@ -307,6 +307,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const rcConfiguredRef = useRef(false);
   const currentOfferingRef = useRef<any>(null);
   const lastRefreshAtRef = useRef(0);
+  const purchasingRef = useRef(false);
+  const restoringRef = useRef(false);
   const backendStatusRef = useRef<{ isPro: boolean; expiresAt: string | null }>({
     isPro: false,
     expiresAt: null,
@@ -335,6 +337,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         budgetsMax: data.limits.budgetsMax ?? null,
         scansUsed: Number(data.limits.scansUsed ?? 0),
         scansMax: data.limits.scansMax ?? null,
+        voiceUsed: Number(data.limits.voiceUsed ?? 0),
+        voiceMax: data.limits.voiceMax ?? null,
         visibleCurrenciesUsed: Number(data.limits.visibleCurrenciesUsed ?? 3),
         visibleCurrenciesMax: data.limits.visibleCurrenciesMax ?? null,
       });
@@ -591,6 +595,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const purchasePackage = useCallback(
     async (packageId: string): Promise<boolean> => {
+      if (purchasingRef.current || restoringRef.current) return false;
       setPaywallFeedback(null);
       const selected = packages.find((p) => p.id === packageId);
       const Purchases = loadPurchasesModule();
@@ -598,13 +603,15 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!sdkConfigured || !selected?.rcPackage || !Purchases?.purchasePackage) {
         setPaywallFeedback({
           type: 'info',
-          title: 'Compras no disponibles en este entorno',
-          message:
-            'Verificá que EXPO_PUBLIC_REVENUECAT_IOS_KEY esté configurada y reiniciá Metro para cargar los productos de RevenueCat.',
+          title: 'Compras no disponibles en este momento',
+          message: __DEV__
+            ? 'Verificá que EXPO_PUBLIC_REVENUECAT_IOS_KEY esté configurada y reiniciá Metro para cargar los productos de RevenueCat.'
+            : 'No pudimos cargar los planes desde la tienda. Verificá tu conexión e intentá nuevamente en unos segundos.',
         });
         return false;
       }
 
+      purchasingRef.current = true;
       setPurchasing(true);
       try {
         const result = await Purchases.purchasePackage(selected.rcPackage);
@@ -641,6 +648,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
         });
         return false;
       } finally {
+        purchasingRef.current = false;
         setPurchasing(false);
       }
     },
@@ -648,7 +656,9 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const restorePurchases = useCallback(async (): Promise<boolean> => {
+    if (restoringRef.current || purchasingRef.current) return false;
     setPaywallFeedback(null);
+    restoringRef.current = true;
     setRestoring(true);
     try {
       const Purchases = loadPurchasesModule();
@@ -682,6 +692,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
       });
       return false;
     } finally {
+      restoringRef.current = false;
       setRestoring(false);
     }
   }, [sdkConfigured, user?.id, applySdkCustomerInfo, syncWithBackend, toast]);

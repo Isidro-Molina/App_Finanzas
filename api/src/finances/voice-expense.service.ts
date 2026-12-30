@@ -4,6 +4,7 @@ import {
   Logger,
   Optional,
   PayloadTooLargeException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { BillingService } from 'src/billing/billing.service';
@@ -15,6 +16,7 @@ import {
   parseLocalizedAmount,
   sanitizeTextField,
 } from './utils/category-matcher.util';
+import { callGeminiGenerateContent } from './utils/gemini-client.util';
 
 export const MAX_VOICE_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -96,7 +98,8 @@ export class VoiceExpenseService {
       );
     }
 
-    if (file && file.buffer) {
+    let detectedAudioMime: string | null = null;
+    if (file && file.buffer && file.buffer.length > 0) {
       if (
         file.size > MAX_VOICE_AUDIO_BYTES ||
         file.buffer.length > MAX_VOICE_AUDIO_BYTES
@@ -112,16 +115,52 @@ export class VoiceExpenseService {
           'Formato de audio no soportado. Grabá en m4a, mp4, wav, webm o mp3.',
         );
       }
+
+      detectedAudioMime = this.validateAudioMagicBytes(file.buffer);
+    }
+
+    const isTextOnly = Boolean(
+      cleanHint && (!file || !file.buffer || file.buffer.length === 0),
+    );
+    const shouldReserveUpfront =
+      Boolean(this.billingService) &&
+      (isTextOnly || this.hasConfiguredExternalProvider());
+    let reservedQuota: { used: number; max: number | null } | undefined;
+
+    if (shouldReserveUpfront && this.billingService) {
+      reservedQuota = await this.billingService.consumeVoiceParse(userId);
     }
 
     let extracted: RawVoiceExtraction;
-    if (cleanHint && (!file || !file.buffer || file.buffer.length === 0)) {
-      extracted = this.parseTranscriptLocally(cleanHint, 'local-parser', false);
-    } else {
-      extracted = await this.extractFromAudioWithConfiguredProvider(
-        file as UploadedVoiceFile,
-        cleanHint,
-      );
+    try {
+      if (isTextOnly) {
+        extracted = this.parseTranscriptLocally(
+          cleanHint!,
+          'local-parser',
+          false,
+        );
+      } else {
+        extracted = await this.extractFromAudioWithConfiguredProvider(
+          {
+            ...(file as UploadedVoiceFile),
+            mimetype: detectedAudioMime || file!.mimetype || 'audio/mp4',
+          },
+          cleanHint,
+        );
+      }
+    } catch (err) {
+      if (reservedQuota && this.billingService?.releaseVoiceParse) {
+        await this.billingService.releaseVoiceParse(userId).catch(() => {});
+      }
+      throw err;
+    }
+
+    // Nunca descontar cupo Gratis si terminó cayendo en fallback ficticio de desarrollo
+    if (extracted.isFallback && reservedQuota) {
+      if (this.billingService?.releaseVoiceParse) {
+        await this.billingService.releaseVoiceParse(userId).catch(() => {});
+      }
+      reservedQuota = undefined;
     }
 
     const categories: MatchableCategory[] = await this.prisma.category.findMany(
@@ -152,9 +191,11 @@ export class VoiceExpenseService {
     const safeAmount =
       extracted.amount > 0 ? extracted.amount.toFixed(2) : '0.00';
 
-    const quota = this.billingService
-      ? await this.billingService.consumeVoiceParse(userId)
-      : undefined;
+    const quota =
+      reservedQuota ??
+      (!extracted.isFallback && this.billingService
+        ? await this.billingService.consumeVoiceParse(userId)
+        : undefined);
 
     return {
       transcript: sanitizeTextField(extracted.transcript, 300) || '',
@@ -278,48 +319,155 @@ export class VoiceExpenseService {
     };
   }
 
-  private resolveProvider(): 'gemini' | 'openai' | 'fallback' {
-    const explicit = process.env.VOICE_PROVIDER?.trim().toLowerCase();
-    if (
-      explicit === 'gemini' ||
-      explicit === 'openai' ||
-      explicit === 'fallback'
-    ) {
-      return explicit;
+  validateAudioMagicBytes(buffer: Buffer): string {
+    if (!buffer || buffer.length < 4) {
+      throw new BadRequestException(
+        'El archivo de audio está dañado o incompleto.',
+      );
     }
-    if (process.env.GEMINI_API_KEY?.trim()) return 'gemini';
-    if (process.env.OPENAI_API_KEY?.trim()) return 'openai';
-    return 'fallback';
+
+    // MP4 / M4A / 3GPP: box "ftyp" en bytes 4..7
+    if (
+      buffer.length >= 8 &&
+      buffer[4] === 0x66 &&
+      buffer[5] === 0x74 &&
+      buffer[6] === 0x79 &&
+      buffer[7] === 0x70
+    ) {
+      return 'audio/mp4';
+    }
+
+    // WAV: "RIFF" .... "WAVE"
+    if (
+      buffer.length >= 12 &&
+      buffer.toString('ascii', 0, 4) === 'RIFF' &&
+      buffer.toString('ascii', 8, 12) === 'WAVE'
+    ) {
+      return 'audio/wav';
+    }
+
+    // OGG: "OggS"
+    if (buffer.toString('ascii', 0, 4) === 'OggS') {
+      return 'audio/ogg';
+    }
+
+    // WebM / Matroska (EBML): 1A 45 DF A3
+    if (
+      buffer[0] === 0x1a &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0xdf &&
+      buffer[3] === 0xa3
+    ) {
+      return 'audio/webm';
+    }
+
+    // MP3 con cabecera ID3 ("ID3") o sync frame (FF FB / FF F3 / FF F2 / FF E3)
+    if (
+      buffer.toString('ascii', 0, 3) === 'ID3' ||
+      (buffer[0] === 0xff &&
+        (buffer[1] === 0xfb ||
+          buffer[1] === 0xf3 ||
+          buffer[1] === 0xf2 ||
+          buffer[1] === 0xe3))
+    ) {
+      return 'audio/mpeg';
+    }
+
+    // AAC ADTS: FF F1 / FF F9
+    if (buffer[0] === 0xff && (buffer[1] === 0xf1 || buffer[1] === 0xf9)) {
+      return 'audio/aac';
+    }
+
+    // AMR: "#!AMR"
+    if (buffer.length >= 5 && buffer.toString('ascii', 0, 5) === '#!AMR') {
+      return 'audio/3gpp';
+    }
+
+    throw new BadRequestException(
+      'El archivo enviado no es un audio válido (se admiten m4a, mp4, wav, mp3, ogg, webm o aac).',
+    );
+  }
+
+  private hasConfiguredExternalProvider(): boolean {
+    const provider = (
+      process.env.VOICE_PROVIDER ||
+      process.env.VOICE_EXPENSE_PROVIDER ||
+      process.env.RECEIPT_OCR_PROVIDER ||
+      'auto'
+    )
+      .toLowerCase()
+      .trim();
+
+    if (provider === 'mock') return false;
+    return Boolean(
+      ((provider === 'gemini' || provider === 'auto') &&
+        process.env.GEMINI_API_KEY?.trim()) ||
+      ((provider === 'openai' || provider === 'auto') &&
+        process.env.OPENAI_API_KEY?.trim()),
+    );
   }
 
   private async extractFromAudioWithConfiguredProvider(
     file: UploadedVoiceFile,
     transcriptHint?: string,
   ): Promise<RawVoiceExtraction> {
-    const provider = this.resolveProvider();
+    const provider = (
+      process.env.VOICE_PROVIDER ||
+      process.env.VOICE_EXPENSE_PROVIDER ||
+      process.env.RECEIPT_OCR_PROVIDER ||
+      'auto'
+    )
+      .toLowerCase()
+      .trim();
+    const isProduction = process.env.NODE_ENV === 'production';
 
-    if (provider === 'gemini' && process.env.GEMINI_API_KEY?.trim()) {
+    if (
+      (provider === 'gemini' || provider === 'auto') &&
+      process.env.GEMINI_API_KEY?.trim()
+    ) {
       try {
         return await this.extractWithGeminiAudio(file);
       } catch (err) {
         this.logger.warn(
-          `Fallo proveedor Gemini Voice, usando fallback seguro: ${(err as Error).message}`,
+          `Fallo proveedor Gemini Audio: ${(err as Error).message}`,
         );
+        if (
+          isProduction &&
+          !(provider === 'auto' && process.env.OPENAI_API_KEY?.trim())
+        ) {
+          throw new ServiceUnavailableException(
+            'El servicio de reconocimiento por voz no está disponible en este momento. Intentá nuevamente en unos minutos.',
+          );
+        }
       }
     }
 
-    if (provider === 'openai' && process.env.OPENAI_API_KEY?.trim()) {
+    if (
+      (provider === 'openai' || provider === 'auto') &&
+      process.env.OPENAI_API_KEY?.trim()
+    ) {
       try {
         return await this.extractWithOpenAiWhisper(file);
       } catch (err) {
         this.logger.warn(
-          `Fallo proveedor OpenAI Whisper, usando fallback seguro: ${(err as Error).message}`,
+          `Fallo proveedor OpenAI Whisper: ${(err as Error).message}`,
         );
+        if (isProduction) {
+          throw new ServiceUnavailableException(
+            'El servicio de reconocimiento por voz no está disponible en este momento. Intentá nuevamente en unos minutos.',
+          );
+        }
       }
     }
 
     if (transcriptHint) {
       return this.parseTranscriptLocally(transcriptHint, 'fallback', true);
+    }
+
+    if (isProduction) {
+      throw new ServiceUnavailableException(
+        'El servicio de reconocimiento por voz no está configurado en producción.',
+      );
     }
 
     return this.buildSafeDevelopmentFallback();
@@ -344,18 +492,20 @@ export class VoiceExpenseService {
       'Reglas: amount numérico positivo; currency en ISO 4217 (ARS por defecto); type es EXPENSE o INCOME; date hoy si no menciona fecha.',
     ].join('\n');
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const rawText = await callGeminiGenerateContent({
+      apiKey,
+      model,
+      label: 'Gemini Audio',
+      timeoutMs: 30_000,
+      body: {
         contents: [
           {
+            role: 'user',
             parts: [
               { text: prompt },
               {
-                inline_data: {
-                  mime_type: mimeType,
+                inlineData: {
+                  mimeType,
                   data: file.buffer.toString('base64'),
                 },
               },
@@ -366,23 +516,8 @@ export class VoiceExpenseService {
           temperature: 0.1,
           responseMimeType: 'application/json',
         },
-      }),
+      },
     });
-
-    if (!response.ok) {
-      throw new Error(`Gemini Audio respondió HTTP ${response.status}`);
-    }
-
-    const payload = (await response.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const rawText =
-      payload.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text || '')
-        .join('')
-        .trim() || '';
 
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
@@ -444,6 +579,7 @@ export class VoiceExpenseService {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}` },
         body: form,
+        signal: AbortSignal.timeout(30_000),
       },
     );
 

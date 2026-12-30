@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
   PayloadTooLargeException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -17,6 +18,7 @@ import {
   parseLocalizedAmount,
   sanitizeTextField,
 } from './utils/category-matcher.util';
+import { callGeminiGenerateContent } from './utils/gemini-client.util';
 
 export const MAX_RECEIPT_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB
 
@@ -60,7 +62,7 @@ export interface ScanReceiptResponse {
   items: ReceiptOcrItem[];
   provider: string;
   isFallback: boolean;
-  quota: {
+  quota?: {
     used: number;
     max: number | null;
   };
@@ -101,13 +103,36 @@ export class ReceiptOcrService {
 
     const detectedMime = this.validateImageMagicBytes(file.buffer);
 
-    // 3. Ejecutar extracción usando provider desacoplado por env var + fallback de desarrollo
-    const extracted = await this.extractWithConfiguredProvider(
-      file.buffer,
-      detectedMime,
-      file.originalname,
-      hintText,
-    );
+    // 3. Reservar cupo atómicamente antes de invocar IA externa para evitar bypass por concurrencia
+    const hasConfiguredAiProvider = this.hasConfiguredExternalProvider();
+    let reservedQuota: { used: number; max: number | null } | null = null;
+
+    if (hasConfiguredAiProvider) {
+      reservedQuota = await this.billingService.consumeReceiptScan(userId);
+    }
+
+    let extracted: ReceiptOcrRawResult;
+    try {
+      extracted = await this.extractWithConfiguredProvider(
+        file.buffer,
+        detectedMime,
+        file.originalname,
+        hintText,
+      );
+    } catch (err) {
+      if (reservedQuota && this.billingService.releaseReceiptScan) {
+        await this.billingService.releaseReceiptScan(userId).catch(() => {});
+      }
+      throw err;
+    }
+
+    // Nunca descontar cupo Gratis si el resultado terminó siendo fallback ficticio de desarrollo
+    if (extracted.isFallback && reservedQuota) {
+      if (this.billingService.releaseReceiptScan) {
+        await this.billingService.releaseReceiptScan(userId).catch(() => {});
+      }
+      reservedQuota = null;
+    }
 
     // 4. Mapear categoría sugerida a una categoría real del usuario
     const categories: MatchableCategory[] = await this.prisma.category.findMany(
@@ -128,8 +153,12 @@ export class ReceiptOcrService {
       extracted.categoryHint,
     );
 
-    // 5. Consumir 1 escaneo en ReceiptScanUsage tras extracción exitosa
-    const quota = await this.billingService.consumeReceiptScan(userId);
+    // 5. Cupo final: solo consumir si fue una extracción real (nunca en fallback)
+    const quota =
+      reservedQuota ??
+      (!extracted.isFallback
+        ? await this.billingService.consumeReceiptScan(userId)
+        : undefined);
 
     const normalizedCurrency = (
       SUPPORTED_CURRENCIES as readonly string[]
@@ -255,6 +284,17 @@ export class ReceiptOcrService {
 
   // ─── Providers desacoplados por env var ─────────────────────────────────────
 
+  private hasConfiguredExternalProvider(): boolean {
+    const provider = (process.env.RECEIPT_OCR_PROVIDER || 'mock')
+      .toLowerCase()
+      .trim();
+    return Boolean(
+      (provider === 'openai' && process.env.OPENAI_API_KEY?.trim()) ||
+      (provider === 'gemini' && process.env.GEMINI_API_KEY?.trim()) ||
+      (provider === 'http' && process.env.RECEIPT_OCR_ENDPOINT?.trim()),
+    );
+  }
+
   private async extractWithConfiguredProvider(
     buffer: Buffer,
     mimeType: string,
@@ -264,13 +304,19 @@ export class ReceiptOcrService {
     const provider = (process.env.RECEIPT_OCR_PROVIDER || 'mock')
       .toLowerCase()
       .trim();
+    const isProduction = process.env.NODE_ENV === 'production';
 
     if (provider === 'openai' && process.env.OPENAI_API_KEY?.trim()) {
       try {
         return await this.extractWithOpenAi(buffer, mimeType);
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
-        this.logger.warn(`Fallback tras error en OpenAI OCR: ${msg}`);
+        this.logger.warn(`Error en OpenAI OCR: ${msg}`);
+        if (isProduction) {
+          throw new ServiceUnavailableException(
+            'El servicio de escaneo de tickets no está disponible en este momento. Intentá nuevamente en unos minutos.',
+          );
+        }
       }
     }
 
@@ -279,7 +325,12 @@ export class ReceiptOcrService {
         return await this.extractWithGemini(buffer, mimeType);
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
-        this.logger.warn(`Fallback tras error en Gemini OCR: ${msg}`);
+        this.logger.warn(`Error en Gemini OCR: ${msg}`);
+        if (isProduction) {
+          throw new ServiceUnavailableException(
+            'El servicio de escaneo de tickets no está disponible en este momento. Intentá nuevamente en unos minutos.',
+          );
+        }
       }
     }
 
@@ -288,8 +339,19 @@ export class ReceiptOcrService {
         return await this.extractWithHttpEndpoint(buffer, mimeType);
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
-        this.logger.warn(`Fallback tras error en HTTP OCR: ${msg}`);
+        this.logger.warn(`Error en HTTP OCR: ${msg}`);
+        if (isProduction) {
+          throw new ServiceUnavailableException(
+            'El servicio de escaneo de tickets no está disponible en este momento. Intentá nuevamente en unos minutos.',
+          );
+        }
       }
+    }
+
+    if (isProduction) {
+      throw new ServiceUnavailableException(
+        'El servicio de escaneo de tickets no está configurado en producción.',
+      );
     }
 
     return this.buildDevelopmentFallback(fileName, hintText);
@@ -309,6 +371,7 @@ export class ReceiptOcrService {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
         model,
         response_format: { type: 'json_object' },
@@ -354,77 +417,33 @@ export class ReceiptOcrService {
     const apiKey = process.env.GEMINI_API_KEY!.trim();
     const model =
       process.env.GEMINI_OCR_MODEL?.trim() || 'gemini-3.5-flash-lite';
-    const body = JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: 'Analiza esta foto de ticket o factura (puede estar rotada). Extrae los datos en JSON estricto en español UTF-8 con las claves: merchant (nombre comercial limpio con capitalización normal, sin razón social larga), amount (numero total final pagado, descontando ahorros/descuentos), currency (codigo ISO como ARS, USD, EUR), date (YYYY-MM-DD), categoryHint (Comida, Servicios, Salidas u Otros), items (array de objetos { name, quantity, unitPrice } con cada producto positivo y nombre limpio en español con capitalización normal). IMPORTANTE: las impresoras fiscales suelen imprimir Ñ/ñ o vocales con tilde (á, é, í, ó, ú) como "?" o símbolos rotos (ej: "PA?UELOS" -> "Pañuelos"); corregí siempre esas palabras al español correcto en UTF-8 y nunca dejes "?" ni caracteres rotos en nombres.',
-            },
-            {
-              inlineData: {
-                mimeType,
-                data: buffer.toString('base64'),
+    const rawContent = await callGeminiGenerateContent({
+      apiKey,
+      model,
+      label: 'Gemini OCR',
+      timeoutMs: 30_000,
+      body: {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: 'Analiza esta foto de ticket o factura (puede estar rotada). Extrae los datos en JSON estricto en español UTF-8 con las claves: merchant (nombre comercial limpio con capitalización normal, sin razón social larga), amount (numero total final pagado, descontando ahorros/descuentos), currency (codigo ISO como ARS, USD, EUR), date (YYYY-MM-DD), categoryHint (Comida, Servicios, Salidas u Otros), items (array de objetos { name, quantity, unitPrice } con cada producto positivo y nombre limpio en español con capitalización normal). IMPORTANTE: las impresoras fiscales suelen imprimir Ñ/ñ o vocales con tilde (á, é, í, ó, ú) como "?" o símbolos rotos (ej: "PA?UELOS" -> "Pañuelos"); corregí siempre esas palabras al español correcto en UTF-8 y nunca dejes "?" ni caracteres rotos en nombres.',
               },
-            },
-          ],
-        },
-      ],
-      generationConfig: { responseMimeType: 'application/json' },
+              {
+                inlineData: {
+                  mimeType,
+                  data: buffer.toString('base64'),
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: { responseMimeType: 'application/json' },
+      },
     });
 
-    const endpoints: Array<{ url: string; headers: Record<string, string> }> =
-      apiKey.startsWith('AQ.')
-        ? [
-            {
-              url: `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-              headers: { 'Content-Type': 'application/json' },
-            },
-            {
-              url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-              headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': apiKey,
-              },
-            },
-          ]
-        : [
-            {
-              url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-              headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': apiKey,
-              },
-            },
-          ];
-
-    let lastError = 'Gemini OCR no respondió';
-    for (const ep of endpoints) {
-      const res = await fetch(ep.url, {
-        method: 'POST',
-        headers: ep.headers,
-        body,
-      });
-
-      if (res.ok) {
-        const payload = (await res.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
-        };
-        const rawContent = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawContent) {
-          throw new Error('Gemini OCR devolvió una respuesta vacía');
-        }
-        return this.parseProviderJson(rawContent, 'gemini');
-      }
-
-      const errBody = await res.text().catch(() => '');
-      lastError = `Gemini OCR respondió estado ${res.status}${errBody ? `: ${errBody.slice(0, 200)}` : ''}`;
-    }
-
-    throw new Error(lastError);
+    return this.parseProviderJson(rawContent, 'gemini');
   }
 
   private async extractWithHttpEndpoint(
@@ -440,6 +459,7 @@ export class ReceiptOcrService {
         'Content-Type': 'application/json',
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       },
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
         mimeType,
         imageBase64: buffer.toString('base64'),

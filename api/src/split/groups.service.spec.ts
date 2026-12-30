@@ -241,4 +241,44 @@ describe('GroupsService - Reglas de administración y sugerencias', () => {
       }),
     ).rejects.toThrow('100%');
   });
+
+  it('rechaza settle si el grupo aún tiene deudas pendientes (AUD3-18)', async () => {
+    mockPrisma.groupMember.findUnique.mockResolvedValue({
+      userId: 'admin-1',
+      groupId: 'group-1',
+      role: 'ADMIN',
+      status: 'ACTIVE',
+    });
+    mockBalanceService.getBalance.mockResolvedValueOnce({
+      isSettled: false,
+      balances: [
+        { userId: 'admin-1', net: 5000 },
+        { userId: 'user-2', net: -5000 },
+      ],
+    });
+
+    await expect(service.settle('admin-1', 'group-1')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('bloquea acceptInvitation con 403 PLAN_LIMIT_GROUPS cuando el usuario Gratis alcanzó 3 grupos activos (AUD3-18)', async () => {
+    mockPrisma.groupMember.findUnique.mockResolvedValue({
+      userId: 'user-free',
+      groupId: 'group-4',
+      status: 'PENDING',
+    });
+    mockBillingService.assertCanCreateGroup.mockRejectedValueOnce(
+      new ForbiddenException({
+        code: 'PLAN_LIMIT_GROUPS',
+        message: 'El plan Gratis permite hasta 3 grupos activos.',
+      }),
+    );
+
+    await expect(
+      service.acceptInvitation('user-free', 'group-4'),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PLAN_LIMIT_GROUPS' }),
+    });
+  });
 });

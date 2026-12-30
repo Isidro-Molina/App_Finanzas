@@ -13,8 +13,10 @@ import {
   UploadedFile,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { memoryStorage } from 'multer';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
+import { getTzYearMonthDay } from 'src/common/utils/date-tz.util';
 import { TransactionsService } from '../transactions.service';
 import {
   ImportService,
@@ -73,11 +75,11 @@ export class TransactionsController {
     @Request() req: { user: { userId: string } },
     @Query() query: TransactionQueryDto,
   ) {
-    const now = new Date();
+    const { year, month } = getTzYearMonthDay(new Date());
     return this.transactionsService.getSummary(
       req.user.userId,
-      query.month ?? now.getMonth() + 1,
-      query.year ?? now.getFullYear(),
+      query.month ?? month,
+      query.year ?? year,
     );
   }
 
@@ -90,10 +92,10 @@ export class TransactionsController {
     @Request() req: { user: { userId: string } },
     @Query() query: TransactionQueryDto,
   ) {
-    const now = new Date();
+    const { year } = getTzYearMonthDay(new Date());
     return this.transactionsService.getAnalytics(
       req.user.userId,
-      query.year ?? now.getFullYear(),
+      query.year ?? year,
       query.month,
     );
   }
@@ -114,6 +116,7 @@ export class TransactionsController {
    * POST /api/v1/transactions/import/preview
    * Recibe un PDF o CSV bancario (máximo 5 MB) y devuelve movimientos previsualizados con duplicados y categoría sugerida.
    */
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('import/preview')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -144,6 +147,7 @@ export class TransactionsController {
    * POST /api/v1/transactions/scan-receipt
    * Recibe una foto de ticket (máximo 3 MB), controla cupo mensual (3/mes Gratis, ilimitado Pro) y devuelve borrador OCR.
    */
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('scan-receipt')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -177,6 +181,7 @@ export class TransactionsController {
    * POST /api/v1/transactions/parse-voice
    * Recibe un audio grabado (expo-audio) o texto dictado y devuelve un borrador estructurado de movimiento.
    */
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('parse-voice')
   @UseInterceptors(
     FileInterceptor('file', {

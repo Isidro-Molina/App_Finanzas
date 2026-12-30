@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Platform, AppState, AppStateStatus } from 'react-native';
+import { useSafeInsetsSafe } from '../hooks/useSafeInsetsSafe';
 import { Spinner } from '../components/Spinner';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -59,6 +60,7 @@ const GroupStack = () => {
 const MainTabs = () => {
   const { colors } = useTheme();
   const { notificationsEnabled } = useNotificationPrefs();
+  const insets = useSafeInsetsSafe();
   const [unread, setUnread] = useState(0);
 
   const refreshUnread = useCallback(async () => {
@@ -142,8 +144,8 @@ const MainTabs = () => {
           backgroundColor: colors.tabBg,
           borderTopColor: colors.tabBorder,
           borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 76 : 68,
-          paddingBottom: Platform.OS === 'ios' ? 14 : 8,
+          height: 58 + Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 8),
+          paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 8),
           paddingTop: 8,
           paddingHorizontal: 8,
           shadowColor: '#000',

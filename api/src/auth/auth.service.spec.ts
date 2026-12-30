@@ -281,5 +281,27 @@ describe('AuthService - Autenticación y recuperación de cuenta', () => {
       expect(res.user.id).toBe('user-apple-2');
       expect(mockPrisma.user.create).not.toHaveBeenCalled();
     });
+
+    it('ignora dto.email no verificado cuando Apple no provee verified.email (AUD3-07)', async () => {
+      const mockAppleAuth = {
+        verifyIdentityToken: jest.fn().mockResolvedValue({
+          sub: 'apple-sub-spoof',
+          email: null,
+          emailVerified: false,
+          isPrivateEmail: false,
+        }),
+        exchangeAuthorizationCode: jest.fn().mockResolvedValue(null),
+      };
+      (service as any).appleAuthService = mockAppleAuth;
+      mockPrisma.user.findUnique = jest.fn().mockResolvedValue(null);
+
+      await expect(
+        service.appleAuth({
+          identityToken: 'apple-jwt-no-email',
+          email: 'victima@dominio.com',
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(mockPrisma.user.create).not.toHaveBeenCalled();
+    });
   });
 });

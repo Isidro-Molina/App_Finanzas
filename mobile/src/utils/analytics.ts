@@ -22,12 +22,13 @@ export function getPostHogConfig() {
     enabled: isPostHogConfigured(),
     options: {
       host: POSTHOG_HOST,
-      enableSessionReplay: true,
+      // Desactivado por defecto (AUD3-08): en React Native maskAllTextInputs no enmascara <Text> con saldos/montos ni imágenes
+      enableSessionReplay: false,
       sessionReplayConfig: {
         maskAllTextInputs: true,
-        maskAllImages: false,
+        maskAllImages: true,
         captureLog: false,
-        captureNetworkTelemetry: true,
+        captureNetworkTelemetry: false,
       },
       captureAppLifecycleEvents: true,
     },

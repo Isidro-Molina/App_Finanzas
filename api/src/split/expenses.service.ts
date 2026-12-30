@@ -34,7 +34,6 @@ export class ExpensesService {
           select: {
             id: true,
             name: true,
-            avatarUrl: true,
             paymentAlias: true,
             paymentBank: true,
             paymentMethods: true,
@@ -50,7 +49,7 @@ export class ExpensesService {
         },
         splits: {
           include: {
-            user: { select: { id: true, name: true, avatarUrl: true } },
+            user: { select: { id: true, name: true } },
           },
         },
         items: { orderBy: { position: 'asc' } },
@@ -90,6 +89,11 @@ export class ExpensesService {
     if (!group) throw new NotFoundException('Grupo no encontrado');
     if (!group.members.some((m) => m.userId === userId)) {
       throw new ForbiddenException('No sos miembro de este grupo');
+    }
+    if (group.isSettled) {
+      throw new BadRequestException(
+        'Este grupo ya está saldado y no admite nuevos gastos',
+      );
     }
 
     const members = group.members;
@@ -173,6 +177,17 @@ export class ExpensesService {
         ? parseFloat(dto.exchangeRate)
         : null;
 
+    if (
+      isForeignCurrency &&
+      (!parsedExchangeRate ||
+        !Number.isFinite(parsedExchangeRate) ||
+        parsedExchangeRate <= 0)
+    ) {
+      throw new BadRequestException(
+        'La cotización debe ser un número positivo para gastos en moneda extranjera',
+      );
+    }
+
     const expectedItemsTotal =
       isForeignCurrency && dto.originalAmount
         ? parseFloat(dto.originalAmount)
@@ -184,6 +199,13 @@ export class ExpensesService {
 
     const expenseDate = dto.date ? new Date(dto.date) : new Date();
     let createdPayerPersonalTx = false;
+    let pendingGroupNotifications: Array<{
+      userId: string;
+      title: string;
+      message: string;
+      type: 'GROUP_EXPENSE';
+      relatedId: string;
+    }> = [];
 
     // Crear el gasto y todos los splits en una transacción atómica (con protección idempotente contra reintentos)
     const createdExpense = await this.prisma.$transaction(async (tx) => {
@@ -302,9 +324,19 @@ export class ExpensesService {
         }));
 
       await this.notificationsService.createMany(notifications, tx);
+      pendingGroupNotifications = notifications;
 
       return expense;
     });
+
+    if (
+      pendingGroupNotifications.length > 0 &&
+      this.notificationsService.dispatchPushNotifications
+    ) {
+      void this.notificationsService.dispatchPushNotifications(
+        pendingGroupNotifications,
+      );
+    }
 
     if (createdPayerPersonalTx && categoryId) {
       await this.budgetsService
@@ -845,6 +877,18 @@ export class ExpensesService {
 
     const willBePaid = !split.isPaid;
     const expCurrency = split.groupExpense.currency || 'ARS';
+
+    if (
+      willBePaid &&
+      paidCurrency &&
+      paidCurrency !== 'ARS' &&
+      paidCurrency !== expCurrency
+    ) {
+      throw new BadRequestException(
+        `La moneda de pago debe ser ARS o ${expCurrency}`,
+      );
+    }
+
     const resolvedPaidCurrency = willBePaid
       ? expCurrency !== 'ARS'
         ? (paidCurrency ?? expCurrency)
@@ -852,9 +896,35 @@ export class ExpensesService {
       : null;
 
     let debtorBudgetCategoryId: string | null = null;
+    let pendingPaymentNotification: {
+      userId: string;
+      title: string;
+      message: string;
+      type: 'GROUP_EXPENSE';
+      relatedId: string;
+    } | null = null;
     const paidAt = new Date();
 
     const updatedSplit = await this.prisma.$transaction(async (tx) => {
+      // Transición atómica condicional para evitar duplicación de transacciones personales en doble tap / concurrencia
+      if (tx.expenseSplit.updateMany) {
+        const claimed = await tx.expenseSplit.updateMany({
+          where: { id: splitId, isPaid: !willBePaid },
+          data: {
+            isPaid: willBePaid,
+            paidCurrency: resolvedPaidCurrency,
+          },
+        });
+        if (claimed.count === 0) {
+          return tx.expenseSplit.findUnique({
+            where: { id: splitId },
+            include: {
+              user: { select: { id: true, name: true, email: true } },
+            },
+          });
+        }
+      }
+
       let transactionId = split.transactionId;
 
       if (willBePaid) {
@@ -906,11 +976,13 @@ export class ExpensesService {
               userId: split.userId,
               amount: split.amountOwed,
               currency: paidInForeign ? expCurrency : 'ARS',
-              originalAmount: isForeign
+              originalAmount: paidInForeign
                 ? (debtorAmountOwed / expRate).toFixed(2)
                 : null,
-              exchangeRate: isForeign ? split.groupExpense.exchangeRate : null,
-              rateType: isForeign ? split.groupExpense.rateType : null,
+              exchangeRate: paidInForeign
+                ? split.groupExpense.exchangeRate
+                : null,
+              rateType: paidInForeign ? split.groupExpense.rateType : null,
               type: 'EXPENSE',
               categoryId: targetCategoryId,
               description: split.groupExpense.description,
@@ -933,24 +1005,24 @@ export class ExpensesService {
         const debtorName = split.user?.name ?? 'Un miembro';
         const payerName = split.groupExpense.paidBy?.name ?? 'El pagador';
 
-        await this.notificationsService.create(
-          isDebtor
-            ? {
-                userId: split.groupExpense.paidById,
-                title: `Pago registrado en ${groupName}`,
-                message: `${debtorName} marcó como pagada su parte (${amountLabel}) de "${expDesc}".`,
-                type: 'GROUP_EXPENSE',
-                relatedId: groupId,
-              }
-            : {
-                userId: split.userId,
-                title: `Pago confirmado en ${groupName}`,
-                message: `${payerName} confirmó el pago de tu parte (${amountLabel}) de "${expDesc}".`,
-                type: 'GROUP_EXPENSE',
-                relatedId: groupId,
-              },
-          tx,
-        );
+        const notifPayload = isDebtor
+          ? {
+              userId: split.groupExpense.paidById,
+              title: `Pago registrado en ${groupName}`,
+              message: `${debtorName} marcó como pagada su parte (${amountLabel}) de "${expDesc}".`,
+              type: 'GROUP_EXPENSE' as const,
+              relatedId: groupId,
+            }
+          : {
+              userId: split.userId,
+              title: `Pago confirmado en ${groupName}`,
+              message: `${payerName} confirmó el pago de tu parte (${amountLabel}) de "${expDesc}".`,
+              type: 'GROUP_EXPENSE' as const,
+              relatedId: groupId,
+            };
+
+        await this.notificationsService.create(notifPayload, tx);
+        pendingPaymentNotification = notifPayload;
       } else {
         // Si se desmarca como pagado, eliminar la transacción personal si existía
         if (transactionId) {
@@ -974,12 +1046,19 @@ export class ExpensesService {
       return updated;
     });
 
+    if (
+      pendingPaymentNotification &&
+      this.notificationsService.dispatchPushNotifications
+    ) {
+      void this.notificationsService.dispatchPushNotifications([
+        pendingPaymentNotification,
+      ]);
+    }
+
     if (willBePaid && debtorBudgetCategoryId) {
-      await this.budgetsService.checkAndNotifyBudgetAlert(
-        split.userId,
-        debtorBudgetCategoryId,
-        paidAt,
-      );
+      await this.budgetsService
+        .checkAndNotifyBudgetAlert(split.userId, debtorBudgetCategoryId, paidAt)
+        .catch(() => {});
     }
 
     return updatedSplit;

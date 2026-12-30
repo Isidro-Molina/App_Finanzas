@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { timingSafeEqual } from 'crypto';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { getTzYearMonthDay } from 'src/common/utils/date-tz.util';
 import {
   FREE_LIMITS,
   getMonthKey,
@@ -107,8 +108,7 @@ export class BillingService {
     }
 
     const isPro = this.isProActive(user, now);
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
+    const { month: currentMonth, year: currentYear } = getTzYearMonthDay(now);
     const monthKey = getMonthKey(now);
 
     const [groupsUsed, categoriesUsed, budgetsUsed, scanUsage, voiceUsage] =
@@ -325,21 +325,91 @@ export class BillingService {
     const isPro = await this.isUserPro(userId, now);
     const monthKey = getMonthKey(now);
 
-    if (!isPro) {
-      await this.assertCanScanReceipt(userId, now);
+    if (isPro) {
+      const updated = await this.prisma.receiptScanUsage.upsert({
+        where: { userId_monthKey: { userId, monthKey } },
+        create: { userId, monthKey, count: 1 },
+        update: { count: { increment: 1 } },
+        select: { count: true },
+      });
+      return { used: updated.count, max: null };
     }
 
+    // Reserva atómica condicional para evitar sobrepasar el tope con requests paralelos
+    const limit = FREE_LIMITS.maxReceiptScansPerMonth;
+    if (this.prisma.receiptScanUsage.updateMany) {
+      const inc = await this.prisma.receiptScanUsage.updateMany({
+        where: { userId, monthKey, count: { lt: limit } },
+        data: { count: { increment: 1 } },
+      });
+      if (inc.count > 0) {
+        const current = await this.prisma.receiptScanUsage.findUnique({
+          where: { userId_monthKey: { userId, monthKey } },
+          select: { count: true },
+        });
+        return { used: current?.count ?? 1, max: limit };
+      }
+
+      const existing = await this.prisma.receiptScanUsage.findUnique({
+        where: { userId_monthKey: { userId, monthKey } },
+        select: { count: true },
+      });
+      if ((existing?.count ?? 0) >= limit) {
+        throw new ForbiddenException({
+          code: PLAN_LIMIT_CODES.RECEIPT_SCANS,
+          message: `Alcanzaste el límite de ${limit} escaneos de tickets este mes en el plan Gratis. Pasate a Pro o Plan Viaje para escaneos ilimitados.`,
+        });
+      }
+
+      try {
+        const created = await this.prisma.receiptScanUsage.create({
+          data: { userId, monthKey, count: 1 },
+          select: { count: true },
+        });
+        return { used: created.count, max: limit };
+      } catch (err: unknown) {
+        if ((err as { code?: string })?.code === 'P2002') {
+          const retry = await this.prisma.receiptScanUsage.updateMany({
+            where: { userId, monthKey, count: { lt: limit } },
+            data: { count: { increment: 1 } },
+          });
+          if (retry.count > 0) {
+            const current = await this.prisma.receiptScanUsage.findUnique({
+              where: { userId_monthKey: { userId, monthKey } },
+              select: { count: true },
+            });
+            return { used: current?.count ?? 1, max: limit };
+          }
+          throw new ForbiddenException({
+            code: PLAN_LIMIT_CODES.RECEIPT_SCANS,
+            message: `Alcanzaste el límite de ${limit} escaneos de tickets este mes en el plan Gratis. Pasate a Pro o Plan Viaje para escaneos ilimitados.`,
+          });
+        }
+        throw err;
+      }
+    }
+
+    await this.assertCanScanReceipt(userId, now);
     const updated = await this.prisma.receiptScanUsage.upsert({
       where: { userId_monthKey: { userId, monthKey } },
       create: { userId, monthKey, count: 1 },
       update: { count: { increment: 1 } },
       select: { count: true },
     });
+    return { used: updated.count, max: limit };
+  }
 
-    return {
-      used: updated.count,
-      max: isPro ? null : FREE_LIMITS.maxReceiptScansPerMonth,
-    };
+  async releaseReceiptScan(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<void> {
+    const monthKey = getMonthKey(now);
+    if (this.prisma.receiptScanUsage?.updateMany) {
+      await this.prisma.receiptScanUsage.updateMany({
+        where: { userId, monthKey, count: { gt: 0 } },
+        data: { count: { decrement: 1 } },
+      });
+    }
   }
 
   async assertCanParseVoice(
@@ -369,21 +439,90 @@ export class BillingService {
     const isPro = await this.isUserPro(userId, now);
     const monthKey = getMonthKey(now);
 
-    if (!isPro) {
-      await this.assertCanParseVoice(userId, now);
+    if (isPro) {
+      const updated = await this.prisma.voiceParseUsage.upsert({
+        where: { userId_monthKey: { userId, monthKey } },
+        create: { userId, monthKey, count: 1 },
+        update: { count: { increment: 1 } },
+        select: { count: true },
+      });
+      return { used: updated.count, max: null };
     }
 
+    const limit = FREE_LIMITS.maxVoiceEntriesPerMonth;
+    if (this.prisma.voiceParseUsage.updateMany) {
+      const inc = await this.prisma.voiceParseUsage.updateMany({
+        where: { userId, monthKey, count: { lt: limit } },
+        data: { count: { increment: 1 } },
+      });
+      if (inc.count > 0) {
+        const current = await this.prisma.voiceParseUsage.findUnique({
+          where: { userId_monthKey: { userId, monthKey } },
+          select: { count: true },
+        });
+        return { used: current?.count ?? 1, max: limit };
+      }
+
+      const existing = await this.prisma.voiceParseUsage.findUnique({
+        where: { userId_monthKey: { userId, monthKey } },
+        select: { count: true },
+      });
+      if ((existing?.count ?? 0) >= limit) {
+        throw new ForbiddenException({
+          code: PLAN_LIMIT_CODES.VOICE_ENTRIES,
+          message: `Alcanzaste el límite de ${limit} anotaciones por voz este mes en el plan Gratis. Pasate a Pro o Plan Viaje para uso ilimitado.`,
+        });
+      }
+
+      try {
+        const created = await this.prisma.voiceParseUsage.create({
+          data: { userId, monthKey, count: 1 },
+          select: { count: true },
+        });
+        return { used: created.count, max: limit };
+      } catch (err: unknown) {
+        if ((err as { code?: string })?.code === 'P2002') {
+          const retry = await this.prisma.voiceParseUsage.updateMany({
+            where: { userId, monthKey, count: { lt: limit } },
+            data: { count: { increment: 1 } },
+          });
+          if (retry.count > 0) {
+            const current = await this.prisma.voiceParseUsage.findUnique({
+              where: { userId_monthKey: { userId, monthKey } },
+              select: { count: true },
+            });
+            return { used: current?.count ?? 1, max: limit };
+          }
+          throw new ForbiddenException({
+            code: PLAN_LIMIT_CODES.VOICE_ENTRIES,
+            message: `Alcanzaste el límite de ${limit} anotaciones por voz este mes en el plan Gratis. Pasate a Pro o Plan Viaje para uso ilimitado.`,
+          });
+        }
+        throw err;
+      }
+    }
+
+    await this.assertCanParseVoice(userId, now);
     const updated = await this.prisma.voiceParseUsage.upsert({
       where: { userId_monthKey: { userId, monthKey } },
       create: { userId, monthKey, count: 1 },
       update: { count: { increment: 1 } },
       select: { count: true },
     });
+    return { used: updated.count, max: limit };
+  }
 
-    return {
-      used: updated.count,
-      max: isPro ? null : FREE_LIMITS.maxVoiceEntriesPerMonth,
-    };
+  async releaseVoiceParse(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<void> {
+    const monthKey = getMonthKey(now);
+    if (this.prisma.voiceParseUsage?.updateMany) {
+      await this.prisma.voiceParseUsage.updateMany({
+        where: { userId, monthKey, count: { gt: 0 } },
+        data: { count: { decrement: 1 } },
+      });
+    }
   }
 
   async assertCanImportStatements(
@@ -459,21 +598,23 @@ export class BillingService {
       return { received: true, ignored: true, reason: 'MISSING_APP_USER_ID' };
     }
 
-    const user = await this.prisma.user.findFirst({
-      where: {
-        isDeleted: false,
-        OR: [
-          { id: { in: candidateIds } },
-          { revenueCatAppUserId: { in: candidateIds } },
-        ],
-      },
-      select: {
-        id: true,
-        planTier: true,
-        proExpiresAt: true,
-        revenueCatAppUserId: true,
-      },
-    });
+    // Priorizar coincidencia exacta por id propio antes de revenueCatAppUserId para evitar secuestro de webhooks
+    const userSelect = {
+      id: true,
+      planTier: true,
+      proExpiresAt: true,
+      revenueCatAppUserId: true,
+    } as const;
+
+    const user =
+      (await this.prisma.user.findFirst({
+        where: { isDeleted: false, id: { in: candidateIds } },
+        select: userSelect,
+      })) ??
+      (await this.prisma.user.findFirst({
+        where: { isDeleted: false, revenueCatAppUserId: { in: candidateIds } },
+        select: userSelect,
+      }));
 
     if (!user) {
       this.logger.warn(
@@ -534,11 +675,36 @@ export class BillingService {
       };
     }
 
+    const isLifetimePro = user.planTier === 'PRO' && user.proExpiresAt === null;
+
     if (event.type === 'CANCELLATION') {
-      const expiresAt =
+      if (isLifetimePro) {
+        return {
+          received: true,
+          ignored: true,
+          reason: 'LIFETIME_PRO_PROTECTED',
+        };
+      }
+
+      const eventExpiresAt =
         typeof event.expiration_at_ms === 'number'
           ? new Date(event.expiration_at_ms)
-          : user.proExpiresAt;
+          : null;
+
+      // Ignorar cancelaciones fuera de orden si ya existe una renovación/vigencia posterior
+      if (
+        user.proExpiresAt &&
+        eventExpiresAt &&
+        user.proExpiresAt.getTime() > eventExpiresAt.getTime()
+      ) {
+        return {
+          received: true,
+          ignored: true,
+          reason: 'STALE_CANCELLATION',
+        };
+      }
+
+      const expiresAt = eventExpiresAt ?? user.proExpiresAt;
       const stillActive =
         expiresAt !== null && expiresAt.getTime() > now.getTime();
 
@@ -560,6 +726,14 @@ export class BillingService {
     }
 
     if (REVOKING_EVENTS.has(event.type)) {
+      if (event.type !== 'REFUND' && isLifetimePro) {
+        return {
+          received: true,
+          ignored: true,
+          reason: 'LIFETIME_PRO_PROTECTED',
+        };
+      }
+
       const eventExpMs =
         typeof event.expiration_at_ms === 'number'
           ? event.expiration_at_ms
@@ -623,26 +797,18 @@ export class BillingService {
       throw new NotFoundException('Usuario no encontrado');
     }
 
-    let rcUserId = user.revenueCatAppUserId || user.id;
+    // Por seguridad (AUD3-01), nunca aceptar ni vincular un revenueCatAppUserId arbitrario enviado por el cliente.
+    // Mobile autentica RevenueCat con appUserID = user.id (y RevenueCat consolida alias anónimos bajo ese ID).
+    const rcUserId = user.revenueCatAppUserId || user.id;
 
     if (
       dto?.revenueCatAppUserId &&
+      dto.revenueCatAppUserId !== user.id &&
       dto.revenueCatAppUserId !== user.revenueCatAppUserId
     ) {
-      const conflict = await this.prisma.user.findFirst({
-        where: {
-          revenueCatAppUserId: dto.revenueCatAppUserId,
-          id: { not: userId },
-        },
-        select: { id: true },
-      });
-      if (!conflict) {
-        rcUserId = dto.revenueCatAppUserId;
-        await this.prisma.user.update({
-          where: { id: userId },
-          data: { revenueCatAppUserId: rcUserId },
-        });
-      }
+      this.logger.warn(
+        `Ignorando revenueCatAppUserId externo en /billing/sync para usuario ${userId}`,
+      );
     }
 
     const rcApiKey = process.env.REVENUECAT_API_KEY?.trim();
@@ -656,6 +822,7 @@ export class BillingService {
               Authorization: `Bearer ${rcApiKey}`,
               'Content-Type': 'application/json',
             },
+            signal: AbortSignal.timeout(10_000),
           },
         );
 

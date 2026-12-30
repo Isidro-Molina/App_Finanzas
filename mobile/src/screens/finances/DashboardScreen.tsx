@@ -32,6 +32,7 @@ import { SpendingChart } from '../../components/SpendingChart';
 import { BudgetsSection, BudgetItem } from '../../components/BudgetsSection';
 import { useTheme } from '../../context/ThemeContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { formatCurrency, formatAmount } from '../../utils/currency';
 import { getRateMeta, formatForeignAmount } from '../../utils/exchangeRates';
 import { getCategoryColor } from '../../utils/categoryColors';
@@ -150,6 +151,7 @@ export const DashboardScreen = () => {
   const navigation = useNavigation<any>();
   const { colors, isDark } = useTheme();
   const { isPro, openPaywall } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -289,7 +291,7 @@ export const DashboardScreen = () => {
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {/* Header + Month navigator */}
         <View
-          style={{ paddingHorizontal: 20, paddingTop: 58, paddingBottom: 14 }}
+          style={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top + 12, 50), paddingBottom: 14 }}
         >
           <View
             style={{
@@ -474,7 +476,7 @@ export const DashboardScreen = () => {
       >
         {/* Top bar — Title, Import action, Month selector */}
         <View
-          style={{ paddingHorizontal: 20, paddingTop: 58, paddingBottom: 14 }}
+          style={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top + 12, 50), paddingBottom: 14 }}
         >
           <View
             style={{

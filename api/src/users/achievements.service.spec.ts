@@ -8,7 +8,8 @@ describe('AchievementsService - Catálogo de 16 logros y evaluación a mes venci
     mockPrisma = {
       userAchievement: {
         findMany: jest.fn().mockResolvedValue([]),
-        createMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn().mockResolvedValue({}),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       transaction: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -91,8 +92,26 @@ describe('AchievementsService - Catálogo de 16 logros y evaluación a mes venci
     expect(list.find((a) => a.code === 'SUPER_SAVER')?.unlocked).toBe(true);
     expect(list.find((a) => a.code === 'MEGA_SAVER')?.unlocked).toBe(true);
     expect(list.find((a) => a.code === 'MULTI_CURRENCY')?.unlocked).toBe(true);
-    expect(mockPrisma.userAchievement.createMany).toHaveBeenCalled();
+    expect(mockPrisma.userAchievement.create).toHaveBeenCalled();
     expect(mockPrisma.notification.create).toHaveBeenCalled();
+  });
+
+  it('no duplica notificaciones si otro request concurrente ya insertó el logro (P2002, AUD3-16)', async () => {
+    const now = new Date();
+    mockPrisma.transaction.findMany.mockResolvedValue([
+      {
+        amount: '1000.00',
+        type: 'EXPENSE',
+        currency: 'ARS',
+        categoryId: 'cat-1',
+        date: now,
+      },
+    ]);
+    mockPrisma.userAchievement.create.mockRejectedValue({ code: 'P2002' });
+
+    const list = await service.getAchievements('user-1');
+    expect(list.find((a) => a.code === 'FIRST_STEP')?.unlocked).toBe(true);
+    expect(mockPrisma.notification.create).not.toHaveBeenCalled();
   });
 
   it('calcula correctamente racha de 3 meses consecutivos y se reinicia si un mes tuvo balance negativo', async () => {

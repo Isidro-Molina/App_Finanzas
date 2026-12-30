@@ -720,6 +720,34 @@ export class UsersService {
           await tx.groupMember.deleteMany({
             where: { groupId: group.id, userId: id },
           });
+
+          // Depurar al usuario eliminado de defaultSplitConfig si estaba referenciado
+          const rawSplitCfg = group.defaultSplitConfig as {
+            mode?: string;
+            participants?: Array<{ userId: string; percentage?: number }>;
+          } | null;
+          if (
+            rawSplitCfg &&
+            Array.isArray(rawSplitCfg.participants) &&
+            rawSplitCfg.participants.some((p) => p.userId === id)
+          ) {
+            const remainingParticipants = rawSplitCfg.participants.filter(
+              (p) => p.userId !== id,
+            );
+            const nextConfig:
+              Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput =
+              remainingParticipants.length === 0 ||
+              rawSplitCfg.mode === 'PERCENTAGE'
+                ? Prisma.DbNull
+                : {
+                    ...rawSplitCfg,
+                    participants: remainingParticipants,
+                  };
+            await tx.group.update({
+              where: { id: group.id },
+              data: { defaultSplitConfig: nextConfig },
+            });
+          }
         }
       }
 

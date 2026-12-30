@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { useNavigation } from '@react-navigation/native';
 import { ArrowLeft, Camera, Check, Mail, Trash2, User } from 'lucide-react-native';
 import apiClient from '../../api/client';
@@ -21,6 +24,7 @@ export const EditProfileScreen: React.FC = () => {
   const { user, setUserData, refreshProfile } = useAuth();
   const { colors, isDark } = useTheme();
   const { showAlert, toast } = useDialog();
+  const insets = useSafeInsetsSafe();
 
   const [name, setName] = useState(user?.name ?? '');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(
@@ -85,14 +89,17 @@ export const EditProfileScreen: React.FC = () => {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={{ flex: 1, backgroundColor: colors.bg }}
+    >
       {/* Header */}
       <View
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 16,
           gap: 12,
         }}
@@ -338,6 +345,6 @@ export const EditProfileScreen: React.FC = () => {
         onSelectAvatar={(dataUri) => setAvatarUrl(dataUri)}
         onRemoveAvatar={() => setAvatarUrl(null)}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 };

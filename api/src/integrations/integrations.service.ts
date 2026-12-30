@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { TransactionType } from '@prisma/client';
@@ -367,7 +368,7 @@ export class IntegrationsService {
       };
     }
 
-    let rateValue = 1;
+    let rateValue: number | null = null;
     let rateType: string = currency === 'USD' ? 'TARJETA' : currency;
 
     try {
@@ -377,15 +378,26 @@ export class IntegrationsService {
           ? (rates.find((r) => r.rateType === 'TARJETA') ??
             rates.find((r) => r.currency === 'USD'))
           : rates.find((r) => r.currency === currency);
-      if (match && match.sell > 0) {
+      if (match && Number.isFinite(match.sell) && match.sell > 0) {
         rateValue = match.sell;
         rateType = match.rateType;
       }
     } catch {
-      // Fallback 1:1 si no se pudo consultar cotización
+      // Se lanzará error explícito debajo para evitar registrar 1:1 erróneamente
+    }
+
+    if (rateValue === null) {
+      throw new ServiceUnavailableException(
+        `No se pudo obtener una cotización vigente para ${currency}. Intentá nuevamente en unos instantes.`,
+      );
     }
 
     const amountArs = +(clean * rateValue).toFixed(2);
+    if (!Number.isFinite(amountArs) || amountArs > 9999999999.99) {
+      throw new BadRequestException(
+        'El monto convertido a ARS supera el máximo permitido (9.999.999.999,99).',
+      );
+    }
     return {
       amountArs: amountArs.toFixed(2),
       currency,

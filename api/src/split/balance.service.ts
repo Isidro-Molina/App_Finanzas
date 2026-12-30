@@ -90,7 +90,6 @@ export class BalanceService {
           select: {
             id: true,
             name: true,
-            avatarUrl: true,
             paymentAlias: true,
             paymentBank: true,
             paymentMethods: true,
@@ -99,7 +98,7 @@ export class BalanceService {
         splits: {
           where: { isPaid: false }, // Solo splits pendientes de pago
           include: {
-            user: { select: { id: true, name: true, avatarUrl: true } },
+            user: { select: { id: true, name: true } },
           },
         },
       },
@@ -136,12 +135,8 @@ export class BalanceService {
       for (const split of expense.splits) {
         if (split.userId === expense.paidById) continue;
 
-        ensureEntry(
-          expense.paidBy.id,
-          expense.paidBy.name,
-          expense.paidBy.avatarUrl,
-        );
-        ensureEntry(split.user.id, split.user.name, split.user.avatarUrl);
+        ensureEntry(expense.paidBy.id, expense.paidBy.name, null);
+        ensureEntry(split.user.id, split.user.name, null);
 
         const owed = Number(split.amountOwed);
         balanceMap[expense.paidBy.id].amount += owed; // Quien pagó tiene crédito a favor
@@ -183,12 +178,10 @@ export class BalanceService {
         from: {
           id: debtor.userId,
           name: debtor.name,
-          avatarUrl: debtor.avatarUrl ?? null,
         },
         to: {
           id: creditor.userId,
           name: creditor.name,
-          avatarUrl: creditor.avatarUrl ?? null,
           paymentAlias: creditorPayment?.paymentAlias ?? null,
           paymentBank: creditorPayment?.paymentBank ?? null,
           paymentMethods: creditorPayment?.paymentMethods ?? [],

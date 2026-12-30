@@ -72,6 +72,11 @@ export function normalizeAndValidateExpenseItems(
       );
     }
     const total = +(qty * unit).toFixed(2);
+    if (!Number.isFinite(total) || total > 9999999999.99) {
+      throw new BadRequestException(
+        `El total del ítem "${cleanName}" supera el máximo permitido (9.999.999.999,99)`,
+      );
+    }
     return {
       name: cleanName,
       quantity: qty.toFixed(2),

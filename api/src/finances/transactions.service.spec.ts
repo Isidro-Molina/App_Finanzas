@@ -609,4 +609,86 @@ describe('TransactionsService - Operaciones y seguridad financiera', () => {
       expect(analytics.annualCategories).toHaveLength(2);
     });
   });
+
+  describe('Integridad strictPayments, multimoneda y zona horaria CSV (AUD3-05, AUD3-14)', () => {
+    it('bloquea borrar una transacción personal vinculada a un split de grupo con strictPayments activo', async () => {
+      mockPrisma.transaction.findUnique.mockResolvedValue({
+        id: 'tx-linked',
+        userId: 'debtor-1',
+      });
+      mockPrisma.expenseSplit.findMany.mockResolvedValue([
+        {
+          id: 'split-1',
+          userId: 'debtor-1',
+          groupExpense: {
+            paidById: 'payer-1',
+            group: { strictPayments: true },
+          },
+        },
+      ]);
+
+      await expect(service.remove('debtor-1', 'tx-linked')).rejects.toThrow(
+        'modo estricto',
+      );
+      expect(mockPrisma.expenseSplit.update).not.toHaveBeenCalled();
+    });
+
+    it('limpia campos de moneda extranjera al actualizar una transacción a ARS', async () => {
+      mockPrisma.transaction.findUnique.mockResolvedValue({
+        id: 'tx-usd',
+        userId: 'user-1',
+        currency: 'USD',
+        amount: '145000.00',
+        originalAmount: '100.00',
+        exchangeRate: '1450.00',
+        rateType: 'TARJETA',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        date: new Date('2026-08-15T12:00:00Z'),
+      });
+      mockPrisma.transaction.update.mockResolvedValue({
+        id: 'tx-usd',
+        type: 'EXPENSE',
+        categoryId: 'cat-1',
+        date: new Date('2026-08-15T12:00:00Z'),
+      });
+
+      await service.update('user-1', 'tx-usd', { currency: 'ARS' });
+
+      expect(mockPrisma.transaction.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            currency: 'ARS',
+            originalAmount: null,
+            exchangeRate: null,
+            rateType: null,
+          }),
+        }),
+      );
+    });
+
+    it('formatea fechas del CSV en UTC-3 (Argentina) evitando desplazar gastos nocturnos al día siguiente', async () => {
+      mockPrisma.transaction.findMany.mockResolvedValue([
+        {
+          id: 'tx-night',
+          date: new Date('2026-04-01T01:30:00.000Z'), // 2026-03-31 22:30 ART
+          type: 'EXPENSE',
+          amount: '5000.00',
+          currency: 'ARS',
+          originalAmount: null,
+          exchangeRate: null,
+          rateType: null,
+          description: 'Cena',
+          category: { name: 'Comida' },
+        },
+      ]);
+
+      const res = await service.exportCsv('user-1', {
+        from: '2026-03-01',
+        to: '2026-03-31',
+      });
+
+      expect(res.csv).toContain('2026-03-31,Gasto');
+    });
+  });
 });

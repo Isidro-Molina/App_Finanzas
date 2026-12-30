@@ -475,10 +475,61 @@ describe('BillingService - Planes, limites Gratis y webhook RevenueCat', () => {
         },
       });
     });
+
+    it('ignora CANCELLATION fuera de orden si ya existe renovación más lejana y protege Lifetime Pro (AUD3-15)', async () => {
+      const now = new Date('2026-12-23T12:00:00.000Z');
+      const renewedExp = new Date('2027-02-01T00:00:00.000Z');
+      const oldCancelExp = new Date('2026-12-20T00:00:00.000Z');
+
+      mockPrisma.user.findFirst.mockResolvedValueOnce({
+        id: 'user-1',
+        planTier: 'PRO',
+        proExpiresAt: renewedExp,
+        revenueCatAppUserId: 'user-1',
+      });
+
+      const staleCancel = await service.handleRevenueCatWebhook(
+        authHeader,
+        {
+          event: {
+            type: 'CANCELLATION',
+            app_user_id: 'user-1',
+            expiration_at_ms: oldCancelExp.getTime(),
+          },
+        },
+        now,
+      );
+      expect(staleCancel.ignored).toBe(true);
+      expect(staleCancel.reason).toBe('STALE_CANCELLATION');
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+
+      // Lifetime Pro (proExpiresAt === null) no debe degradarse por EXPIRATION ni CANCELLATION
+      mockPrisma.user.findFirst.mockResolvedValueOnce({
+        id: 'user-life',
+        planTier: 'PRO',
+        proExpiresAt: null,
+        revenueCatAppUserId: 'user-life',
+      });
+
+      const expRes = await service.handleRevenueCatWebhook(
+        authHeader,
+        {
+          event: {
+            type: 'EXPIRATION',
+            app_user_id: 'user-life',
+            expiration_at_ms: oldCancelExp.getTime(),
+          },
+        },
+        now,
+      );
+      expect(expRes.ignored).toBe(true);
+      expect(expRes.reason).toBe('LIFETIME_PRO_PROTECTED');
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
   });
 
-  describe('syncSubscription', () => {
-    it('vincula revenueCatAppUserId y retorna el estado actualizado', async () => {
+  describe('syncSubscription (AUD3-01)', () => {
+    it('ignora revenueCatAppUserId arbitrario del cliente y no permite vincular IDs ajenos', async () => {
       mockPrisma.user.findUnique
         .mockResolvedValueOnce({
           id: 'user-1',
@@ -494,18 +545,33 @@ describe('BillingService - Planes, limites Gratis y webhook RevenueCat', () => {
           proExpiresAt: null,
           visibleCurrencies: ['ARS', 'USD', 'EUR'],
         });
-      mockPrisma.user.findFirst.mockResolvedValueOnce(null);
-      mockPrisma.user.update.mockResolvedValueOnce({});
 
       const status = await service.syncSubscription('user-1', {
-        revenueCatAppUserId: 'rc_user_1',
+        revenueCatAppUserId: 'victim-pro-user-id',
       });
 
-      expect(mockPrisma.user.update).toHaveBeenCalledWith({
-        where: { id: 'user-1' },
-        data: { revenueCatAppUserId: 'rc_user_1' },
-      });
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
       expect(status.planTier).toBe('FREE');
+    });
+
+    it('evalúa el corte mensual de exportación CSV en UTC-3 (Argentina) aunque el servidor corra en UTC (AUD3-05)', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-free',
+        isDeleted: false,
+        planTier: 'FREE',
+        proExpiresAt: null,
+        visibleCurrencies: ['ARS', 'USD', 'EUR'],
+      });
+      // 2026-04-01T01:30:00Z corresponde al 2026-03-31 22:30 en Argentina (mes 2026-03)
+      const march31NightUtc = new Date('2026-04-01T01:30:00.000Z');
+      await expect(
+        service.assertCanExportCsvRange(
+          'user-free',
+          '2026-03-01',
+          '2026-03-31',
+          march31NightUtc,
+        ),
+      ).resolves.toBeUndefined();
     });
   });
 });

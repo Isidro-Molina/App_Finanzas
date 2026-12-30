@@ -221,9 +221,15 @@ export class GroupsService {
     };
   }
 
-  /** Marca el grupo como saldado (solo ADMIN) */
+  /** Marca el grupo como saldado (solo ADMIN, y únicamente sin deudas pendientes) */
   async settle(userId: string, groupId: string) {
     await this.assertAdmin(userId, groupId);
+    const balance = await this.balanceService.getBalance(userId, groupId);
+    if (!balance.isSettled) {
+      throw new BadRequestException(
+        'No podés marcar el grupo como saldado mientras haya deudas pendientes.',
+      );
+    }
     return this.prisma.group.update({
       where: { id: groupId },
       data: { isSettled: true },
@@ -326,9 +332,10 @@ export class GroupsService {
     return member;
   }
 
-  /** El invitado acepta la invitación: pasa a ser miembro ACTIVO */
+  /** El invitado acepta la invitación: valida límite del plan Gratis y pasa a ser miembro ACTIVO */
   async acceptInvitation(userId: string, groupId: string) {
     const invite = await this.findPendingInvite(userId, groupId);
+    await this.billingService.assertCanCreateGroup(userId);
 
     const member = await this.prisma.groupMember.update({
       where: { userId_groupId: { userId: invite.userId, groupId } },
@@ -391,6 +398,7 @@ export class GroupsService {
     await this.prisma.groupMember.delete({
       where: { userId_groupId: { userId: targetUserId, groupId } },
     });
+    await this.pruneMemberFromDefaultSplitConfig(groupId, targetUserId);
     return { message: 'Miembro eliminado del grupo' };
   }
 
@@ -479,9 +487,50 @@ export class GroupsService {
     });
     if (remaining === 0) {
       await this.deleteGroupCascade(groupId);
+    } else {
+      await this.pruneMemberFromDefaultSplitConfig(groupId, userId);
     }
 
     return { message: 'Has abandonado el grupo exitosamente' };
+  }
+
+  /** Depura del defaultSplitConfig a un miembro que abandonó o fue removido del grupo. */
+  private async pruneMemberFromDefaultSplitConfig(
+    groupId: string,
+    removedUserId: string,
+  ): Promise<void> {
+    if (!this.prisma.group?.findUnique || !this.prisma.group?.update) return;
+    const group = await this.prisma.group.findUnique({
+      where: { id: groupId },
+      select: { defaultSplitConfig: true },
+    });
+    const config = group?.defaultSplitConfig as {
+      mode?: string;
+      participants?: Array<{ userId: string; percentage?: number }>;
+    } | null;
+    if (!config || !Array.isArray(config.participants)) return;
+    const hadMember = config.participants.some(
+      (p) => p.userId === removedUserId,
+    );
+    if (!hadMember) return;
+
+    const remainingParticipants = config.participants.filter(
+      (p) => p.userId !== removedUserId,
+    );
+    // Si el modo era PERCENTAGE o no quedan participantes, limpiamos a DbNull para que vuelva a reparto igualitario limpio
+    const nextConfig:
+      Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput =
+      remainingParticipants.length === 0 || config.mode === 'PERCENTAGE'
+        ? Prisma.DbNull
+        : {
+            ...config,
+            participants: remainingParticipants,
+          };
+
+    await this.prisma.group.update({
+      where: { id: groupId },
+      data: { defaultSplitConfig: nextConfig },
+    });
   }
 
   /** Promueve a ADMIN o degrada a MEMBER (solo ADMIN). Nunca deja el grupo sin admin. */

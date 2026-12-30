@@ -1,6 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { NotificationType } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { NotificationsService } from 'src/notifications/notifications.service';
+import {
+  getMonthRangeInTz,
+  getTzYearMonthDay,
+} from 'src/common/utils/date-tz.util';
 
 export type AchievementCategory = 'HABIT' | 'SAVINGS' | 'BUDGET' | 'COMMUNITY';
 
@@ -189,13 +194,18 @@ const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
 
 @Injectable()
 export class AchievementsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private notificationsService?: NotificationsService,
+  ) {}
 
   async getAchievements(userId: string): Promise<AchievementStatusDto[]> {
     const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth() + 1; // 1..12
-    const startOfCurrentMonth = new Date(currentYear, currentMonth - 1, 1);
+    const { year: currentYear, month: currentMonth } = getTzYearMonthDay(now);
+    const { start: startOfCurrentMonth } = getMonthRangeInTz(
+      currentYear,
+      currentMonth,
+    );
 
     const [
       existingUnlocked,
@@ -215,6 +225,8 @@ export class AchievementsService {
           categoryId: true,
           date: true,
         },
+        orderBy: { date: 'desc' },
+        take: 5000,
       }),
       this.prisma.category.count({
         where: { userId, isDeleted: false },
@@ -254,8 +266,7 @@ export class AchievementsService {
 
     for (const tx of transactions) {
       const d = new Date(tx.date);
-      const y = d.getFullYear();
-      const m = d.getMonth() + 1;
+      const { year: y, month: m } = getTzYearMonthDay(d);
       const monthKey = `${y}-${String(m).padStart(2, '0')}`;
       const amt = Number(tx.amount);
 
@@ -375,25 +386,59 @@ export class AchievementsService {
     }
 
     if (newlyUnlocked.length > 0) {
-      await this.prisma.userAchievement.createMany({
-        data: newlyUnlocked.map((def) => ({
-          userId,
-          code: def.code,
-        })),
-        skipDuplicates: true,
-      });
-
       const unlockedNow = new Date();
+      const insertedNow: AchievementDef[] = [];
+
+      if (this.prisma.userAchievement.create) {
+        for (const def of newlyUnlocked) {
+          try {
+            await this.prisma.userAchievement.create({
+              data: { userId, code: def.code },
+            });
+            insertedNow.push(def);
+          } catch (err: unknown) {
+            if ((err as { code?: string })?.code === 'P2002') {
+              // Otro request concurrente ya insertó este logro; no duplicar notificación
+              unlockedMap.set(def.code, unlockedNow);
+              continue;
+            }
+            throw err;
+          }
+        }
+      } else {
+        const res = await this.prisma.userAchievement.createMany({
+          data: newlyUnlocked.map((def) => ({
+            userId,
+            code: def.code,
+          })),
+          skipDuplicates: true,
+        });
+        if ((res?.count ?? newlyUnlocked.length) > 0) {
+          insertedNow.push(...newlyUnlocked);
+        }
+      }
+
       for (const def of newlyUnlocked) {
         unlockedMap.set(def.code, unlockedNow);
-        await this.prisma.notification.create({
-          data: {
-            userId,
-            title: 'Nuevo logro desbloqueado',
-            message: `Completaste "${def.title}": ${def.description}`,
-            type: NotificationType.SYSTEM,
-          },
-        });
+      }
+
+      if (insertedNow.length > 0) {
+        const notifPayloads = insertedNow.map((def) => ({
+          userId,
+          title: 'Nuevo logro desbloqueado',
+          message: `Completaste "${def.title}": ${def.description}`,
+          type: NotificationType.SYSTEM,
+        }));
+
+        if (this.notificationsService) {
+          await this.notificationsService.createMany(notifPayloads);
+        } else if (this.prisma.notification.createMany) {
+          await this.prisma.notification.createMany({ data: notifPayloads });
+        } else {
+          for (const payload of notifPayloads) {
+            await this.prisma.notification.create({ data: payload });
+          }
+        }
       }
     }
 

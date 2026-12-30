@@ -54,6 +54,7 @@ export class AppleAuthService {
     const response = await fetch(APPLE_JWKS_URI, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
       throw new Error(`Apple JWKS respondió HTTP ${response.status}`);
@@ -230,6 +231,7 @@ export class AppleAuthService {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
+        signal: AbortSignal.timeout(10_000),
       });
 
       if (!response.ok) {
@@ -280,6 +282,7 @@ export class AppleAuthService {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
+        signal: AbortSignal.timeout(10_000),
       });
 
       if (!response.ok) {

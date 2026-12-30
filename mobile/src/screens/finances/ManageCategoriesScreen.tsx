@@ -14,6 +14,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useCategories } from '../../context/CategoriesContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { Spinner } from '../../components/Spinner';
 import { getCategoryColor } from '../../utils/categoryColors';
 
@@ -31,6 +32,7 @@ export const ManageCategoriesScreen: React.FC = () => {
   const { colors } = useTheme();
   const { toast, showAlert, showConfirm } = useDialog();
   const { isPro, limits, openPaywall, refreshStatus } = useSubscription();
+  const insets = useSafeInsetsSafe();
   const {
     categories,
     loading,
@@ -147,7 +149,7 @@ export const ManageCategoriesScreen: React.FC = () => {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16, gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: Math.max(insets.top + 10, 44), paddingBottom: 16, gap: 12 }}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
           style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}

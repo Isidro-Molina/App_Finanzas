@@ -77,6 +77,11 @@
             <li>
               Procesar temporalmente tickets (OCR), archivos PDF/CSV o notas de
               voz para pre-llenar borradores que vos revisás antes de guardar.
+              Cuando utilizás el escaneo de tickets o la carga por voz, la imagen
+              o el audio breve se envían de forma cifrada a proveedores externos
+              de inteligencia artificial (Google Gemini u OpenAI) únicamente para
+              extraer los campos del comprobante y no se utilizan con fines
+              publicitarios.
             </li>
             <li>
               Enviar avisos de actividad en grupos, invitaciones y alertas de
@@ -99,10 +104,11 @@
           <h2>3. Analítica de producto y estabilidad</h2>
           <p>
             Utilizamos PostHog para comprender el uso general de la aplicación y
-            detectar errores de interfaz. Cuando están habilitados los registros
-            de sesión (Session Replays), todos los campos de texto sensibles
-            (contraseñas, montos, alias y formularios) se enmascaran
-            automáticamente antes de salir de tu dispositivo.
+            detectar errores de interfaz mediante eventos técnicos sin datos
+            personales identificables ni montos financieros. Las grabaciones de
+            sesión (Session Replays) permanecen desactivadas por defecto para
+            resguardar tus saldos, montos, alias y comprobantes en tu
+            dispositivo.
           </p>
         </section>
 

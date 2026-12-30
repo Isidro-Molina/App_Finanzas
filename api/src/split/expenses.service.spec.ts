@@ -809,9 +809,9 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
             userId: 'user-2',
             amount: '72500.00',
             currency: 'ARS',
-            originalAmount: '50.00',
-            exchangeRate: '1450.00',
-            rateType: 'TARJETA',
+            originalAmount: null,
+            exchangeRate: null,
+            rateType: null,
             description: 'Airbnb Miami',
             notes: 'Pagado en ARS',
           }),
@@ -983,6 +983,80 @@ describe('ExpensesService - Reglas de negocio y categorías grupales', () => {
         }),
         mockPrisma,
       );
+    });
+
+    it('bloquea addExpense en grupo saldado y valida exchangeRate positivo en divisas extranjeras (AUD3-18)', async () => {
+      mockPrisma.group.findUnique.mockResolvedValueOnce({
+        id: 'group-settled',
+        name: 'Viaje Viejo',
+        isSettled: true,
+        members: [{ userId: 'user-1', status: 'ACTIVE' }],
+      });
+
+      await expect(
+        service.addExpense('user-1', 'group-settled', {
+          description: 'Café',
+          amount: '1000',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      mockPrisma.group.findUnique.mockResolvedValueOnce({
+        id: 'group-open',
+        name: 'Viaje',
+        isSettled: false,
+        members: [{ userId: 'user-1', status: 'ACTIVE' }],
+      });
+      mockPrisma.category.findFirst.mockResolvedValueOnce({
+        id: 'cat-otros',
+        name: 'Otros',
+        userId: null,
+        type: 'EXPENSE',
+        isDeleted: false,
+      });
+
+      await expect(
+        service.addExpense('user-1', 'group-open', {
+          description: 'Hotel',
+          amount: '100000',
+          currency: 'USD',
+          originalAmount: '100',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('no duplica transacciones personales si toggleSplitPaid compite con otro request concurrente (AUD3-09)', async () => {
+      mockPrisma.expenseSplit.findUnique.mockResolvedValue({
+        id: 'split-race',
+        groupExpenseId: 'exp-1',
+        userId: 'user-2',
+        amountOwed: '5000.00',
+        isPaid: false,
+        transactionId: null,
+        groupExpense: {
+          id: 'exp-1',
+          groupId: 'group-1',
+          paidById: 'user-1',
+          paidBy: { id: 'user-1', name: 'Isidro' },
+          description: 'Cena',
+          currency: 'ARS',
+          group: { name: 'Amigos', strictPayments: false },
+          category: {
+            id: 'cat-1',
+            name: 'Comida',
+            userId: null,
+            isDeleted: false,
+          },
+        },
+        user: { id: 'user-2', name: 'Mateo', email: 'mateo@finova.com' },
+      });
+      mockPrisma.expenseSplit.updateMany = jest
+        .fn()
+        .mockResolvedValue({ count: 0 });
+
+      await service.toggleSplitPaid('user-2', 'group-1', 'exp-1', 'split-race');
+
+      expect(mockPrisma.transaction.create).not.toHaveBeenCalled();
+      expect(mockNotifications.create).not.toHaveBeenCalled();
     });
   });
 });

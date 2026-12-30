@@ -23,6 +23,7 @@ import {
   AlertCircle,
 } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import {
   PlanTab,
   SubscriptionPackageOption,
@@ -104,7 +105,7 @@ const FEATURE_CONTEXT_COPY: Record<
   general: {
     title: 'Desbloqueá todo el potencial de Finova',
     subtitle:
-      'Elegí suscripción mensual o anual, o un pase temporal sin renovación automática para tu próximo viaje.',
+      'Elegí suscripción mensual, anual o semanal (Plan Viaje) y cancelá cuando quieras.',
     defaultTab: 'PRO',
   },
 };
@@ -126,6 +127,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
   onClose,
 }) => {
   const { colors, isDark } = useTheme();
+  const insets = useSafeInsetsSafe();
   const {
     isPro,
     expiresAt,
@@ -267,7 +269,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{
-            paddingTop: Platform.OS === 'ios' ? 56 : 44,
+            paddingTop: Math.max(insets.top + 12, Platform.OS === 'ios' ? 56 : 44),
             paddingBottom: 24,
             paddingHorizontal: 20,
           }}
@@ -918,7 +920,9 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
               textAlign: 'center',
             }}
           >
-            El pago se cobrará en tu cuenta de Apple ID al confirmar la compra. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del período actual desde Ajustes de tu dispositivo iOS.
+            {Platform.OS === 'ios'
+              ? 'El pago se cobrará en tu cuenta de Apple ID al confirmar la compra. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del período actual desde Ajustes de tu dispositivo iOS.'
+              : 'El pago se cobrará en tu cuenta de Google Play al confirmar la compra. La suscripción se renueva automáticamente salvo que la canceles antes del final del período actual desde Suscripciones en Google Play.'}
           </Text>
 
           {/* Privacy & EULA links */}

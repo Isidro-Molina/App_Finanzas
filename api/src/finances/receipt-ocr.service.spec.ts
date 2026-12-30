@@ -88,7 +88,7 @@ describe('ReceiptOcrService - Escaneo OCR de tickets y cupo mensual', () => {
     expect(mockBilling.consumeReceiptScan).not.toHaveBeenCalled();
   });
 
-  it('debe devolver borrador de fallback de desarrollo, mapear categoría y consumir 1 escaneo', async () => {
+  it('debe devolver borrador de fallback de desarrollo, mapear categoría y NO consumir cupo Gratis en fallback (AUD3-06)', async () => {
     const res = await service.scanReceipt(
       'user-free',
       {
@@ -105,24 +105,25 @@ describe('ReceiptOcrService - Escaneo OCR de tickets y cupo mensual', () => {
     expect(res.amount).toBe('18500.00');
     expect(res.currency).toBe('ARS');
     expect(res.suggestedCategoryId).toBe('cat-comida');
-    expect(res.quota).toEqual({ used: 1, max: 3 });
-    expect(mockBilling.consumeReceiptScan).toHaveBeenCalledWith('user-free');
+    expect(res.quota).toBeUndefined();
+    expect(mockBilling.consumeReceiptScan).not.toHaveBeenCalled();
   });
 
-  it('debe devolver max null para usuarios Pro con escaneos ilimitados', async () => {
-    mockBilling.consumeReceiptScan.mockResolvedValueOnce({
-      used: 12,
-      max: null,
-    });
-
-    const res = await service.scanReceipt('user-pro', {
-      originalname: 'ticket.jpg',
-      mimetype: 'image/jpeg',
-      size: validJpegBuffer.length,
-      buffer: validJpegBuffer,
-    });
-
-    expect(res.quota).toEqual({ used: 12, max: null });
-    expect(res.items.length).toBeGreaterThan(0);
+  it('debe lanzar ServiceUnavailableException en producción si no hay proveedor IA configurado (AUD3-06)', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      await expect(
+        service.scanReceipt('user-pro', {
+          originalname: 'ticket.jpg',
+          mimetype: 'image/jpeg',
+          size: validJpegBuffer.length,
+          buffer: validJpegBuffer,
+        }),
+      ).rejects.toThrow('no está configurado en producción');
+      expect(mockBilling.consumeReceiptScan).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
   });
 });

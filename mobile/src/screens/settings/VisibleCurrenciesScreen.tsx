@@ -13,6 +13,7 @@ import { CurrencyCode, useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
 import { useSubscription } from '../../context/SubscriptionContext';
+import { useSafeInsetsSafe } from '../../hooks/useSafeInsetsSafe';
 import { Spinner } from '../../components/Spinner';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
 import {
@@ -30,6 +31,7 @@ export const VisibleCurrenciesScreen: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { showAlert, toast } = useDialog();
   const { isPro, openPaywall, refreshStatus } = useSubscription();
+  const insets = useSafeInsetsSafe();
 
   const initialList: CurrencyCode[] = useMemo(
     () =>
@@ -229,7 +231,7 @@ export const VisibleCurrenciesScreen: React.FC = () => {
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 52,
+          paddingTop: Math.max(insets.top + 10, 44),
           paddingBottom: 16,
           gap: 12,
         }}

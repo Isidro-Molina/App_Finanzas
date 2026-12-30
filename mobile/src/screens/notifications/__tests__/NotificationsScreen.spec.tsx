@@ -443,4 +443,37 @@ describe('NotificationsScreen (rediseño Bloque 4C)', () => {
       expect(apiClient.get).toHaveBeenCalledTimes(2);
     });
   });
+
+  it('muestra alerta de límite de grupos si un usuario Gratis intenta aceptar invitación con 3 grupos activos (AUD3-18)', async () => {
+    (apiClient.post as jest.Mock).mockRejectedValueOnce({
+      response: {
+        status: 403,
+        data: {
+          code: 'PLAN_LIMIT_GROUPS',
+          message: 'El plan Gratis permite hasta 3 grupos activos.',
+        },
+      },
+    });
+    mockShowConfirm.mockResolvedValueOnce(false);
+
+    await render(<NotificationsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('invite-accept-n-invite')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('invite-accept-n-invite'));
+
+    await waitFor(() => {
+      expect(mockShowConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Límite de grupos alcanzado',
+          confirmText: 'Ver planes Pro',
+        }),
+      );
+    });
+
+    // La invitación vuelve a estado pendiente
+    expect(screen.getByTestId('invite-accept-n-invite')).toBeTruthy();
+  });
 });
