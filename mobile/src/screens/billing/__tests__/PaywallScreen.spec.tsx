@@ -14,6 +14,14 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   removeItem: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('../../../context/subscriptionContextBase', () => {
+  const actual = jest.requireActual('../../../context/subscriptionContextBase');
+  return {
+    ...actual,
+    useSubscription: () => mockSubscriptionState,
+  };
+});
+
 jest.mock('../../../context/SubscriptionContext', () => {
   const actual = jest.requireActual('../../../context/SubscriptionContext');
   return {

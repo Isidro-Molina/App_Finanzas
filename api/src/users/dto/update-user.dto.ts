@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsNotEmpty,
@@ -106,4 +107,8 @@ export class UpdateUserDto {
     message: 'Una o más monedas seleccionadas no están soportadas',
   })
   visibleCurrencies?: CurrencyCode[];
+
+  @IsOptional()
+  @IsBoolean()
+  notificationsEnabled?: boolean;
 }

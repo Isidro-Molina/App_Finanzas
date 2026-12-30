@@ -97,7 +97,7 @@ const createFixtures = (): AppNotification[] => [
     isRead: false,
     type: 'GROUP_INVITE',
     relatedId: 'group-1',
-    createdAt: hoursAgoIso(1),
+    createdAt: new Date().toISOString(),
     inviteStatus: 'PENDING',
   },
   {

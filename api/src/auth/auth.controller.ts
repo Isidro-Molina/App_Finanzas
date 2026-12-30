@@ -13,6 +13,7 @@ import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { GoogleAuthDto } from './dto/google-auth.dto';
+import { AppleAuthDto } from './dto/apple-auth.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -56,6 +57,18 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   googleAuth(@Body() dto: GoogleAuthDto) {
     return this.authService.googleAuth(dto);
+  }
+
+  /**
+   * POST /api/v1/auth/apple
+   * Autentica con Sign in with Apple (Guideline 4.8).
+   * Verifica el identityToken contra JWKS de Apple y devuelve un JWT de la app.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('apple')
+  @HttpCode(HttpStatus.OK)
+  appleAuth(@Body() dto: AppleAuthDto) {
+    return this.authService.appleAuth(dto);
   }
 
   /**

@@ -892,6 +892,12 @@ export const DashboardScreen = () => {
             totalExpense={summary?.totalExpense ?? 0}
             selectedCategoryName={selectedCategoryFilter}
             onSelectCategory={setSelectedCategoryFilter}
+            onOpenAnalytics={() =>
+              navigation.navigate('Analytics', {
+                month: currentMonth,
+                year: currentYear,
+              })
+            }
           />
         </View>
 
@@ -1639,8 +1645,16 @@ export const DashboardScreen = () => {
                   <TouchableOpacity
                     onPress={() => setDetailTx(null)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 10,
+                      backgroundColor: colors.bgInput,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
                   >
-                    <X size={20} color={colors.textMuted} />
+                    <X size={18} color={colors.textSecondary} />
                   </TouchableOpacity>
                 </View>
 
@@ -1880,8 +1894,16 @@ export const DashboardScreen = () => {
               <TouchableOpacity
                 onPress={() => setIsDatePickerOpen(false)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgInput,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <X size={20} color={colors.textMuted} />
+                <X size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 

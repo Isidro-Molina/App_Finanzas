@@ -3,6 +3,7 @@ import {
   ConflictException,
   UnauthorizedException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { randomInt } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
@@ -18,9 +19,11 @@ import {
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { GoogleAuthDto } from './dto/google-auth.dto';
+import { AppleAuthDto } from './dto/apple-auth.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { MailService } from 'src/mail/mail.service';
+import { AppleAuthService } from './apple-auth.service';
 import { JwtPayload } from './strategies/jwt.strategy';
 
 // Proyección de usuario segura (sin passwordHash)
@@ -35,6 +38,7 @@ const mapSafeUser = (user: {
   paymentBank?: string | null;
   paymentMethods?: unknown;
   visibleCurrencies?: string[];
+  notificationsEnabled?: boolean;
   planTier?: string;
   proExpiresAt?: Date | null;
   createdAt: Date;
@@ -57,6 +61,7 @@ const mapSafeUser = (user: {
     Array.isArray(user.visibleCurrencies) && user.visibleCurrencies.length > 0
       ? user.visibleCurrencies
       : ['ARS', 'USD', 'EUR'],
+  notificationsEnabled: user.notificationsEnabled ?? true,
   planTier: user.planTier ?? 'FREE',
   proExpiresAt: user.proExpiresAt ?? null,
   createdAt: user.createdAt,
@@ -72,6 +77,7 @@ export class AuthService {
     private usersService: UsersService,
     private jwtService: JwtService,
     private mailService: MailService,
+    @Optional() private appleAuthService?: AppleAuthService,
   ) {
     this.googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
   }
@@ -173,8 +179,106 @@ export class AuthService {
         data: {
           email,
           name,
+          avatarUrl:
+            typeof payload.picture === 'string' &&
+            payload.picture.startsWith('https://')
+              ? payload.picture
+              : null,
           passwordHash: '', // Vacío: no puede hacer login con contraseña
         },
+      });
+    }
+
+    return {
+      accessToken: this.generateToken(user.id, user.email),
+      user: mapSafeUser(user),
+    };
+  }
+
+  // ─── Sign in with Apple (Guideline 4.8) ──────────────────────────────────
+
+  async appleAuth(dto: AppleAuthDto) {
+    if (!this.appleAuthService) {
+      throw new UnauthorizedException('Sign in with Apple no está disponible');
+    }
+
+    const verified = await this.appleAuthService.verifyIdentityToken(
+      dto.identityToken,
+    );
+
+    // Intercambio opcional de authorizationCode por refresh_token para revocación futura al eliminar cuenta
+    const appleRefreshToken =
+      await this.appleAuthService.exchangeAuthorizationCode(
+        dto.authorizationCode,
+      );
+
+    // 1. Buscar primero por appleUserId (soporta Hide My Email y logins recurrentes sin email)
+    let user = await this.prisma.user.findUnique({
+      where: { appleUserId: verified.sub },
+    });
+    if (user?.isDeleted) {
+      user = null;
+    }
+
+    const candidateEmail =
+      verified.email ||
+      (typeof dto.email === 'string' && dto.email.trim()
+        ? dto.email.trim().toLowerCase()
+        : null);
+
+    // 2. Si no existe por appleUserId, buscar por email verificado y vincular
+    if (!user && candidateEmail && verified.emailVerified) {
+      const existingByEmail =
+        await this.usersService.findByEmail(candidateEmail);
+      if (existingByEmail) {
+        user = await this.prisma.user.update({
+          where: { id: existingByEmail.id },
+          data: {
+            appleUserId: verified.sub,
+            ...(appleRefreshToken ? { appleRefreshToken } : {}),
+          },
+        });
+      }
+    }
+
+    // 3. Si es usuario nuevo, crear cuenta soportando Hide My Email y fullName opcional
+    if (!user) {
+      if (!candidateEmail) {
+        throw new UnauthorizedException(
+          'No se pudo obtener un email válido desde Apple',
+        );
+      }
+
+      const fullNameParts = [
+        dto.fullName?.givenName?.trim(),
+        dto.fullName?.familyName?.trim(),
+      ].filter((p): p is string => Boolean(p));
+
+      const fallbackFromEmail = verified.isPrivateEmail
+        ? 'Usuario Apple'
+        : candidateEmail.split('@')[0] || 'Usuario Apple';
+
+      const name =
+        fullNameParts.length > 0
+          ? fullNameParts.join(' ').slice(0, 50)
+          : fallbackFromEmail.slice(0, 50);
+
+      user = await this.prisma.user.create({
+        data: {
+          email: candidateEmail,
+          name,
+          passwordHash: '',
+          appleUserId: verified.sub,
+          ...(appleRefreshToken ? { appleRefreshToken } : {}),
+        },
+      });
+    } else if (
+      appleRefreshToken &&
+      user.appleRefreshToken !== appleRefreshToken
+    ) {
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { appleRefreshToken },
       });
     }
 

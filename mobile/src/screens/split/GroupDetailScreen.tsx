@@ -20,7 +20,6 @@ import {
   useRoute,
   useNavigation,
 } from '@react-navigation/native';
-import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../../api/client';
 import { Spinner } from '../../components/Spinner';
 import { UserAvatar } from '../../components/UserAvatar';
@@ -43,8 +42,6 @@ import {
   Crown,
   Trash2,
   Send,
-  Camera,
-  ImagePlus,
   Check,
   Clock,
   Eye,
@@ -62,6 +59,7 @@ import {
 } from '../../utils/exchangeRates';
 import { getCategoryColor } from '../../utils/categoryColors';
 import type { PaymentMethod } from '../../utils/paymentApps';
+import type { GroupDefaultSplitConfig } from '../../components/split/DefaultSplitEditor';
 
 interface Member {
   userId: string;
@@ -84,6 +82,7 @@ interface GroupDetail {
   icon?: string | null;
   isSettled: boolean;
   strictPayments?: boolean;
+  defaultSplitConfig?: GroupDefaultSplitConfig | null;
   members: Member[];
   createdBy: { id?: string; name: string; email?: string };
 }
@@ -188,14 +187,6 @@ export const GroupDetailScreen = () => {
   const [memberEmail, setMemberEmail] = useState('');
   const [inviting, setInviting] = useState(false);
 
-  // Modal editar grupo (solo Admin)
-  const [isEditGroupOpen, setIsEditGroupOpen] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editDesc, setEditDesc] = useState('');
-  const [editIcon, setEditIcon] = useState<string | null>(null);
-  const [editStrictPayments, setEditStrictPayments] = useState(false);
-  const [savingGroup, setSavingGroup] = useState(false);
-
   // Bottom sheet detalle de gasto
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [togglingSplitId, setTogglingSplitId] = useState<string | null>(null);
@@ -288,73 +279,7 @@ export const GroupDetailScreen = () => {
 
   const handleOpenEdit = () => {
     if (!group) return;
-    setEditName(group.name);
-    setEditDesc(group.description || '');
-    setEditIcon(group.icon || null);
-    setEditStrictPayments(group.strictPayments ?? false);
-    setIsEditGroupOpen(true);
-  };
-
-  const handlePickImage = async () => {
-    try {
-      const { status } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        await showAlert({
-          title: 'Permiso necesario',
-          message:
-            'Requerimos acceso a tus fotos para elegir una foto del grupo.',
-        });
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.3,
-        base64: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets[0].base64) {
-        setEditIcon(`data:image/jpeg;base64,${result.assets[0].base64}`);
-      }
-    } catch (e) {
-      console.error('Error al seleccionar imagen:', e);
-      await showAlert({
-        title: 'Error',
-        message: 'No se pudo cargar la imagen seleccionada.',
-      });
-    }
-  };
-
-  const handleSaveGroup = async () => {
-    if (!editName.trim()) {
-      await showAlert({
-        title: 'Nombre requerido',
-        message: 'El grupo debe tener un nombre.',
-      });
-      return;
-    }
-    setSavingGroup(true);
-    try {
-      await apiClient.patch(`/groups/${groupId}`, {
-        name: editName.trim(),
-        description: editDesc.trim() || null,
-        icon: editIcon || null,
-        strictPayments: editStrictPayments,
-      });
-      setIsEditGroupOpen(false);
-      fetchData(true);
-      toast('Grupo actualizado correctamente');
-    } catch (e: any) {
-      const msg = e.response?.data?.message || 'Error al actualizar grupo';
-      await showAlert({
-        title: 'Error',
-        message: Array.isArray(msg) ? msg[0] : msg,
-      });
-    } finally {
-      setSavingGroup(false);
-    }
+    navigation.navigate('EditGroup', { groupId, group });
   };
 
   const handleInviteOrSuggest = async () => {
@@ -1764,8 +1689,16 @@ export const GroupDetailScreen = () => {
               <TouchableOpacity
                 onPress={() => setIsAddMemberOpen(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgInput,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <X size={20} color={colors.textMuted} />
+                <X size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
             <Text
@@ -1838,295 +1771,6 @@ export const GroupDetailScreen = () => {
                 </Text>
               )}
             </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Modal Editar Grupo (Solo Admin) */}
-      <Modal
-        visible={isEditGroupOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsEditGroupOpen(false)}
-      >
-        <KeyboardAvoidingView
-          style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <Pressable
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: 'rgba(0,0,0,0.5)' },
-            ]}
-            onPress={() => setIsEditGroupOpen(false)}
-          />
-          <View
-            style={{
-              backgroundColor: colors.bgCard,
-              borderRadius: 24,
-              padding: 24,
-              maxHeight: '85%',
-              borderWidth: 1,
-              borderColor: colors.borderSubtle,
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 10 },
-              shadowOpacity: 0.15,
-              shadowRadius: 20,
-              elevation: 10,
-            }}
-          >
-            <View
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 16,
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily: 'Outfit_700Bold',
-                  fontSize: 18,
-                  color: colors.textPrimary,
-                }}
-              >
-                Editar grupo
-              </Text>
-              <TouchableOpacity
-                onPress={() => setIsEditGroupOpen(false)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <X size={20} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              {/* Selector de foto */}
-              <View style={{ alignItems: 'center', marginBottom: 18 }}>
-                <TouchableOpacity
-                  onPress={handlePickImage}
-                  style={{
-                    width: 84,
-                    height: 84,
-                    borderRadius: 42,
-                    backgroundColor: colors.bgInput,
-                    borderWidth: 2,
-                    borderColor: colors.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                    marginBottom: 8,
-                  }}
-                >
-                  {editIcon ? (
-                    <Image
-                      source={{ uri: editIcon }}
-                      style={{ width: '100%', height: '100%' }}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View
-                      style={{ alignItems: 'center', justifyContent: 'center' }}
-                    >
-                      <Camera size={26} color={colors.textMuted} />
-                    </View>
-                  )}
-                </TouchableOpacity>
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                  <TouchableOpacity
-                    onPress={handlePickImage}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <ImagePlus size={14} color={colors.brand} />
-                    <Text
-                      style={{
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 12,
-                        color: colors.brand,
-                      }}
-                    >
-                      {editIcon ? 'Cambiar foto' : 'Subir foto del celular'}
-                    </Text>
-                  </TouchableOpacity>
-                  {editIcon && (
-                    <TouchableOpacity onPress={() => setEditIcon(null)}>
-                      <Text
-                        style={{
-                          fontFamily: 'Inter_500Medium',
-                          fontSize: 12,
-                          color: colors.expense,
-                        }}
-                      >
-                        Quitar foto
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-
-              {/* Nombre */}
-              <Text
-                style={{
-                  fontFamily: 'Inter_600SemiBold',
-                  fontSize: 11,
-                  color: colors.textMuted,
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.5,
-                  marginBottom: 6,
-                }}
-              >
-                Nombre del grupo
-              </Text>
-              <TextInput
-                testID="edit-group-name-input"
-                value={editName}
-                onChangeText={setEditName}
-                style={{
-                  borderWidth: 1.5,
-                  borderColor: colors.border,
-                  borderRadius: 14,
-                  paddingHorizontal: 16,
-                  paddingVertical: 12,
-                  fontSize: 15,
-                  fontFamily: 'Inter_400Regular',
-                  color: colors.textPrimary,
-                  backgroundColor: colors.bgInput,
-                  marginBottom: 14,
-                }}
-              />
-
-              {/* Descripción */}
-              <Text
-                style={{
-                  fontFamily: 'Inter_600SemiBold',
-                  fontSize: 11,
-                  color: colors.textMuted,
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.5,
-                  marginBottom: 6,
-                }}
-              >
-                Descripción (Opcional)
-              </Text>
-              <TextInput
-                testID="edit-group-desc-input"
-                value={editDesc}
-                onChangeText={setEditDesc}
-                multiline
-                numberOfLines={3}
-                style={{
-                  borderWidth: 1.5,
-                  borderColor: colors.border,
-                  borderRadius: 14,
-                  paddingHorizontal: 16,
-                  paddingVertical: 12,
-                  fontSize: 14,
-                  fontFamily: 'Inter_400Regular',
-                  color: colors.textPrimary,
-                  backgroundColor: colors.bgInput,
-                  marginBottom: 18,
-                  height: 70,
-                  textAlignVertical: 'top',
-                }}
-              />
-
-              {/* Modo estricto */}
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  backgroundColor: colors.bgInput,
-                  borderRadius: 14,
-                  padding: 14,
-                  marginBottom: 20,
-                  borderWidth: 1,
-                  borderColor: colors.borderSubtle,
-                }}
-              >
-                <View style={{ flex: 1, marginRight: 12 }}>
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_600SemiBold',
-                      fontSize: 13,
-                      color: colors.textPrimary,
-                      marginBottom: 2,
-                    }}
-                  >
-                    Solo quien pagó confirma cobros
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_400Regular',
-                      fontSize: 11,
-                      color: colors.textMuted,
-                    }}
-                  >
-                    Los participantes no podrán marcarse como pagados por su
-                    cuenta.
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => setEditStrictPayments((prev) => !prev)}
-                  style={{
-                    width: 44,
-                    height: 24,
-                    borderRadius: 12,
-                    backgroundColor: editStrictPayments
-                      ? colors.brand
-                      : isDark
-                        ? '#475569'
-                        : '#CBD5E1',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <View
-                    style={{
-                      width: 18,
-                      height: 18,
-                      borderRadius: 9,
-                      backgroundColor: '#fff',
-                      position: 'absolute',
-                      left: editStrictPayments ? 23 : 3,
-                    }}
-                  />
-                </TouchableOpacity>
-              </View>
-
-              <TouchableOpacity
-                onPress={handleSaveGroup}
-                disabled={savingGroup}
-                style={{
-                  width: '100%',
-                  paddingVertical: 14,
-                  backgroundColor: colors.brand,
-                  borderRadius: 14,
-                  alignItems: 'center',
-                }}
-              >
-                {savingGroup ? (
-                  <Spinner size={18} color="#fff" />
-                ) : (
-                  <Text
-                    style={{
-                      fontFamily: 'Inter_600SemiBold',
-                      color: '#fff',
-                      fontSize: 15,
-                    }}
-                  >
-                    Guardar cambios
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -3174,8 +2818,16 @@ export const GroupDetailScreen = () => {
               <TouchableOpacity
                 onPress={() => setIsManageMembersOpen(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgInput,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <X size={20} color={colors.textMuted} />
+                <X size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 

@@ -1,6 +1,7 @@
 type RefreshHandler = () => Promise<void>;
 
 let dashboardRefreshHandler: RefreshHandler | null = null;
+let groupsListRefreshHandler: RefreshHandler | null = null;
 let lastDashboardSyncAt = 0;
 
 const groupDetailRefreshHandlers = new Map<string, RefreshHandler>();
@@ -36,6 +37,21 @@ export function wasDashboardJustSynced(withinMs = 2500): boolean {
   return Date.now() - lastDashboardSyncAt < withinMs;
 }
 
+export function registerGroupsListRefresh(handler: RefreshHandler) {
+  groupsListRefreshHandler = handler;
+  return () => {
+    if (groupsListRefreshHandler === handler) {
+      groupsListRefreshHandler = null;
+    }
+  };
+}
+
+export async function awaitGroupsListRefresh(): Promise<void> {
+  if (groupsListRefreshHandler) {
+    await groupsListRefreshHandler();
+  }
+}
+
 export function registerGroupDetailRefresh(
   groupId: string,
   handler: RefreshHandler,
@@ -57,8 +73,20 @@ export async function awaitGroupDetailRefresh(groupId: string): Promise<void> {
   }
 }
 
+export async function refreshAllActiveGroupDetails(): Promise<void> {
+  invalidateProfileCache();
+  const tasks: Promise<void>[] = [];
+  groupDetailRefreshHandlers.forEach((handler, groupId) => {
+    tasks.push(
+      handler().then(() => {
+        lastGroupSyncAt.set(groupId, Date.now());
+      }),
+    );
+  });
+  await Promise.allSettled(tasks);
+}
+
 export function wasGroupJustSynced(groupId: string, withinMs = 2500): boolean {
   const ts = lastGroupSyncAt.get(groupId) ?? 0;
   return Date.now() - ts < withinMs;
 }
-

@@ -112,6 +112,8 @@ describe('BillingService - Planes, limites Gratis y webhook RevenueCat', () => {
         budgetsMax: 2,
         scansUsed: 3,
         scansMax: 3,
+        voiceUsed: 0,
+        voiceMax: 3,
         visibleCurrenciesUsed: 3,
         visibleCurrenciesMax: 3,
       });
@@ -139,6 +141,7 @@ describe('BillingService - Planes, limites Gratis y webhook RevenueCat', () => {
       expect(proStatus.limits.categoriesMax).toBeNull();
       expect(proStatus.limits.budgetsMax).toBeNull();
       expect(proStatus.limits.scansMax).toBeNull();
+      expect(proStatus.limits.voiceMax).toBeNull();
       expect(proStatus.limits.visibleCurrenciesMax).toBeNull();
     });
   });

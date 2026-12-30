@@ -26,12 +26,18 @@ import {
   ReceiptOcrService,
   type UploadedReceiptFile,
 } from '../receipt-ocr.service';
+import {
+  MAX_VOICE_AUDIO_BYTES,
+  VoiceExpenseService,
+  type UploadedVoiceFile,
+} from '../voice-expense.service';
 import { CreateTransactionDto } from '../dto/create-transaction.dto';
 import { UpdateTransactionDto } from '../dto/update-transaction.dto';
 import { TransactionQueryDto } from '../dto/transaction-query.dto';
 import { ExportCsvQueryDto } from '../dto/export-csv-query.dto';
 import { ConfirmImportDto } from '../dto/import-transactions.dto';
 import { ScanReceiptDto } from '../dto/scan-receipt.dto';
+import { ParseVoiceDto } from '../dto/parse-voice.dto';
 
 @UseGuards(JwtAuthGuard)
 @Controller('transactions')
@@ -40,6 +46,7 @@ export class TransactionsController {
     private readonly transactionsService: TransactionsService,
     private readonly importService: ImportService,
     private readonly receiptOcrService: ReceiptOcrService,
+    private readonly voiceExpenseService: VoiceExpenseService,
   ) {}
 
   /**
@@ -71,6 +78,23 @@ export class TransactionsController {
       req.user.userId,
       query.month ?? now.getMonth() + 1,
       query.year ?? now.getFullYear(),
+    );
+  }
+
+  /**
+   * GET /api/v1/transactions/analytics?year=2026&month=12
+   * Devuelve evolución anual de 12 meses, comparativa mensual y tabla detallada por categoría.
+   */
+  @Get('analytics')
+  getAnalytics(
+    @Request() req: { user: { userId: string } },
+    @Query() query: TransactionQueryDto,
+  ) {
+    const now = new Date();
+    return this.transactionsService.getAnalytics(
+      req.user.userId,
+      query.year ?? now.getFullYear(),
+      query.month,
     );
   }
 
@@ -147,6 +171,29 @@ export class TransactionsController {
   @Post('scan-receipt/sample')
   scanSampleReceipt(@Request() req: { user: { userId: string } }) {
     return this.receiptOcrService.scanSampleReceipt(req.user.userId);
+  }
+
+  /**
+   * POST /api/v1/transactions/parse-voice
+   * Recibe un audio grabado (expo-audio) o texto dictado y devuelve un borrador estructurado de movimiento.
+   */
+  @Post('parse-voice')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_VOICE_AUDIO_BYTES },
+    }),
+  )
+  parseVoice(
+    @Request() req: { user: { userId: string } },
+    @UploadedFile() file?: UploadedVoiceFile,
+    @Body() body?: ParseVoiceDto,
+  ) {
+    return this.voiceExpenseService.parseVoiceExpense(
+      req.user.userId,
+      file,
+      body?.transcript,
+    );
   }
 
   /** POST /api/v1/transactions */

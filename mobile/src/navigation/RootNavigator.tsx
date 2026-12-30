@@ -7,14 +7,23 @@ import { useAuth } from '../context/AuthContext';
 import apiClient from '../api/client';
 import { useTheme } from '../context/ThemeContext';
 import { useNotificationPrefs } from '../context/NotificationPrefsContext';
+import { subscribeToForegroundPushNotifications } from '../utils/pushNotifications';
+import {
+  awaitDashboardRefresh,
+  awaitGroupDetailRefresh,
+  awaitGroupsListRefresh,
+  refreshAllActiveGroupDetails,
+} from '../utils/syncEvents';
 
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { ResetPasswordScreen } from '../screens/auth/ResetPasswordScreen';
 import { DashboardScreen } from '../screens/finances/DashboardScreen';
+import { AnalyticsScreen } from '../screens/finances/AnalyticsScreen';
 import { AddTransactionScreen } from '../screens/finances/AddTransactionScreen';
 import { GroupsScreen } from '../screens/split/GroupsScreen';
 import { GroupDetailScreen } from '../screens/split/GroupDetailScreen';
+import { EditGroupScreen } from '../screens/split/EditGroupScreen';
 import { AddGroupExpenseScreen } from '../screens/split/AddGroupExpenseScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
@@ -100,6 +109,30 @@ const MainTabs = () => {
       subscription.remove();
     };
   }, [notificationsEnabled, refreshUnread]);
+
+  // Auto-refresh silencioso en primer plano al recibir push de grupo/pago/presupuesto
+  useEffect(() => {
+    return subscribeToForegroundPushNotifications((payload) => {
+      void refreshUnread();
+      const groupId = payload.groupId || payload.relatedId;
+
+      if (
+        payload.type === 'GROUP_EXPENSE' ||
+        payload.type === 'GROUP_INVITE' ||
+        payload.type === 'MEMBER_SUGGESTION'
+      ) {
+        if (groupId) {
+          void awaitGroupDetailRefresh(groupId).catch(() => {});
+        } else {
+          void refreshAllActiveGroupDetails().catch(() => {});
+        }
+        void awaitGroupsListRefresh().catch(() => {});
+        void awaitDashboardRefresh().catch(() => {});
+      } else if (payload.type === 'BUDGET_ALERT') {
+        void awaitDashboardRefresh().catch(() => {});
+      }
+    });
+  }, [refreshUnread]);
 
   return (
     <Tab.Navigator
@@ -209,8 +242,18 @@ export const RootNavigator = () => {
               options={{ animation: 'slide_from_bottom' }}
             />
             <RootStack.Screen
+              name="Analytics"
+              component={AnalyticsScreen}
+              options={{ animation: 'slide_from_right' }}
+            />
+            <RootStack.Screen
               name="AddGroupExpense"
               component={AddGroupExpenseScreen}
+              options={{ animation: 'slide_from_bottom' }}
+            />
+            <RootStack.Screen
+              name="EditGroup"
+              component={EditGroupScreen}
               options={{ animation: 'slide_from_bottom' }}
             />
             <RootStack.Screen

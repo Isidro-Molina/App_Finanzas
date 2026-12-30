@@ -155,8 +155,17 @@ export const RateAppModal: React.FC<RateAppModalProps> = ({ visible, onClose }) 
                 onPress={onClose}
                 disabled={submitting}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgInput,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: submitting ? 0.5 : 1,
+                }}
               >
-                <X size={20} color={colors.textMuted} />
+                <X size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 

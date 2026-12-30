@@ -1,12 +1,51 @@
 import {
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
+  IsIn,
+  IsNumber,
   IsOptional,
   IsString,
-  MinLength,
-  MaxLength,
+  IsUUID,
   Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+
+export class DefaultSplitParticipantDto {
+  @IsUUID('4', { message: 'El identificador de miembro es inválido' })
+  userId: string;
+
+  @IsBoolean()
+  included: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  percentage?: number;
+}
+
+export class DefaultSplitConfigDto {
+  @IsIn(['EQUAL', 'PERCENTAGE'], {
+    message: 'El modo de división por defecto debe ser EQUAL o PERCENTAGE',
+  })
+  mode: 'EQUAL' | 'PERCENTAGE';
+
+  @IsArray()
+  @ArrayMinSize(1, {
+    message: 'Debés configurar al menos un participante en la división',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => DefaultSplitParticipantDto)
+  participants: DefaultSplitParticipantDto[];
+}
 
 export class UpdateGroupDto {
   @IsOptional()
@@ -38,4 +77,10 @@ export class UpdateGroupDto {
   @IsOptional()
   @IsBoolean()
   strictPayments?: boolean;
+
+  @IsOptional()
+  @ValidateIf((_, val) => val !== null && val !== undefined)
+  @ValidateNested()
+  @Type(() => DefaultSplitConfigDto)
+  defaultSplitConfig?: DefaultSplitConfigDto | null;
 }

@@ -206,9 +206,17 @@ export const BudgetsSection: React.FC<Props> = ({ budgets, month, year, onChange
                 onPress={() => setIsOpen(false)}
                 disabled={saving}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                style={{ opacity: saving ? 0.4 : 1 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgInput,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: saving ? 0.4 : 1,
+                }}
               >
-                <X size={20} color="#EF4444" />
+                <X size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 

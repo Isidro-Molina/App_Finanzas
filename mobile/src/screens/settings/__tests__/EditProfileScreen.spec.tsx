@@ -107,7 +107,7 @@ describe('EditProfileScreen', () => {
     expect(nameInput.props.placeholder).toBeUndefined();
 
     await fireEvent.changeText(nameInput, 'Isidro M.');
-    await fireEvent.press(screen.getByTestId('edit-profile-change-photo-button'));
+    await fireEvent.press(screen.getByTestId('edit-profile-avatar-button'));
     await fireEvent.press(screen.getByTestId('avatar-option-library'));
 
     await waitFor(() => {

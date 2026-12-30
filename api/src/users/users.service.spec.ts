@@ -283,6 +283,10 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
           proExpiresAt: null,
           revenueCatAppUserId: null,
           shortcutTokenHash: null,
+          appleUserId: null,
+          appleRefreshToken: null,
+          expoPushToken: null,
+          notificationsEnabled: false,
           isDeleted: true,
         },
       });
@@ -617,6 +621,54 @@ describe('UsersService - Perfiles y eliminación segura de cuenta', () => {
 
       const cleared = await service.update('user-1', { avatarUrl: null });
       expect(cleared.avatarUrl).toBeNull();
+    });
+
+    it('debe registrar expoPushToken y sincronizar notificationsEnabled en updatePushToken', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'isidro@finova.com',
+        name: 'Isidro',
+        isDeleted: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      mockPrisma.user.update.mockResolvedValueOnce({
+        id: 'user-1',
+        notificationsEnabled: true,
+        expoPushToken: 'ExponentPushToken[token-123]',
+      });
+
+      const res = await service.updatePushToken('user-1', {
+        expoPushToken: 'ExponentPushToken[token-123]',
+        notificationsEnabled: true,
+      });
+
+      expect(res).toEqual({
+        notificationsEnabled: true,
+        hasPushToken: true,
+      });
+    });
+
+    it('debe revocar el token de Apple al eliminar la cuenta si existe appleRefreshToken', async () => {
+      const mockAppleAuth = { revokeToken: jest.fn().mockResolvedValue(true) };
+      (service as any).appleAuthService = mockAppleAuth;
+
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-apple',
+        isDeleted: false,
+        passwordHash: '',
+        appleUserId: 'apple-sub-1',
+        appleRefreshToken: 'apple-rt-secret',
+      });
+      mockPrisma.groupMember.findMany.mockResolvedValue([]);
+      mockPrisma.group.findMany.mockResolvedValue([]);
+      mockPrisma.groupExpense.count.mockResolvedValue(0);
+      mockPrisma.expenseSplit.count.mockResolvedValue(0);
+      mockPrisma.group.count.mockResolvedValue(0);
+
+      await service.remove('user-apple', { confirmation: 'ELIMINAR' });
+
+      expect(mockAppleAuth.revokeToken).toHaveBeenCalledWith('apple-rt-secret');
     });
   });
 });

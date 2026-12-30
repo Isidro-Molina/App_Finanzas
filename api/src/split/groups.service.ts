@@ -4,13 +4,14 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { UsersService } from 'src/users/users.service';
 import { MailService } from 'src/mail/mail.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
 import { BillingService } from 'src/billing/billing.service';
 import { CreateGroupDto } from './dto/create-group.dto';
-import { UpdateGroupDto } from './dto/update-group.dto';
+import { DefaultSplitConfigDto, UpdateGroupDto } from './dto/update-group.dto';
 import { AddMemberDto } from './dto/add-member.dto';
 import { SuggestMemberDto } from './dto/suggest-member.dto';
 import { BalanceService } from './balance.service';
@@ -77,6 +78,7 @@ export class GroupsService {
         description: true,
         isSettled: true,
         strictPayments: true,
+        defaultSplitConfig: true,
         createdAt: true,
         createdById: true,
         members: GROUP_INCLUDE.members,
@@ -118,9 +120,21 @@ export class GroupsService {
     });
   }
 
-  /** Actualiza nombre, descripción e ícono del grupo (solo ADMIN) */
+  /** Actualiza nombre, descripción, ícono y división por defecto del grupo (solo ADMIN) */
   async update(userId: string, groupId: string, dto: UpdateGroupDto) {
     await this.assertAdmin(userId, groupId);
+
+    let normalizedDefaultSplit:
+      Prisma.InputJsonValue | typeof Prisma.DbNull | undefined;
+    if (dto.defaultSplitConfig === null) {
+      normalizedDefaultSplit = Prisma.DbNull;
+    } else if (dto.defaultSplitConfig !== undefined) {
+      normalizedDefaultSplit = await this.validateAndNormalizeDefaultSplit(
+        groupId,
+        dto.defaultSplitConfig,
+      );
+    }
+
     return this.prisma.group.update({
       where: { id: groupId },
       data: {
@@ -132,9 +146,79 @@ export class GroupsService {
         ...(dto.strictPayments !== undefined && {
           strictPayments: dto.strictPayments,
         }),
+        ...(normalizedDefaultSplit !== undefined && {
+          defaultSplitConfig: normalizedDefaultSplit,
+        }),
       },
       include: GROUP_INCLUDE,
     });
+  }
+
+  private async validateAndNormalizeDefaultSplit(
+    groupId: string,
+    config: DefaultSplitConfigDto,
+  ): Promise<Prisma.InputJsonValue> {
+    const activeMembers = await this.prisma.groupMember.findMany({
+      where: { groupId, status: 'ACTIVE' },
+      select: { userId: true },
+    });
+    const activeIds = new Set(activeMembers.map((m) => m.userId));
+
+    const seen = new Set<string>();
+    const normalizedParticipants: Array<{
+      userId: string;
+      included: boolean;
+      percentage?: number;
+    }> = [];
+
+    for (const participant of config.participants) {
+      if (seen.has(participant.userId)) {
+        throw new BadRequestException(
+          'No se puede repetir un miembro en la división por defecto',
+        );
+      }
+      if (!activeIds.has(participant.userId)) {
+        throw new BadRequestException(
+          'Todos los participantes de la división por defecto deben ser miembros activos del grupo',
+        );
+      }
+      seen.add(participant.userId);
+      normalizedParticipants.push({
+        userId: participant.userId,
+        included: Boolean(participant.included),
+        ...(config.mode === 'PERCENTAGE'
+          ? {
+              percentage: participant.included
+                ? Number((participant.percentage ?? 0).toFixed(2))
+                : 0,
+            }
+          : {}),
+      });
+    }
+
+    const included = normalizedParticipants.filter((p) => p.included);
+    if (included.length === 0) {
+      throw new BadRequestException(
+        'Debés incluir al menos un participante en la división por defecto',
+      );
+    }
+
+    if (config.mode === 'PERCENTAGE') {
+      const totalPct = included.reduce(
+        (sum, p) => sum + (p.percentage ?? 0),
+        0,
+      );
+      if (Math.abs(totalPct - 100) > 0.05) {
+        throw new BadRequestException(
+          `Los porcentajes de la división por defecto deben sumar 100% (actualmente suman ${totalPct.toFixed(2)}%)`,
+        );
+      }
+    }
+
+    return {
+      mode: config.mode,
+      participants: normalizedParticipants,
+    };
   }
 
   /** Marca el grupo como saldado (solo ADMIN) */

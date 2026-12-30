@@ -376,7 +376,7 @@ export const DeleteAccountScreen: React.FC = () => {
                   </View>
                 ) : (
                   <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.textMuted }}>
-                    Tu cuenta usa inicio de sesión con Google y no requiere contraseña adicional.
+                    Tu cuenta usa inicio de sesión con Google o Apple y no requiere contraseña adicional.
                   </Text>
                 )}
               </View>

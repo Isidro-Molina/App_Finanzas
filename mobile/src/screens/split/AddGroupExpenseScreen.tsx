@@ -178,6 +178,12 @@ export const AddGroupExpenseScreen: React.FC = () => {
 
   const [splitEqual, setSplitEqual] = useState(true);
   const [participants, setParticipants] = useState<ParticipantSplit[]>([]);
+  const [defaultSplitPercentages, setDefaultSplitPercentages] = useState<
+    Record<string, number> | null
+  >(null);
+  const [defaultSplitBanner, setDefaultSplitBanner] = useState<string | null>(
+    null,
+  );
   const [items, setItems] = useState<DraftExpenseItem[]>(() =>
     mapApiItemsToDraft(editingExpense?.items),
   );
@@ -272,15 +278,84 @@ export const AddGroupExpenseScreen: React.FC = () => {
             setSplitEqual(looksEqual);
           }
         } else {
-          setParticipants(
-            members.map((m) => ({
-              userId: m.user.id,
-              name: m.user.name,
-              avatarUrl: m.user.avatarUrl ?? null,
-              included: true,
-              amount: '',
-            })),
-          );
+          const defaultCfg = membersRes.data?.defaultSplitConfig as
+            | {
+                mode?: 'EQUAL' | 'PERCENTAGE';
+                participants?: Array<{
+                  userId: string;
+                  included: boolean;
+                  percentage?: number;
+                }>;
+              }
+            | null
+            | undefined;
+
+          if (
+            defaultCfg &&
+            Array.isArray(defaultCfg.participants) &&
+            defaultCfg.participants.length > 0
+          ) {
+            const ruleByUser = new Map(
+              defaultCfg.participants.map((p) => [p.userId, p]),
+            );
+            const preloaded: ParticipantSplit[] = members.map((m) => {
+              const saved = ruleByUser.get(m.user.id);
+              return {
+                userId: m.user.id,
+                name: m.user.name,
+                avatarUrl: m.user.avatarUrl ?? null,
+                included: saved ? Boolean(saved.included) : false,
+                amount: '',
+              };
+            });
+
+            // Fallback seguro si ninguno quedó incluido (ej: cambiaron los miembros)
+            const hasAnyIncluded = preloaded.some((p) => p.included);
+            const finalParticipants = hasAnyIncluded
+              ? preloaded
+              : preloaded.map((p) => ({ ...p, included: true }));
+
+            setParticipants(finalParticipants);
+
+            if (defaultCfg.mode === 'PERCENTAGE' && hasAnyIncluded) {
+              const pctMap: Record<string, number> = {};
+              let pctSum = 0;
+              for (const p of finalParticipants) {
+                if (p.included) {
+                  const pct = Number(ruleByUser.get(p.userId)?.percentage ?? 0);
+                  pctMap[p.userId] = pct;
+                  pctSum += pct;
+                }
+              }
+              if (Math.abs(pctSum - 100) <= 0.1) {
+                setDefaultSplitPercentages(pctMap);
+                setSplitEqual(false);
+                setDefaultSplitBanner(
+                  'División por defecto aplicada (porcentajes del grupo)',
+                );
+              } else {
+                setSplitEqual(true);
+                setDefaultSplitBanner(
+                  'Participantes por defecto precargados',
+                );
+              }
+            } else {
+              setSplitEqual(true);
+              setDefaultSplitBanner(
+                'División por defecto aplicada (participantes del grupo)',
+              );
+            }
+          } else {
+            setParticipants(
+              members.map((m) => ({
+                userId: m.user.id,
+                name: m.user.name,
+                avatarUrl: m.user.avatarUrl ?? null,
+                included: true,
+                amount: '',
+              })),
+            );
+          }
         }
       } catch (e) {
         console.error('Error loading members:', e);
@@ -529,6 +604,7 @@ export const AddGroupExpenseScreen: React.FC = () => {
 
   const toggleParticipant = (userId: string) => {
     if (hasPaidOtherSplits) return;
+    setDefaultSplitPercentages(null);
     setParticipants((prev) =>
       prev.map((p) =>
         p.userId === userId ? { ...p, included: !p.included } : p,
@@ -538,11 +614,48 @@ export const AddGroupExpenseScreen: React.FC = () => {
 
   const updateCustomAmount = (userId: string, val: string) => {
     if (hasPaidOtherSplits) return;
+    setDefaultSplitPercentages(null);
     const formatted = formatAmountInput(val);
     setParticipants((prev) =>
       prev.map((p) => (p.userId === userId ? { ...p, amount: formatted } : p)),
     );
   };
+
+  // Recalcular montos automáticamente cuando hay porcentajes por defecto activos
+  useEffect(() => {
+    if (!defaultSplitPercentages || splitEqual || isEditing) return;
+    if (totalParsed <= 0) {
+      setParticipants((prev) => prev.map((p) => ({ ...p, amount: '' })));
+      return;
+    }
+
+    setParticipants((prev) => {
+      const includedIds = prev.filter((p) => p.included).map((p) => p.userId);
+      if (includedIds.length === 0) return prev;
+
+      let allocated = 0;
+      const computedById = new Map<string, number>();
+      includedIds.forEach((uid, idx) => {
+        if (idx === includedIds.length - 1) {
+          computedById.set(uid, +(totalParsed - allocated).toFixed(2));
+        } else {
+          const pct = defaultSplitPercentages[uid] ?? 0;
+          const share = Math.round(totalParsed * (pct / 100) * 100) / 100;
+          allocated += share;
+          computedById.set(uid, share);
+        }
+      });
+
+      return prev.map((p) => {
+        if (!p.included) return { ...p, amount: '' };
+        const share = computedById.get(p.userId) ?? 0;
+        return {
+          ...p,
+          amount: share > 0 ? formatNumberToAmountInput(share) : '',
+        };
+      });
+    });
+  }, [totalParsed, defaultSplitPercentages, splitEqual, isEditing]);
 
   const customSum = includedParticipants.reduce(
     (acc, p) => acc + parseAmountInput(p.amount),
@@ -1305,7 +1418,10 @@ export const AddGroupExpenseScreen: React.FC = () => {
               >
                 <TouchableOpacity
                   disabled={hasPaidOtherSplits}
-                  onPress={() => setSplitEqual(true)}
+                  onPress={() => {
+                    setDefaultSplitPercentages(null);
+                    setSplitEqual(true);
+                  }}
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 5,
@@ -1345,6 +1461,31 @@ export const AddGroupExpenseScreen: React.FC = () => {
                 </TouchableOpacity>
               </View>
             </View>
+
+            {defaultSplitBanner && !isEditing && (
+              <View
+                testID="default-split-applied-banner"
+                style={{
+                  backgroundColor: colors.brandLight,
+                  borderRadius: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  marginBottom: 12,
+                  borderWidth: 1,
+                  borderColor: `${colors.brand}25`,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Inter_500Medium',
+                    fontSize: 12,
+                    color: colors.brand,
+                  }}
+                >
+                  {defaultSplitBanner}
+                </Text>
+              </View>
+            )}
 
             {loadingMembers ? (
               <View style={{ alignItems: 'center', paddingVertical: 14 }}>

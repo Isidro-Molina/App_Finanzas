@@ -11,9 +11,12 @@ let mockUser: any = {
   avatarUrl: 'data:image/jpeg;base64,AAAABBBB',
 };
 
+const mockNavigate = jest.fn();
+
 jest.mock('@react-navigation/native', () => {
   const ReactLib = require('react');
   return {
+    useNavigation: () => ({ navigate: mockNavigate }),
     useFocusEffect: (cb: () => void) => {
       ReactLib.useEffect(() => {
         cb();

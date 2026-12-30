@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import { Users, Plus, X, Lock, ChevronRight } from 'lucide-react-native';
 import { Spinner } from '../../components/Spinner';
 import { UserAvatar } from '../../components/UserAvatar';
 import { extractPlanLimitFeature } from '../../utils/billingErrors';
+import { registerGroupsListRefresh } from '../../utils/syncEvents';
 
 interface Group {
   id: string;
@@ -120,6 +121,10 @@ export const GroupsScreen = () => {
       setRefreshing(false);
     }
   }, []);
+
+  useEffect(() => {
+    return registerGroupsListRefresh(fetchGroups);
+  }, [fetchGroups]);
 
   useFocusEffect(
     useCallback(() => {
@@ -494,8 +499,16 @@ export const GroupsScreen = () => {
               <TouchableOpacity
                 onPress={() => setIsCreateModalOpen(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgInput,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <X size={20} color={colors.textMuted} />
+                <X size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 

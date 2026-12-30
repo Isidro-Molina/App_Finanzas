@@ -1,11 +1,24 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma, NotificationType } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 type DbClient = PrismaService | Prisma.TransactionClient;
 
+export interface NotificationPayloadInput {
+  userId: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  relatedId?: string;
+}
+
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const EXPO_PUSH_TOKEN_REGEX = /^(ExponentPushToken|ExpoPushToken)\[[^\]]+\]$/;
+
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(private prisma: PrismaService) {}
 
   /**
@@ -58,33 +71,124 @@ export class NotificationsService {
     });
   }
 
-  /** Crea una notificación. Acepta un cliente de transacción opcional. */
-  create(
-    data: {
-      userId: string;
-      title: string;
-      message: string;
-      type: NotificationType;
-      relatedId?: string;
-    },
-    db: DbClient = this.prisma,
-  ) {
-    return db.notification.create({ data });
+  /** Crea una notificación y despacha push vía Expo Push API sin bloquear la respuesta. */
+  async create(data: NotificationPayloadInput, db: DbClient = this.prisma) {
+    const created = await db.notification.create({ data });
+    void this.dispatchPushNotifications([data]);
+    return created;
   }
 
-  /** Crea varias notificaciones a la vez. Acepta un cliente de transacción opcional. */
+  /** Crea varias notificaciones a la vez y despacha push en lote vía Expo Push API. */
   async createMany(
-    data: Array<{
-      userId: string;
-      title: string;
-      message: string;
-      type: NotificationType;
-      relatedId?: string;
-    }>,
+    data: NotificationPayloadInput[],
     db: DbClient = this.prisma,
   ) {
     if (data.length === 0) return { count: 0 };
-    return db.notification.createMany({ data });
+    const result = await db.notification.createMany({ data });
+    void this.dispatchPushNotifications(data);
+    return result;
+  }
+
+  /**
+   * Envía notificaciones push reales mediante Expo Push API a los usuarios que tienen
+   * notificaciones activas y un expoPushToken válido registrado.
+   */
+  async dispatchPushNotifications(
+    items: NotificationPayloadInput[],
+  ): Promise<{ sent: number }> {
+    if (items.length === 0) return { sent: 0 };
+    if (
+      process.env.NODE_ENV === 'test' &&
+      process.env.ENABLE_PUSH_IN_TESTS !== 'true'
+    ) {
+      return { sent: 0 };
+    }
+
+    try {
+      const userIds = Array.from(new Set(items.map((item) => item.userId)));
+      if (!this.prisma?.user?.findMany) return { sent: 0 };
+
+      const users = await this.prisma.user.findMany({
+        where: {
+          id: { in: userIds },
+          isDeleted: false,
+          notificationsEnabled: true,
+          expoPushToken: { not: null },
+        },
+        select: {
+          id: true,
+          expoPushToken: true,
+        },
+      });
+
+      const tokenByUser = new Map<string, string>();
+      for (const u of users) {
+        if (u.expoPushToken && EXPO_PUSH_TOKEN_REGEX.test(u.expoPushToken)) {
+          tokenByUser.set(u.id, u.expoPushToken);
+        }
+      }
+
+      if (tokenByUser.size === 0) return { sent: 0 };
+
+      const messages = items
+        .map((item) => {
+          const to = tokenByUser.get(item.userId);
+          if (!to) return null;
+          const isGroupEvent =
+            item.type === 'GROUP_EXPENSE' ||
+            item.type === 'GROUP_INVITE' ||
+            item.type === 'MEMBER_SUGGESTION';
+          return {
+            to,
+            sound: 'default',
+            title: item.title,
+            body: item.message,
+            data: {
+              type: item.type,
+              relatedId: item.relatedId ?? null,
+              ...(isGroupEvent && item.relatedId
+                ? { groupId: item.relatedId }
+                : {}),
+            },
+          };
+        })
+        .filter((m): m is NonNullable<typeof m> => m !== null);
+
+      if (messages.length === 0) return { sent: 0 };
+
+      // Expo Push API recomienda lotes de hasta 100 mensajes
+      let sent = 0;
+      for (let i = 0; i < messages.length; i += 100) {
+        const chunk = messages.slice(i, i + 100);
+        const headers: Record<string, string> = {
+          Accept: 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        };
+        if (process.env.EXPO_ACCESS_TOKEN?.trim()) {
+          headers.Authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN.trim()}`;
+        }
+
+        const response = await fetch(EXPO_PUSH_URL, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(chunk),
+        });
+
+        if (!response.ok) {
+          this.logger.warn(`Expo Push API respondió HTTP ${response.status}`);
+          continue;
+        }
+        sent += chunk.length;
+      }
+
+      return { sent };
+    } catch (err) {
+      this.logger.warn(
+        `No se pudo despachar push via Expo Push API: ${(err as Error).message}`,
+      );
+      return { sent: 0 };
+    }
   }
 
   async markAsRead(userId: string, id: string) {

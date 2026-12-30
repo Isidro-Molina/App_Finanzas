@@ -108,6 +108,8 @@ jest.mock('lucide-react-native', () => ({
   Eye: () => null,
   Wallet: () => null,
   List: () => null,
+  Percent: () => null,
+  RotateCcw: () => null,
 }));
 
 const sampleGroup = {
@@ -322,12 +324,10 @@ describe('GroupDetailScreen (rediseño Bloque 4B)', () => {
     ).toBeUndefined();
 
     await fireEvent.press(screen.getByTestId('edit-group-button'));
-    expect(
-      screen.getByTestId('edit-group-name-input').props.placeholder,
-    ).toBeUndefined();
-    expect(
-      screen.getByTestId('edit-group-desc-input').props.placeholder,
-    ).toBeUndefined();
+    expect(mockNavigate).toHaveBeenCalledWith(
+      'EditGroup',
+      expect.objectContaining({ groupId: 'group-1' }),
+    );
   });
 
   it('bloquea las demás acciones y el cierre del sheet mientras un pedido de pago está en curso', async () => {

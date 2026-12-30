@@ -27,7 +27,7 @@ import {
   PlanTab,
   SubscriptionPackageOption,
   useSubscription,
-} from '../../context/SubscriptionContext';
+} from '../../context/subscriptionContextBase';
 import { Spinner } from '../../components/Spinner';
 import { TermsPrivacyModal } from '../../components/settings/SupportSheets';
 import type { PaywallFeatureKey } from '../../utils/billingErrors';
@@ -83,6 +83,12 @@ const FEATURE_CONTEXT_COPY: Record<
       'Alcanzaste los 3 escaneos mensuales del plan Gratis. Pasate a Plan Pro o Plan Viaje para escaneos ilimitados.',
     defaultTab: 'PRO',
   },
+  voice_entries: {
+    title: 'Registrá gastos por voz sin límite',
+    subtitle:
+      'Alcanzaste las 3 anotaciones por voz de este mes en el plan Gratis. Activá Plan Pro o Plan Viaje para uso ilimitado.',
+    defaultTab: 'PRO',
+  },
   pdf_import: {
     title: 'Importá resúmenes bancarios PDF y CSV',
     subtitle:
@@ -110,6 +116,7 @@ const BENEFITS: Array<{ title: string; freeNote: string }> = [
   { title: 'Todas las monedas mundiales a la vez', freeNote: 'Gratis: hasta 3' },
   { title: 'Exportación CSV con rango histórico completo', freeNote: 'Gratis: mes corriente' },
   { title: 'Escaneo de tickets y facturas ilimitado', freeNote: 'Gratis: hasta 3/mes' },
+  { title: 'Carga de gastos por voz ilimitada', freeNote: 'Gratis: hasta 3/mes' },
   { title: 'Importador de resúmenes PDF / CSV y Atajos Apple Pay / Mails', freeNote: 'Exclusivo Pro y Viaje' },
 ];
 

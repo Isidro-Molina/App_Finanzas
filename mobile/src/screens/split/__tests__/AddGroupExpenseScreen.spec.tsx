@@ -332,4 +332,56 @@ describe('AddGroupExpenseScreen (consistencia visual, edición, OCR y categoría
       );
     });
   });
+
+  it('precarga porcentajes por defecto del grupo y calcula los splits automáticamente al ingresar monto', async () => {
+    mockRouteParams = { groupId: 'group-1' };
+    (apiClient.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        defaultSplitConfig: {
+          mode: 'PERCENTAGE',
+          participants: [
+            { userId: 'u1', included: true, percentage: 70 },
+            { userId: 'u2', included: true, percentage: 30 },
+          ],
+        },
+        members: [
+          {
+            user: { id: 'u1', name: 'Ana', email: 'ana@test.com' },
+            role: 'ADMIN',
+          },
+          {
+            user: { id: 'u2', name: 'Luis', email: 'luis@test.com' },
+            role: 'MEMBER',
+          },
+        ],
+      },
+    });
+
+    await render(<AddGroupExpenseScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('default-split-applied-banner')).toBeTruthy();
+    });
+
+    await fireEvent.changeText(
+      screen.getByTestId('group-expense-title-input'),
+      'Alquiler',
+    );
+    await fireEvent.changeText(screen.getByTestId('amount-hero-input'), '10000');
+    await fireEvent.press(screen.getByTestId('save-group-expense-button'));
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/groups/group-1/expenses',
+        expect.objectContaining({
+          description: 'Alquiler',
+          amount: '10000.00',
+          splits: [
+            { userId: 'u1', amount: '7000.00' },
+            { userId: 'u2', amount: '3000.00' },
+          ],
+        }),
+      );
+    });
+  });
 });

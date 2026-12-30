@@ -18,6 +18,7 @@ export interface AvatarPickerSheetProps {
   visible: boolean;
   hasAvatar: boolean;
   busy?: boolean;
+  title?: string;
   onClose: () => void;
   onSelectAvatar: (dataUri: string) => void | Promise<void>;
   onRemoveAvatar: () => void | Promise<void>;
@@ -27,6 +28,7 @@ export const AvatarPickerSheet: React.FC<AvatarPickerSheetProps> = ({
   visible,
   hasAvatar,
   busy = false,
+  title = 'Foto de perfil',
   onClose,
   onSelectAvatar,
   onRemoveAvatar,
@@ -155,15 +157,24 @@ export const AvatarPickerSheet: React.FC<AvatarPickerSheetProps> = ({
                 color: colors.textPrimary,
               }}
             >
-              Foto de perfil
+              {title}
             </Text>
             <TouchableOpacity
               testID="avatar-sheet-close"
               onPress={onClose}
               disabled={busy}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 10,
+                backgroundColor: colors.bgInput,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: busy ? 0.5 : 1,
+              }}
             >
-              <X size={20} color={colors.textMuted} />
+              <X size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
