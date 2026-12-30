@@ -134,7 +134,7 @@ export const DefaultSplitEditor: React.FC<DefaultSplitEditorProps> = ({
             }}
           >
             Definí un porcentaje fijo para cada integrante (ej. 60% / 40%). Se
-            precarga automáticamente al cargar un gasto nuevo.
+            aplica solo a los gastos nuevos; los anteriores no se modifican.
           </Text>
         </View>
         <TouchableOpacity

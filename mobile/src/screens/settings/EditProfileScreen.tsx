@@ -172,59 +172,34 @@ export const EditProfileScreen: React.FC = () => {
             </View>
           </TouchableOpacity>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {avatarUrl && (
             <TouchableOpacity
-              testID="edit-profile-change-photo-button"
+              testID="edit-profile-remove-photo-button"
               activeOpacity={0.8}
               disabled={loading}
-              onPress={() => setAvatarSheetVisible(true)}
+              onPress={() => setAvatarUrl(null)}
               style={{
-                paddingHorizontal: 14,
-                paddingVertical: 7,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
                 borderRadius: 10,
-                backgroundColor: colors.brandLight,
+                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.16)' : '#FEF2F2',
               }}
             >
+              <Trash2 size={12} color="#EF4444" />
               <Text
                 style={{
                   fontFamily: 'Inter_600SemiBold',
                   fontSize: 12,
-                  color: colors.brand,
+                  color: '#EF4444',
                 }}
               >
-                {avatarUrl ? 'Cambiar foto' : 'Agregar foto'}
+                Quitar foto
               </Text>
             </TouchableOpacity>
-
-            {avatarUrl && (
-              <TouchableOpacity
-                testID="edit-profile-remove-photo-button"
-                activeOpacity={0.8}
-                disabled={loading}
-                onPress={() => setAvatarUrl(null)}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 4,
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderRadius: 10,
-                  backgroundColor: isDark ? 'rgba(239, 68, 68, 0.16)' : '#FEF2F2',
-                }}
-              >
-                <Trash2 size={12} color="#EF4444" />
-                <Text
-                  style={{
-                    fontFamily: 'Inter_600SemiBold',
-                    fontSize: 12,
-                    color: '#EF4444',
-                  }}
-                >
-                  Quitar
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
+          )}
         </View>
 
         {/* Name field */}

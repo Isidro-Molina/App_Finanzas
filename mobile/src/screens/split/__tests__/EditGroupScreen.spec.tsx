@@ -109,7 +109,8 @@ describe('EditGroupScreen', () => {
   it('usa foto con la misma UX de Editar Perfil y guarda división por porcentajes sin opción redundante de partes iguales', async () => {
     await render(<EditGroupScreen />);
 
-    expect(screen.getByText('Agregar foto')).toBeTruthy();
+    expect(screen.getByTestId('edit-group-avatar-button')).toBeTruthy();
+    expect(screen.queryByText('Agregar foto')).toBeNull();
     expect(screen.queryByText('Subir foto del celular')).toBeNull();
     expect(screen.getByText('División por porcentajes')).toBeTruthy();
 
